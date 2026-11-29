@@ -1,5 +1,8 @@
 package app.ember.tv
 
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.Info
 import android.app.Application
 import app.ember.tv.data.CatalogRow
 import android.content.Intent
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -386,8 +390,21 @@ class ShowcaseShotsTest {
         )
         compose.setContent { Frame {
             Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Spark", fontSize = 26.sp)
-                Text("Spark has noticed you like Silent film · Comedy · Horror · 1920s · Film noir · picked Tue 24 Nov, 8:12 PM", color = Mute, fontSize = 13.sp)
+                // #479: the page as it is now: one row of choices, Ask in one line, then the picks.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Chip("Explore") {}; Chip("Spark", selected = true) {}
+                    Spacer(Modifier.weight(1f))
+                    ToolbarIcon("Fresh picks", androidx.compose.material.icons.Icons.Outlined.Refresh) {}
+                    ToolbarIcon("Hide finished titles", androidx.compose.material.icons.Icons.Outlined.Visibility) {}
+                    ToolbarIcon("How Spark works", androidx.compose.material.icons.Icons.Outlined.Info) {}
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Any mood", "Feel-good", "Thrilling", "Thought-provoking", "Scary", "Escape", "Quick watch").forEachIndexed { i, m -> Chip(m, selected = i == 0, maxLines = 1) {} }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TvTextField("", {}, Modifier.weight(1f), placeholder = "Ask Spark: films like Inception, but without the dreaming")
+                    Chip("Ask") {}
+                }
                 rows.forEach { (title, v) -> ModernSection(title, v.first) { MediaRow(v.second, false, { false }) {} } }
             }
         } }
