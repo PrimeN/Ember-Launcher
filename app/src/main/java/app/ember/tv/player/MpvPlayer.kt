@@ -3,6 +3,8 @@ package app.ember.tv.player
 import androidx.core.net.toUri
 
 import android.content.*
+import android.graphics.Bitmap
+import android.graphics.Rect
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.*
@@ -23,6 +25,18 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private val initialPosition: Long, initialParameters: TrackSelectionParameters) : SimpleBasePlayer(Looper.getMainLooper()), MPVLib.EventObserver {
     private val handler=Handler(Looper.getMainLooper())
     private var closed=false
+    private val work = MpvWorkQueue({ result -> onMain(result) }, { fail() })
+    private var fileGeneration = 0L
+    private var refreshPending = false
+    private var refreshAgain = false
+    private var trackInfo = MpvTrackInfo()
+    private var nativeChapters = emptyList<app.ember.tv.mediaserver.Chapter>()
+    private var selectedSecondaryId: Int? = null
+    private var mpvSoftwareVideo = false
+    private var liveInfo: MpvLiveStats? = null
+    private var diagnosticsPending = false
+    private var diagnosticsData = emptyMap<String, String>()
+    private var fileLoadingInfoPending = false
     // #311: how Compatibility playback decodes video.
     private var requestedDecoderProfile=config.compatibilityDecoder
     private var allowHi10p=config.hi10pFallback
@@ -59,13 +73,17 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private var stopping=false
     // A load error ends one file; a later load or an intentional stop must not inherit it.
     private val fileEvents=NativeFileEvents({task,delay->handler.postDelayed(task,delay)},
-        {!closed&&!stopping&&status!=Player.STATE_ENDED&&native.getPropertyBoolean("idle-active")==true},{failedFile()})
+        {!closed&&!stopping&&status!=Player.STATE_ENDED},{checkFileFailure()})
     private var pcmAttempted=false
     private var transport:NativeHttpTransport?=null
     private var output:Any?=null
     private var holder:SurfaceHolder?=null
+    private var mpvSurfaceView: MpvSurfaceView? = null
+    private var videoSurface: Surface? = null
+    private var pendingLoad: Pair<Int, Long>? = null
     private var texture:TextureView?=null
     private var ownedSurface:Surface?=null
+    private val retiredSurfaces = mutableListOf<Surface>()
     private val descriptors=mutableListOf<ParcelFileDescriptor>()
     private val temporary=mutableListOf<File>()
     private val durations=source.durations.toMutableList()
@@ -88,18 +106,18 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
         .setOnAudioFocusChangeListener({ change ->
             if(!closed) { when(change) { AudioManager.AUDIOFOCUS_GAIN -> focusPaused=false; AudioManager.AUDIOFOCUS_LOSS -> {wanted=false;focusPaused=false}; else -> focusPaused=true }
-                native.setPropertyBoolean("pause",!wanted||focusPaused);invalidateState() }
+                setBoolean("pause",!wanted||focusPaused);invalidateState() }
         },handler).build()
     private val noisy=object:BroadcastReceiver() {override fun onReceive(c:Context,i:Intent){if(i.action==AudioManager.ACTION_AUDIO_BECOMING_NOISY)playWhenReady=false}}
     private val callback=object:SurfaceHolder.Callback {
-        override fun surfaceCreated(h:SurfaceHolder){if(!closed)show(h.surface,h.surfaceFrame.width(),h.surfaceFrame.height())}
-        override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed){native.setPropertyString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
-        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed)hide()}
+        override fun surfaceCreated(h:SurfaceHolder){if(!closed && holder === h)show(h.surface,h.surfaceFrame.width(),h.surfaceFrame.height())}
+        override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed && holder === h){setString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
+        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed && holder === h)hide()}
     }
     private val textureCallback=object:TextureView.SurfaceTextureListener {
-        override fun onSurfaceTextureAvailable(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){ownedSurface?.release();ownedSurface=Surface(t);show(ownedSurface!!,w,h);surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
-        override fun onSurfaceTextureSizeChanged(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
-        override fun onSurfaceTextureDestroyed(t:android.graphics.SurfaceTexture):Boolean {if(!closed)hide();ownedSurface?.release();ownedSurface=null;return true}
+        override fun onSurfaceTextureAvailable(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){retireOwnedSurface();ownedSurface=Surface(t);show(ownedSurface!!,w,h);surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
+        override fun onSurfaceTextureSizeChanged(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){setString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
+        override fun onSurfaceTextureDestroyed(t:android.graphics.SurfaceTexture):Boolean {if(!closed){hide();retireOwnedSurface()};return true}
         override fun onSurfaceTextureUpdated(t:android.graphics.SurfaceTexture) {}
     }
     private fun initializeNative() {
@@ -108,7 +126,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             fun option(k:String,v:String) { check(native.setOptionString(k,v)>=0) { "Compatibility player option unavailable: $k" } }
             option("config","no");option("load-scripts","no");option("ytdl","no")
             option("msg-level","all=no");option("terminal","no");option("osd-level","0");option("input-default-bindings","no")
-            option("vo",renderer);option("gpu-context","android");option("opengl-es","yes")
+            option("vo","null");option("force-window","no");option("gpu-context","android");option("opengl-es","yes")
             option("hwdec",NativeDecoderProfile.choose(requestedDecoderProfile,null,"inherit",config.ffmpegVideo=="always",deinterlacing,false,false,allowHi10p).hardware)
             option("ao","audiotrack,opensles")
             option("load-unsafe-playlists","no");option("access-references","no")
@@ -128,7 +146,6 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
                 else->"ac3,eac3,dts,dts-hd,truehd"
             })
             native.init();native.addObserver(this)
-            picture(config.deband,config.interpolation,config.scaler,config.deinterlacing)
             listOf("time-pos","duration","demuxer-cache-time").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)}
             listOf("pause","paused-for-cache","eof-reached","seekable").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_FLAG)}
             listOf("track-list","video-params","audio-out-params").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_NONE)}
@@ -143,6 +160,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             })
             if(Build.VERSION.SDK_INT>=33)context.registerReceiver(noisy,IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),Context.RECEIVER_NOT_EXPORTED)
             else @Suppress("DEPRECATION") context.registerReceiver(noisy,IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+            picture(config.deband, config.interpolation, config.scaler, config.deinterlacing)
         } catch(e:Throwable) {transport?.close();native.destroy();throw e}
     }
     private fun caFile():File {
@@ -163,18 +181,74 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         descriptors+=fd;return "fd://${fd.fd}"
     }
     private fun load(index:Int,at:Long=0) {
+        pendingLoad = null
+        resetPicture()
+        fileGeneration++
+        fileLoadingInfoPending = false
+        nativeChapters = emptyList()
+        selectedSecondaryId = null
+        liveInfo = null
+        diagnosticsData = emptyMap()
+        trackInfo = MpvTrackInfo()
+        tracks = Tracks.EMPTY
+        currentVideoMime = null
+        size = VideoSize.UNKNOWN
         if(index!=partIndex&&!externalGlobal)externalSubtitle=null
         partIndex=index;pendingSeek=at;waitingSeek=true;position=at;loading=true;status=Player.STATE_BUFFERING;busy=true;stopping=false
-        native.setPropertyBoolean("pause",true)
-        native.command(arrayOf("loadfile",uri(source.urls[index]),"replace"))
+        val filename = uri(source.urls[index])
+        work.execute {
+            native.setPropertyBoolean("pause", true)
+            native.command(arrayOf("loadfile", filename, "replace"))
+        }
         invalidateState()
     }
+
+    private fun prepareSource(index: Int, at: Long) {
+        if (mpvSurfaceView?.view?.parent != null && videoSurface == null) {
+            pendingLoad = index to at
+            position = at
+            busy = true
+            status = Player.STATE_BUFFERING
+            invalidateState()
+        } else {
+            load(index, at)
+        }
+    }
+
     private fun refreshTracks() {
+        if (refreshPending) {
+            refreshAgain = true
+            return
+        }
+        val generation = fileGeneration
+        refreshPending = true
+        work.query(::readTracks) { info ->
+            refreshPending = false
+            if (generation == fileGeneration && !loading && !stopping) {
+                applyTrackInfo(info)
+                watchPicture()
+                invalidateState()
+            }
+            if (refreshAgain) {
+                refreshAgain = false
+                refreshTracks()
+            }
+        }
+    }
+
+    private fun readTracks(): MpvTrackInfo {
         val groups=mutableListOf<Tracks.Group>()
+        val width = native.getPropertyInt("video-params/w")
+        val height = native.getPropertyInt("video-params/h")
+        val frameRate = native.getPropertyDouble("container-fps")
+        val gamma = native.getPropertyString("video-params/gamma")
+        var videoProfile: String? = null
         for(i in 0 until (native.getPropertyInt("track-list/count")?:0).coerceIn(0,256)) {
             val path="track-list/$i/";val id=native.getPropertyInt(path+"id")?:continue
             val type=native.getPropertyString(path+"type")?:continue
             if(type !in setOf("video","audio","sub"))continue
+            val selected = native.getPropertyBoolean(path + "selected") == true
+            if (selected && type == "video") videoProfile = native.getPropertyString(path + "codec-profile")
             val codec=native.getPropertyString(path+"codec").orEmpty()
             val mime=when(codec){
                 "aac"->MimeTypes.AUDIO_AAC;"ac3"->MimeTypes.AUDIO_AC3;"eac3"->MimeTypes.AUDIO_E_AC3;"dts","dca"->MimeTypes.AUDIO_DTS;"truehd"->MimeTypes.AUDIO_TRUEHD
@@ -186,80 +260,126 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             }
             val format=Format.Builder().setId("mpv:$type:$id").setSampleMimeType(mime).setLabel(native.getPropertyString(path+"title")?:codec)
                 .setLanguage(native.getPropertyString(path+"lang")).setSelectionFlags(if(native.getPropertyBoolean(path+"forced")==true)C.SELECTION_FLAG_FORCED else 0)
-                .apply {if(type=="video"){setWidth(native.getPropertyInt("video-params/w")?:-1);setHeight(native.getPropertyInt("video-params/h")?:-1);setFrameRate(native.getPropertyDouble("container-fps")?.toFloat()?:-1f)
-                    val transfer=when(native.getPropertyString("video-params/gamma")){"pq"->C.COLOR_TRANSFER_ST2084;"hlg"->C.COLOR_TRANSFER_HLG;else->null}
+                .apply {if(type=="video"){setWidth(width ?: -1);setHeight(height ?: -1);setFrameRate(frameRate?.toFloat() ?: -1f)
+                    val transfer=when(gamma){"pq"->C.COLOR_TRANSFER_ST2084;"hlg"->C.COLOR_TRANSFER_HLG;else->null}
                     transfer?.let {setColorInfo(ColorInfo.Builder().setColorTransfer(it).build())}}
                     if(type=="audio") {setChannelCount(native.getPropertyInt(path+"demux-channel-count")?:-1);setSampleRate(native.getPropertyInt(path+"demux-samplerate")?:-1)} }.build()
-            groups+=Tracks.Group(TrackGroup(format.id!!,format),false,intArrayOf(C.FORMAT_HANDLED),booleanArrayOf(native.getPropertyBoolean(path+"selected")==true))
+            groups+=Tracks.Group(TrackGroup(format.id!!,format),false,intArrayOf(C.FORMAT_HANDLED),booleanArrayOf(selected))
         }
-        tracks=Tracks(groups)
-        currentVideoMime=groups.firstOrNull {it.type==C.TRACK_TYPE_VIDEO}?.getTrackFormat(0)?.sampleMimeType
-        applyVideoDecoder(); applyAudioEffects()
-        size=VideoSize(native.getPropertyInt("video-params/w")?:0,native.getPropertyInt("video-params/h")?:0)
+        return MpvTrackInfo(
+            Tracks(groups), VideoSize(width ?: 0, height ?: 0), videoProfile,
+            native.getPropertyString("video-params/pixelformat"),
+            native.getPropertyString("audio-out-params/format"),
+            native.getPropertyInt("sid"), native.getPropertyInt("secondary-sid"),
+            native.getPropertyString("hwdec-current") == "no",
+        )
     }
+
+    private fun applyTrackInfo(info: MpvTrackInfo) {
+        trackInfo = info
+        tracks = info.tracks
+        size = info.size
+        selectedSecondaryId = info.secondarySubtitleId
+        mpvSoftwareVideo = info.softwareVideo
+        currentVideoMime = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.getTrackFormat(0)?.sampleMimeType
+        applyVideoDecoder()
+        applyAudioEffects()
+    }
+
     private fun applyTracks(value:TrackSelectionParameters) {
         for(type in listOf(C.TRACK_TYPE_AUDIO,C.TRACK_TYPE_TEXT)) {
             val property=if(type==C.TRACK_TYPE_AUDIO)"aid" else "sid"
-            if(type in value.disabledTrackTypes) {native.setPropertyString(property,"no");if(type==C.TRACK_TYPE_TEXT){native.setPropertyString("secondary-sid","no");secondaryLanguage=null;externalSubtitle=null;externalGlobal=false;subtitleDelay(subtitleOffset)};continue}
+            if(type in value.disabledTrackTypes) {setString(property,"no");if(type==C.TRACK_TYPE_TEXT){setString("secondary-sid","no");secondaryLanguage=null;externalSubtitle=null;externalGlobal=false;subtitleDelay(subtitleOffset)};continue}
             val override=value.overrides.values.firstOrNull {it.type==type}
             if(type==C.TRACK_TYPE_TEXT&&override!=null){externalGlobal=false;externalSubtitle=null;subtitleDelay(subtitleOffset)}
             val chosen = override?.let {
                 val format = it.trackIndices.firstOrNull()?.let(it.mediaTrackGroup::getFormat) ?: return@let null
                 matchingPlaybackTrack(tracks, type, format)
             }
-            chosen?.mediaTrackGroup?.id?.substringAfterLast(':')?.toIntOrNull()?.let { native.setPropertyInt(property, it) }
+            chosen?.mediaTrackGroup?.id?.substringAfterLast(':')?.toIntOrNull()?.let { setInt(property, it) }
         }
     }
     private fun loaded() {
-        loading=false;busy=false;status=Player.STATE_READY;rendered=true
-        native.getPropertyDouble("duration")?.takeIf {it>0}?.let {durations[partIndex]=(it*1000).toLong()}
-        refreshTracks();applyTracks(parameters)
-        secondaryLanguage?.let {lang -> tracks.groups.firstOrNull {it.type==C.TRACK_TYPE_TEXT && it.getTrackFormat(0).language==lang && it.mediaTrackGroup.id.substringAfterLast(':').toIntOrNull()!=native.getPropertyInt("sid")}?.let {native.setPropertyInt("secondary-sid",it.mediaTrackGroup.id.substringAfterLast(':').toInt())} }
+        if (fileLoadingInfoPending || stopping) return
+        val generation = fileGeneration
+        fileLoadingInfoPending = true
+        work.query({
+            val duration = native.getPropertyDouble("duration")
+            val canSeek = native.getPropertyBoolean("seekable")
+            val info = readTracks()
+            MpvLoadedInfo(duration, canSeek, info, readChapters())
+        }) { info ->
+            if (generation != fileGeneration || stopping) return@query
+            fileLoadingInfoPending = false
+            nativeChapters = info.chapters
+            finishLoading(info)
+        }
+    }
+
+    private fun finishLoading(info: MpvLoadedInfo) {
+        loading=false;busy=false;status=Player.STATE_READY
+        info.duration?.takeIf {it>0}?.let {durations[partIndex]=(it*1000).toLong()}
+        applyTrackInfo(info.tracks)
+        applyTracks(parameters)
+        secondaryLanguage?.let {lang -> tracks.groups.firstOrNull {it.type==C.TRACK_TYPE_TEXT && it.getTrackFormat(0).language==lang && it.mediaTrackGroup.id.substringAfterLast(':').toIntOrNull()!=trackInfo.primarySubtitleId}?.let {setInt("secondary-sid",it.mediaTrackGroup.id.substringAfterLast(':').toInt())} }
         val remaining=(pendingSeek-prefix(partIndex)).coerceAtLeast(0)
         val length=durations[partIndex]
         if(length!=null && remaining>=length && partIndex<source.urls.lastIndex){load(partIndex+1,pendingSeek);return}
-        if(remaining>0 && native.getPropertyBoolean("seekable")==false) {pendingSeek=prefix(partIndex);position=pendingSeek;waitingSeek=false
-            android.widget.Toast.makeText(context,"This source cannot resume. Starting from the beginning.",android.widget.Toast.LENGTH_LONG).show()
-        } else if(remaining>0)native.command(arrayOf("seek",(remaining/1000.0).toString(),"absolute+exact")) else waitingSeek=false
-        additionalAudio?.let {native.command(arrayOf("audio-add",uri(it),"select"))}
+        if(remaining>0 && info.seekable==false) {pendingSeek=prefix(partIndex);position=pendingSeek;waitingSeek=false
+            toast("This source cannot resume. Starting from the beginning.")
+        } else if(remaining>0)command(arrayOf("seek",(remaining/1000.0).toString(),"absolute+exact")) else waitingSeek=false
+        additionalAudio?.let {command(arrayOf("audio-add",uri(it),"select"))}
         audioDelay(audioOffset)
-        externalSubtitle?.let {native.command(arrayOf("sub-add",it.absolutePath,"select"))}
+        externalSubtitle?.let {command(arrayOf("sub-add",it.absolutePath,"select"))}
         subtitleDelay(subtitleOffset)
-        native.setPropertyBoolean("pause",!wanted||focusPaused);invalidateState()
+        setBoolean("pause",!wanted||focusPaused)
+        watchPicture()
+        invalidateState()
     }
     private fun eof() {
         if(loading||stopping)return
-        native.getPropertyDouble("duration")?.let {durations[partIndex]=(it*1000).toLong()}
         if(partIndex<source.urls.lastIndex)load(partIndex+1,prefix(partIndex+1))
         else if(repeat!=Player.REPEAT_MODE_OFF)load(0,0)
         else {status=Player.STATE_ENDED;busy=false;invalidateState()}
     }
     private fun onMain(action:()->Unit){handler.post {if(!closed)try {action()}catch(_:Exception){fail()}}}
-    private fun failedFile() {
-        if(transport?.failureCode==null && rendererSession.fallback()) {
-            native.setPropertyString("vo","gpu")
+    private fun checkFileFailure() {
+        val generation = fileGeneration
+        work.query({
+            if (native.getPropertyBoolean("idle-active") == true) native.getPropertyString("audio-codec-name") != null
+            else null
+        }) { hasAudio ->
+            if (hasAudio != null && generation == fileGeneration && !stopping && status != Player.STATE_ENDED) {
+                failedFile(hasAudio)
+            }
+        }
+    }
+
+    private fun failedFile(hasAudio: Boolean) {
+        if (transport?.failureCode == null && voOverride == null && rendererSession.fallback()) {
+            if (videoSurface != null) setString("vo", "gpu")
             android.widget.Toast.makeText(context,"Trying the stable video renderer",android.widget.Toast.LENGTH_SHORT).show()
             load(partIndex,position);return
         }
-        if(!pcmAttempted && config.passthrough && transport?.failureCode==null && native.getPropertyString("audio-codec-name")!=null) {
-            pcmAttempted=true;native.setPropertyString("audio-spdif","")
+        if(!pcmAttempted && config.passthrough && transport?.failureCode==null && hasAudio) {
+            pcmAttempted=true;setString("audio-spdif","")
             android.widget.Toast.makeText(context,"Trying decoded audio output",android.widget.Toast.LENGTH_SHORT).show()
             load(partIndex,position);return
         }
         fail()
     }
-    private fun fail(){status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
-    override fun eventProperty(property:String)=onMain {refreshTracks();invalidateState()}
+    private fun fail(){resetPicture();refreshPending=false;refreshAgain=false;fileLoadingInfoPending=false;diagnosticsPending=false;status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
+    override fun eventProperty(property:String)=onMain { if (!loading && !stopping) refreshTracks() }
     override fun eventProperty(property:String,value:Long) {}
-    override fun eventProperty(property:String,value:String)=onMain {refreshTracks();invalidateState()}
+    override fun eventProperty(property:String,value:String)=eventProperty(property)
     override fun eventProperty(property:String,value:Double)=onMain {
         when(property){"time-pos"->{val at=(value*1000).toLong();if(!loading && (!waitingSeek || approximateSeek || kotlin.math.abs(at-(pendingSeek-prefix(partIndex)))<2000)){waitingSeek=false;approximateSeek=false;partPosition=at;position=prefix(partIndex)+partPosition}};"duration"->{if(value>0)durations[partIndex]=(value*1000).toLong()};"demuxer-cache-time"->buffered=prefix(partIndex)+(value*1000).toLong()};invalidateState()
     }
     override fun eventProperty(property:String,value:Boolean)=onMain {
-        when(property){"paused-for-cache"->{busy=value;if(!loading && status!=Player.STATE_ENDED && status!=Player.STATE_IDLE)status=if(value)Player.STATE_BUFFERING else Player.STATE_READY};"eof-reached"->if(value)eof();"seekable"->seekable=value};invalidateState()
+        when(property){"paused-for-cache"->{busy=value;if(!loading && status!=Player.STATE_ENDED && status!=Player.STATE_IDLE)status=if(value)Player.STATE_BUFFERING else Player.STATE_READY;watchPicture()};"eof-reached"->if(value)eof();"seekable"->seekable=value};invalidateState()
     }
     override fun event(eventId:Int)=onMain {
-        when(eventId){MPVLib.MpvEvent.MPV_EVENT_START_FILE->fileEvents.started();MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED->loaded();MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG->{refreshTracks();invalidateState()}}
+        when(eventId){MPVLib.MpvEvent.MPV_EVENT_START_FILE->fileEvents.started();MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED->loaded();MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG->if (!loading && !stopping) refreshTracks()}
     }
     /** libmpv 1.1.0 reports why a file ended; only an error retries. */
     override fun eventEndFile(reason:Int,error:Int)=onMain {
@@ -283,9 +403,15 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             .setVideoSize(size).setSurfaceSize(surfaceSize).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()).setAudioSessionId(session).setVolume(gain).setRepeatMode(repeat).setPlayerError(error).setNewlyRenderedFirstFrame(firstFrame).build()
     }
     private fun done():ListenableFuture<*> = Futures.immediateVoidFuture()
-    override fun handlePrepare():ListenableFuture<*> {error=null;load(0,initialPosition);return done()}
+    override fun handlePrepare(): ListenableFuture<*> {
+        error = null
+        stopping = false
+        loading = true
+        prepareSource(0, initialPosition)
+        return done()
+    }
     override fun handleSetPlayWhenReady(playWhenReady:Boolean):ListenableFuture<*> {wanted=playWhenReady;if(wanted)focusPaused=audioManager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        native.setPropertyBoolean("pause",!wanted||focusPaused);return done()}
+        setBoolean("pause",!wanted||focusPaused);return done()}
     fun seekNavigation(positionMs: Long, fast: Boolean) {
         navigationSeek=fast
         try { seekTo(positionMs) } finally { navigationSeek=false }
@@ -294,156 +420,297 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         approximateSeek=navigationSeek
         val target=positionMs.coerceAtLeast(0);var index=0
         while(index<source.urls.lastIndex && durations[index]!=null && target>=prefix(index)+durations[index]!!)index++
-        if(index!=partIndex)load(index,target) else {pendingSeek=target;waitingSeek=true;native.command(arrayOf("seek",((target-prefix(index)).coerceAtLeast(0)/1000.0).toString(),SeekPreference.flags(if(navigationSeek) "fast" else "precise",false)));position=target;status=Player.STATE_READY;native.setPropertyBoolean("pause",!wanted||focusPaused)}
+        if (pendingLoad != null) {
+            pendingLoad = index to target
+            position = target
+        } else if(index!=partIndex)load(index,target) else if (loading) {
+            pendingSeek = target
+            position = target
+        } else {pendingSeek=target;waitingSeek=true;command(arrayOf("seek",((target-prefix(index)).coerceAtLeast(0)/1000.0).toString(),SeekPreference.flags(if(navigationSeek) "fast" else "precise",false)));position=target;status=Player.STATE_READY;setBoolean("pause",!wanted||focusPaused)}
         return done()
     }
     override fun handleSetTrackSelectionParameters(trackSelectionParameters:TrackSelectionParameters):ListenableFuture<*> {parameters=trackSelectionParameters;applyTracks(parameters);refreshTracks();return done()}
-    override fun handleSetPlaybackParameters(playbackParameters:PlaybackParameters):ListenableFuture<*> {playback=playbackParameters;native.setPropertyDouble("speed",playback.speed.toDouble());return done()}
+    override fun handleSetPlaybackParameters(playbackParameters:PlaybackParameters):ListenableFuture<*> {playback=playbackParameters;setDouble("speed",playback.speed.toDouble());return done()}
     override fun handleSetRepeatMode(repeatMode:Int):ListenableFuture<*> {repeat=repeatMode;return done()}
-    override fun handleSetVolume(volume:Float):ListenableFuture<*> {gain=volume;native.setPropertyDouble("volume",volume*100.0*boostGain);return done()}
-    override fun handleStop():ListenableFuture<*> {stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;native.command(arrayOf("stop"));return done()}
+    override fun handleSetVolume(volume:Float):ListenableFuture<*> {gain=volume;setDouble("volume",volume*100.0*boostGain);return done()}
+    override fun handleStop():ListenableFuture<*> {pendingLoad=null;resetPicture();stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;command(arrayOf("stop"));return done()}
     override fun handleSetVideoOutput(videoOutput:Any):ListenableFuture<*> {
-        detachOutput();output=videoOutput
-        when(videoOutput){is Surface->show(videoOutput,0,0);is SurfaceView->{attach(videoOutput.holder);fresh(videoOutput)};is SurfaceHolder->attach(videoOutput)
-            is TextureView->{texture=videoOutput;previousTextureListener=videoOutput.surfaceTextureListener;videoOutput.surfaceTextureListener=textureCallback;if(videoOutput.isAvailable)videoOutput.surfaceTexture?.let {textureCallback.onSurfaceTextureAvailable(it,videoOutput.width,videoOutput.height)}}}
+        if (output === videoOutput) return done()
+        handleClearVideoOutput(null)
+        output = videoOutput
+        when (videoOutput) {
+            is Surface -> show(videoOutput, 0, 0)
+            is SurfaceView -> {
+                val own = MpvSurfaceView(videoOutput)
+                mpvSurfaceView = own
+                attach(own.view.holder)
+                own.attach()
+            }
+            is SurfaceHolder -> attach(videoOutput)
+            is TextureView -> {
+                texture = videoOutput
+                previousTextureListener = videoOutput.surfaceTextureListener
+                videoOutput.surfaceTextureListener = textureCallback
+                if (videoOutput.isAvailable) videoOutput.surfaceTexture?.let {
+                    textureCallback.onSurfaceTextureAvailable(it, videoOutput.width, videoOutput.height)
+                }
+            }
+        }
         return done()
     }
     private fun attach(value:SurfaceHolder) {holder?.removeCallback(callback);holder=value;value.addCallback(callback)
         if(value.surface.isValid)show(value.surface,value.surfaceFrame.width(),value.surfaceFrame.height())}
-    /**
-     * #479: hands mpv a surface and restarts its video output on it, as mpv-android does. mpv
-     * sets its output up when it starts; without a surface then (always the case when Ember
-     * switches engines mid-film) the output stays off and only the sound plays.
-     */
-    private fun show(surface:Surface,w:Int,h:Int) {
-        native.attachSurface(surface)
-        if(w>0&&h>0){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h)}
-        native.setOptionString("force-window","yes")
-        native.setPropertyString("vo",voOverride ?: renderer)
-        // #490: an output that failed earlier made mpv switch the video track off; turn it back on.
-        if(videoOff())native.setPropertyString("vid","auto")
-        watchPicture()
-    }
-    /**
-     * #489: a SurfaceView that was showing the standard player keeps that player's last frame, and
-     * its surface stays tied to the old decoder, so mpv can't draw on it: the picture freezes while
-     * the film plays on. Hiding the view for a moment makes Android give it a new surface, which
-     * reaches mpv through surfaceCreated.
-     */
-    private fun fresh(view:SurfaceView) {
-        if(!view.holder.surface.isValid)return
-        handler.post {
-            if(closed||output!==view)return@post
-            view.visibility=android.view.View.INVISIBLE
-            handler.post {if(!closed)view.visibility=android.view.View.VISIBLE}
+    private var voOverride: String? = null
+    @Volatile private var surfaceGeneration = 0L
+    private var pictureGeneration = 0L
+    private var pictureDeadline = 0L
+    private var picturePending = false
+    private var pictureFinished = false
+    private val picturePoll = Runnable {
+        val surface = videoSurface ?: return@Runnable
+        val generation = pictureGeneration
+        if (!canCheckPicture()) return@Runnable
+        val expectedOutput = voOverride ?: renderer
+        picturePending = true
+        work.query({
+            if (native.getPropertyString("current-vo") != expectedOutput || videoOff()) false
+            else if (expectedOutput == "mediacodec_embed") (native.getPropertyInt("video-out-params/w") ?: 0) > 0
+            else native.getPropertyBoolean("video-frame-info/interlaced") != null
+        }) { frame ->
+            if (generation != pictureGeneration) return@query
+            if (!frame || mpvSurfaceView == null) {
+                finishPictureCheck(generation, frame)
+                return@query
+            }
+            // Android makes the actual readback on RenderThread. No frame or pixels leave this view.
+            val sample = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+            try {
+                PixelCopy.request(surface, Rect(0, 0, 1, 1), sample, { result ->
+                    sample.recycle()
+                    finishPictureCheck(generation, result == PixelCopy.SUCCESS)
+                }, handler)
+            } catch (_: IllegalArgumentException) {
+                sample.recycle()
+                finishPictureCheck(generation, false)
+            }
         }
     }
-    /** #490: set when the TV's own video output (no OpenGL) is in use after the renderers failed. */
-    private var voOverride:String?=null
-    private var pictureStep=0
-    private fun videoOff():Boolean {
-        val vid=native.getPropertyString("vid")
-        return vid==null||vid=="no"||vid=="false"
+
+    private fun show(surface: Surface, width: Int, height: Int) {
+        if (!surface.isValid || videoSurface === surface) return
+        if (videoSurface != null) hide()
+        val generation = ++surfaceGeneration
+        videoSurface = surface
+        val outputRenderer = voOverride ?: renderer
+        if (width > 0 && height > 0) surfaceSize = androidx.media3.common.util.Size(width, height)
+        work.execute {
+            if (generation != surfaceGeneration || !surface.isValid) return@execute
+            if (width > 0 && height > 0) native.setPropertyString("android-surface-size", "${width}x$height")
+            native.attachSurface(surface)
+            native.setPropertyString("vo", outputRenderer)
+            if (videoOff()) native.setPropertyString("vid", "auto")
+        }
+        pendingLoad?.let { (index, at) -> load(index, at) }
+        watchPicture()
     }
-    /**
-     * #489/#490: when an output can't start, mpv turns the video off and plays only the sound,
-     * leaving the last picture on screen. 4 s after each attach, if the file has video but none is
-     * shown, try the stable renderer, then the TV's own video output (mediacodec_embed, which
-     * needs no OpenGL and suits small boxes such as the Chromecast).
-     */
+
+    private fun videoOff(): Boolean {
+        val vid = native.getPropertyString("vid")
+        return vid == null || vid == "no" || vid == "false"
+    }
+
+    private fun canCheckPicture() =
+        !closed && !stopping && !loading && !busy && status == Player.STATE_READY &&
+            videoSurface?.isValid == true && currentVideoMime != null
+
+    private fun resetPicture() {
+        handler.removeCallbacks(picturePoll)
+        pictureGeneration++
+        picturePending = false
+        pictureDeadline = 0
+        pictureFinished = false
+        rendered = false
+    }
+
     private fun watchPicture() {
-        handler.postDelayed({
-            if(closed||output==null||tracks.groups.none {it.type==C.TRACK_TYPE_VIDEO})return@postDelayed
-            if(!videoOff() && native.getPropertyBoolean("vo-configured")==true)return@postDelayed
-            pictureStep++
-            when {
-                pictureStep==1 && renderer!="gpu" -> {
-                    rendererSession.select("gpu")
-                    toast("Trying the stable video renderer")
-                }
-                pictureStep<=2 -> {
-                    voOverride="mediacodec_embed"
-                    native.setPropertyString("hwdec","mediacodec")
-                    toast("Trying the TV's own video output")
-                }
-                else -> {toast("This player can't show the picture on this TV. Switch back to the standard engine.");return@postDelayed}
+        if (!canCheckPicture()) {
+            pictureDeadline = 0
+            return
+        }
+        if (picturePending || pictureFinished || pictureDeadline != 0L) return
+        pictureDeadline = SystemClock.uptimeMillis() + 4_000
+        handler.removeCallbacks(picturePoll)
+        handler.post(picturePoll)
+    }
+
+    private fun finishPictureCheck(generation: Long, frame: Boolean) {
+        if (closed || generation != pictureGeneration) return
+        picturePending = false
+        if (!canCheckPicture()) {
+            pictureDeadline = 0
+            return
+        }
+        if (frame) {
+            pictureFinished = true
+            rendered = true
+            invalidateState()
+            return
+        }
+        if (pictureDeadline == 0L) pictureDeadline = SystemClock.uptimeMillis() + 4_000
+        if (SystemClock.uptimeMillis() >= pictureDeadline) {
+            if (!retryPicture()) {
+                pictureFinished = true
+                return
             }
-            native.setPropertyString("vo",voOverride ?: renderer)
-            native.setPropertyString("vid","auto")
-            watchPicture()
-        },4_000)
+            pictureDeadline = SystemClock.uptimeMillis() + 4_000
+        }
+        handler.postDelayed(picturePoll, 500)
+    }
+
+    private fun retryPicture(): Boolean {
+        when {
+            rendererSession.fallback() -> toast("Trying the stable video renderer")
+            voOverride == null -> {
+                voOverride = "mediacodec_embed"
+                toast("Trying the TV's own video output")
+            }
+            else -> {
+                toast("This player can't show the picture on this TV. Switch back to the standard engine.")
+                return false
+            }
+        }
+        val directOutput = voOverride
+        val outputRenderer = directOutput ?: renderer
+        work.execute {
+            if (directOutput != null) native.setPropertyString("hwdec", "mediacodec")
+            native.setPropertyString("vo", outputRenderer)
+            native.setPropertyString("vid", "auto")
+        }
+        return true
     }
     private fun toast(text:String)=android.widget.Toast.makeText(context,text,android.widget.Toast.LENGTH_SHORT).show()
     private fun hide() {
-        native.setPropertyString("vo","null")
-        native.setOptionString("force-window","no")
-        native.detachSurface()
+        resetPicture()
+        if (videoSurface == null) return
+        videoSurface = null
+        surfaceGeneration++
+        work.execute {
+            native.setPropertyString("vo", "null")
+            native.detachSurface()
+        }
     }
-    private fun detachOutput() {
-        holder?.removeCallback(callback);holder=null
-        texture?.let {if(it.surfaceTextureListener===textureCallback)it.surfaceTextureListener=previousTextureListener};texture=null;previousTextureListener=null
-        hide();ownedSurface?.release();ownedSurface=null;output=null
+
+    private fun retireOwnedSurface() {
+        val surface = ownedSurface ?: return
+        ownedSurface = null
+        retiredSurfaces += surface
+        work.query({ surface.release() }) { retiredSurfaces.remove(surface) }
     }
-    override fun handleClearVideoOutput(videoOutput:Any?):ListenableFuture<*> {if(videoOutput==null||videoOutput===output)detachOutput();return done()}
-    override fun handleRelease():ListenableFuture<*> {if(!closed){closed=true;detachOutput();handler.removeCallbacksAndMessages(null);runCatching {context.unregisterReceiver(noisy)};audioManager.abandonAudioFocusRequest(focus);native.removeObserver(this);transport?.close();native.destroy();ownedSurface?.release();descriptors.forEach {it.close()};temporary.forEach {it.delete()}};return done()}
+
+    private fun clearViewCallbacks() {
+        holder?.removeCallback(callback)
+        holder = null
+        mpvSurfaceView?.detach()
+        mpvSurfaceView = null
+        texture?.let { if (it.surfaceTextureListener === textureCallback) it.surfaceTextureListener = previousTextureListener }
+        texture = null
+        previousTextureListener = null
+        output = null
+    }
+
+    override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> {
+        if (videoOutput == null || videoOutput === output) {
+            clearViewCallbacks()
+            hide()
+            retireOwnedSurface()
+        }
+        return done()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        if (closed) return done()
+        closed = true
+        surfaceGeneration++
+        clearViewCallbacks()
+        handler.removeCallbacksAndMessages(null)
+        runCatching { context.unregisterReceiver(noisy) }
+        audioManager.abandonAudioFocusRequest(focus)
+        val surfaces = retiredSurfaces.toList() + listOfNotNull(ownedSurface)
+        val files = temporary.toList()
+        val opened = descriptors.toList()
+        transport?.close()
+        work.close {
+            try {
+                native.removeObserver(this)
+                native.destroy()
+            } finally {
+                surfaces.forEach(Surface::release)
+                opened.forEach { runCatching { it.close() } }
+                files.forEach(File::delete)
+            }
+        }
+        return done()
+    }
+
     fun geometry(zoom:String,ratio:Float) {
-        native.setPropertyDouble("video-zoom",0.0)
-        native.setPropertyDouble("panscan",if(zoom=="crop")1.0 else 0.0)
-        native.setPropertyBoolean("keepaspect",zoom!="stretch")
-        native.setPropertyString("video-aspect-override",if(ratio>0)ratio.toString() else "no")
+        setDouble("video-zoom",0.0)
+        setDouble("panscan",if(zoom=="crop")1.0 else 0.0)
+        setBoolean("keepaspect",zoom!="stretch")
+        setString("video-aspect-override",if(ratio>0)ratio.toString() else "no")
     }
-    fun volumeBoost(db:Double){boostGain=Math.pow(10.0,db/20.0);native.setPropertyDouble("volume",gain*100.0*boostGain)}
-    fun audioDelay(ms:Long){audioOffset=ms;native.setPropertyDouble("audio-delay",(ms-(if(wholeTitleAudio)prefix(partIndex) else 0L))/1000.0)}
-    fun subtitleDelay(ms:Long){subtitleOffset=ms;native.setPropertyDouble("sub-delay",SubtitleTiming.nativeDelay(ms,subtitleRate,if(externalGlobal)prefix(partIndex) else 0L))}
-    fun subtitleSpeed(value:Float){subtitleRate=SubtitleTiming.rate(value);native.setPropertyDouble("sub-speed",SubtitleTiming.nativeSpeed(value));subtitleDelay(subtitleOffset)}
-    val secondaryId get()=native.getPropertyInt("secondary-sid")
+    fun volumeBoost(db:Double){boostGain=Math.pow(10.0,db/20.0);setDouble("volume",gain*100.0*boostGain)}
+    fun audioDelay(ms:Long){audioOffset=ms;setDouble("audio-delay",(ms-(if(wholeTitleAudio)prefix(partIndex) else 0L))/1000.0)}
+    fun subtitleDelay(ms:Long){subtitleOffset=ms;setDouble("sub-delay",SubtitleTiming.nativeDelay(ms,subtitleRate,if(externalGlobal)prefix(partIndex) else 0L))}
+    fun subtitleSpeed(value:Float){subtitleRate=SubtitleTiming.rate(value);setDouble("sub-speed",SubtitleTiming.nativeSpeed(value));subtitleDelay(subtitleOffset)}
+    val secondaryId get()=selectedSecondaryId
     fun secondary(id:Int?) {
-        if(id!=null && id==native.getPropertyInt("sid"))return
+        if(id!=null && id==trackInfo.primarySubtitleId)return
+        selectedSecondaryId = id
         secondaryLanguage=tracks.groups.firstOrNull {it.type==C.TRACK_TYPE_TEXT&&it.mediaTrackGroup.id.substringAfterLast(':').toIntOrNull()==id}?.getTrackFormat(0)?.language
-        native.setPropertyString("secondary-sid",id?.toString()?:"no")
+        setString("secondary-sid",id?.toString()?:"no")
     }
-    fun secondaryDelay(ms:Long){native.setPropertyDouble("secondary-sub-delay",ms/1000.0)}
+    fun secondaryDelay(ms:Long){setDouble("secondary-sub-delay",ms/1000.0)}
     fun external(text:String,format:String,wholeFile:Boolean=false):Boolean {
         if(format !in setOf("srt","vtt","ass"))return false
         val file=File.createTempFile("player-sub-",".$format",context.cacheDir);file.writeText(text);temporary+=file
         parameters=parameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
         externalSubtitle=file;externalGlobal=wholeFile;subtitleDelay(subtitleOffset)
-        native.command(arrayOf("sub-add",file.absolutePath,"select"));refreshTracks();invalidateState();return true
+        command(arrayOf("sub-add",file.absolutePath,"select"));refreshTracks();invalidateState();return true
     }
     fun externalFile(file:File,companions:List<File> = emptyList()) {
         temporary+=file;temporary+=companions;externalSubtitle=file;externalGlobal=true;subtitleDelay(subtitleOffset)
         parameters=parameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
-        native.command(arrayOf("sub-add",file.absolutePath,"select"));refreshTracks();invalidateState()
+        command(arrayOf("sub-add",file.absolutePath,"select"));refreshTracks();invalidateState()
     }
-    fun additionalAudio(uri:String){additionalAudio=uri;wholeTitleAudio=true;native.command(arrayOf("audio-add",uri(uri),"select"));audioDelay(audioOffset)}
+    fun additionalAudio(uri:String){additionalAudio=uri;wholeTitleAudio=true;command(arrayOf("audio-add",uri(uri),"select"));audioDelay(audioOffset)}
     fun picture(deband:Boolean,interpolate:Boolean,scale:String,deinterlace:String = "off") {
         deinterlacing=deinterlace
-        native.setPropertyBoolean("deband",deband)
+        setBoolean("deband",deband)
         applyVideoDecoder()
         val mode=NativeDeinterlacing.mode(deinterlacing)
-        if(native.getPropertyString("deinterlace")!=mode)native.setPropertyString("deinterlace",mode)
-        native.setPropertyString("video-sync",if(interpolate)"display-resample" else "audio")
-        native.setPropertyBoolean("interpolation",interpolate);native.setPropertyString("scale",scale)
+        work.execute { if (native.getPropertyString("deinterlace") != mode) native.setPropertyString("deinterlace", mode) }
+        setString("video-sync",if(interpolate)"display-resample" else "audio")
+        setBoolean("interpolation",interpolate);setString("scale",scale)
     }
     fun captionStyle(c:app.ember.tv.data.SubtitleConfig) {
-        native.setPropertyString("sub-ass-override",if(c.authoredStyles&&!c.systemStyle)"no" else "force")
-        native.setPropertyString("sub-color",if(c.color=="yellow")"#FFFFE650" else "#FFFFFFFF")
-        native.setPropertyDouble("sub-font-size",when(c.size){"small"->30.0;"large"->48.0;"xlarge"->58.0;else->38.0})
-        native.setPropertyDouble("sub-pos",when(c.position){"low"->100.0;"high"->80.0;else->95.0})
-        native.setPropertyString("sub-border-style",if(c.background=="box")"background-box" else "outline-and-shadow")
-        native.setPropertyString("sub-back-color",if(c.background=="box")"#BE000000" else "#00000000")
-        native.setPropertyString("sub-border-color","#FF000000");native.setPropertyDouble("sub-border-size",if(c.background=="outline")2.5 else 0.0)
-        native.setPropertyDouble("sub-shadow-offset",if(c.background=="shadow")2.5 else 0.0)
-        native.setPropertyBoolean("sub-bold",false);native.setPropertyBoolean("sub-italic",false)
+        setString("sub-ass-override",if(c.authoredStyles&&!c.systemStyle)"no" else "force")
+        setString("sub-color",if(c.color=="yellow")"#FFFFE650" else "#FFFFFFFF")
+        setDouble("sub-font-size",when(c.size){"small"->30.0;"large"->48.0;"xlarge"->58.0;else->38.0})
+        setDouble("sub-pos",when(c.position){"low"->100.0;"high"->80.0;else->95.0})
+        setString("sub-border-style",if(c.background=="box")"background-box" else "outline-and-shadow")
+        setString("sub-back-color",if(c.background=="box")"#BE000000" else "#00000000")
+        setString("sub-border-color","#FF000000");setDouble("sub-border-size",if(c.background=="outline")2.5 else 0.0)
+        setDouble("sub-shadow-offset",if(c.background=="shadow")2.5 else 0.0)
+        setBoolean("sub-bold",false);setBoolean("sub-italic",false)
         // #219: the chosen font, as far as this player can find it; a custom one is looked up in Ember's font folder.
         runCatching {
             when(app.ember.tv.data.SubtitleFonts.normalize(c.font)) {
                 app.ember.tv.data.SubtitleFonts.DEFAULT -> {}
                 app.ember.tv.data.SubtitleFonts.CUSTOM -> if(app.ember.tv.data.SubtitleFonts.hasCustom(context)&&c.customFontName.isNotBlank()) {
-                    native.setPropertyString("sub-fonts-dir",app.ember.tv.data.SubtitleFonts.file(context).parentFile!!.absolutePath)
-                    native.setPropertyString("sub-font",c.customFontName)
+                    setString("sub-fonts-dir",app.ember.tv.data.SubtitleFonts.file(context).parentFile!!.absolutePath)
+                    setString("sub-font",c.customFontName)
                 }
-                else -> app.ember.tv.data.SubtitleFonts.systemFamily(c.font)?.let {native.setPropertyString("sub-font",it)}
+                else -> app.ember.tv.data.SubtitleFonts.systemFamily(c.font)?.let {setString("sub-font",it)}
             }
         }
         if(c.systemStyle) {
@@ -451,20 +718,25 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             manager?.let {
                 val style=it.userStyle
                 fun color(value:Int)="#%08X".format(java.util.Locale.ROOT,value)
-                native.setPropertyString("sub-color",color(style.foregroundColor))
-                native.setPropertyString("sub-back-color",color(style.backgroundColor))
-                native.setPropertyString("sub-border-style",if(android.graphics.Color.alpha(style.backgroundColor)>0)"background-box" else "outline-and-shadow")
-                native.setPropertyString("sub-border-color",color(style.edgeColor))
-                native.setPropertyDouble("sub-border-size",if(style.edgeType==android.view.accessibility.CaptioningManager.CaptionStyle.EDGE_TYPE_OUTLINE)2.5 else 0.0)
-                native.setPropertyDouble("sub-shadow-offset",if(style.edgeType==android.view.accessibility.CaptioningManager.CaptionStyle.EDGE_TYPE_DROP_SHADOW)2.5 else 0.0)
-                native.setPropertyDouble("sub-font-size",38.0*it.fontScale*when(c.size){"small"->0.8;"large"->1.25;"xlarge"->1.5;else->1.0})
-                native.setPropertyBoolean("sub-bold",style.typeface?.isBold==true);native.setPropertyBoolean("sub-italic",style.typeface?.isItalic==true)
+                setString("sub-color",color(style.foregroundColor))
+                setString("sub-back-color",color(style.backgroundColor))
+                setString("sub-border-style",if(android.graphics.Color.alpha(style.backgroundColor)>0)"background-box" else "outline-and-shadow")
+                setString("sub-border-color",color(style.edgeColor))
+                setDouble("sub-border-size",if(style.edgeType==android.view.accessibility.CaptioningManager.CaptionStyle.EDGE_TYPE_OUTLINE)2.5 else 0.0)
+                setDouble("sub-shadow-offset",if(style.edgeType==android.view.accessibility.CaptioningManager.CaptionStyle.EDGE_TYPE_DROP_SHADOW)2.5 else 0.0)
+                setDouble("sub-font-size",38.0*it.fontScale*when(c.size){"small"->0.8;"large"->1.25;"xlarge"->1.5;else->1.0})
+                setBoolean("sub-bold",style.typeface?.isBold==true);setBoolean("sub-italic",style.typeface?.isItalic==true)
             }
         }
     }
-    fun chapters():List<app.ember.tv.mediaserver.Chapter> =(0 until (native.getPropertyInt("chapter-list/count")?:0).coerceAtMost(2000)).mapNotNull {i->
+    fun chapters(): List<app.ember.tv.mediaserver.Chapter> {
+        val offset = prefix(partIndex)
+        return nativeChapters.map { it.copy(startMs = it.startMs + offset) }
+    }
+
+    private fun readChapters(): List<app.ember.tv.mediaserver.Chapter> = (0 until (native.getPropertyInt("chapter-list/count")?:0).coerceAtMost(2000)).mapNotNull {i->
         val time=native.getPropertyDouble("chapter-list/$i/time")?:return@mapNotNull null
-        app.ember.tv.mediaserver.Chapter(native.getPropertyString("chapter-list/$i/title")?:"Chapter ${i+1}",(time*1000).toLong()+prefix(partIndex))
+        app.ember.tv.mediaserver.Chapter(native.getPropertyString("chapter-list/$i/title")?:"Chapter ${i+1}",(time*1000).toLong())
     }
     val audioEffectsAvailable get() = AudioProcessingPolicy.allowed(
         tracks.groups.firstOrNull {it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?.getTrackFormat(0)?.sampleMimeType,
@@ -475,21 +747,19 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         val value=if(audioEffectsAvailable)requestedEffects.nativeFilters(count) else ""
         if(value==appliedEffects)return true
         // Unsupported optional processing must not turn a playable title into an error.
-        return runCatching { native.setPropertyString("af",value); appliedEffects=value;true }.getOrDefault(false)
+        return runCatching { setString("af",value); appliedEffects=value;true }.getOrDefault(false)
     }
-    fun isPassthrough()=native.getPropertyString("audio-out-params/format")?.startsWith("spdif")==true
+    fun isPassthrough() = trackInfo.audioFormat?.startsWith("spdif") == true
     private fun decoderChoice():NativeDecoderChoice {
         val preference=config.decoderRules.preference(source.urls[partIndex],currentVideoMime,source.filename)
-        val count=(native.getPropertyInt("track-list/count")?:0).coerceIn(0,2000)
-        val selected=(0 until count).firstOrNull {native.getPropertyString("track-list/$it/type")=="video" && native.getPropertyBoolean("track-list/$it/selected")==true}
-        val profile=selected?.let {native.getPropertyString("track-list/$it/codec-profile")}
-        return NativeDecoderProfile.choose(requestedDecoderProfile,manualSoftwareVideo,preference,config.ffmpegVideo=="always",deinterlacing,
-            NativeDecoderProfile.shield(Build.MANUFACTURER,Build.MODEL),NativeDecoderProfile.hi10p(currentVideoMime,profile,native.getPropertyString("video-params/pixelformat")),allowHi10p)
+        return NativeDecoderProfile.choose(requestedDecoderProfile, manualSoftwareVideo, preference, config.ffmpegVideo=="always", deinterlacing,
+            NativeDecoderProfile.shield(Build.MANUFACTURER, Build.MODEL),
+            NativeDecoderProfile.hi10p(currentVideoMime, trackInfo.profile, trackInfo.pixelFormat), allowHi10p)
     }
     private fun applyVideoDecoder() {
         val choice=decoderChoice()
-        if(choice==appliedDecoder)return
-        choice.options.forEach {(key,value)->native.setPropertyString(key,value)}
+        if (voOverride != null || choice == appliedDecoder) return
+        choice.options.forEach {(key,value)->setString(key,value)}
         appliedDecoder=choice
     }
     fun decoderProfile(value:String,hi10p:Boolean=allowHi10p) {
@@ -498,28 +768,90 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     }
     val decoderProfileLabel get()=if(appliedDecoder?.hi10p==true)"Automatic · Hi10P software fallback" else NativeDecoderProfile.choices.first {it.first==NativeDecoderProfile.normalized(requestedDecoderProfile)}.second
     fun softwareVideo(enabled:Boolean){manualSoftwareVideo=enabled;applyVideoDecoder()}
-    val softwareVideo get()=native.getPropertyString("hwdec-current")=="no" || native.getPropertyString("hwdec")=="no"
+    val softwareVideo get() = mpvSoftwareVideo || appliedDecoder?.hardware == "no"
     /** An explicit choice from Settings or the player's options; it clears an earlier automatic fallback. */
     fun renderer(value:String) {
         rendererSession.select(RendererPolicy.initial(value))
-        native.setPropertyString("vo",renderer)
+        if (voOverride != null) {
+            voOverride = null
+            appliedDecoder = null
+            applyVideoDecoder()
+        }
+        if (videoSurface != null) setString("vo", renderer)
+        resetPicture()
+        watchPicture()
     }
     val rendererLabel get()=RendererPolicy.label(renderer)+if(rendererSession.recovered)" · after a failure" else ""
-    /** #415: live numbers for the stream info panel; null where mpv doesn't know yet. */
-    fun liveStats()=MpvLiveStats(
-        dropped=listOfNotNull(native.getPropertyInt("frame-drop-count"),native.getPropertyInt("decoder-frame-drop-count")).sum(),
-        aheadSeconds=native.getPropertyDouble("demuxer-cache-duration"),
-        speedBps=native.getPropertyInt("cache-speed")?.toLong()?.times(8),
-        hwdec=native.getPropertyString("hwdec-current"),
-        renderer=(native.getPropertyString("current-vo") ?: renderer)+if(rendererSession.recovered)" (stable fallback)" else "",
-        audioOut=native.getPropertyString("audio-out-params/format"),
-    )
-    fun diagnostics()=mapOf("Engine" to "Compatibility (libmpv)","Video decoder" to native.getPropertyString("hwdec-current").orEmpty(),
-        "Renderer" to (native.getPropertyString("current-vo") ?: renderer)+if(rendererSession.recovered)" (stable fallback)" else "",
-        "Decoded video transfer" to native.getPropertyString("video-params/gamma").orEmpty(),
-        "Deinterlacing mode" to deinterlacing,
-        "Renderer input transfer" to native.getPropertyString("video-out-params/gamma").orEmpty(),
-        "Audio output" to native.getPropertyString("audio-out-params/format").orEmpty())
+    /** #415: read live numbers on the mpv thread and return the most recent sample to the UI. */
+    fun liveStats(): MpvLiveStats {
+        if (!diagnosticsPending && !closed) {
+            diagnosticsPending = true
+            val outputRenderer = renderer
+            val recovered = rendererSession.recovered
+            val deinterlaceMode = deinterlacing
+            val generation = fileGeneration
+            work.query({
+                val output = (native.getPropertyString("current-vo") ?: outputRenderer) +
+                    if (recovered) " (stable fallback)" else ""
+                val stats = MpvLiveStats(
+                    dropped = listOfNotNull(native.getPropertyInt("frame-drop-count"), native.getPropertyInt("decoder-frame-drop-count")).sum(),
+                    aheadSeconds = native.getPropertyDouble("demuxer-cache-duration"),
+                    speedBps = native.getPropertyInt("cache-speed")?.toLong()?.times(8),
+                    hwdec = native.getPropertyString("hwdec-current"),
+                    renderer = output,
+                    audioOut = native.getPropertyString("audio-out-params/format"),
+                )
+                stats to mapOf(
+                    "Engine" to "Compatibility (libmpv)",
+                    "Video decoder" to stats.hwdec.orEmpty(),
+                    "Renderer" to output,
+                    "Decoded video transfer" to native.getPropertyString("video-params/gamma").orEmpty(),
+                    "Deinterlacing mode" to deinterlaceMode,
+                    "Renderer input transfer" to native.getPropertyString("video-out-params/gamma").orEmpty(),
+                    "Audio output" to stats.audioOut.orEmpty(),
+                )
+            }) { (stats, data) ->
+                diagnosticsPending = false
+                if (generation == fileGeneration) {
+                    liveInfo = stats
+                    diagnosticsData = data
+                    mpvSoftwareVideo = stats.hwdec == "no"
+                }
+            }
+        }
+        return liveInfo ?: MpvLiveStats(0, null, null, null, renderer, trackInfo.audioFormat)
+    }
+
+    fun diagnostics(): Map<String, String> {
+        liveStats()
+        return diagnosticsData.ifEmpty {
+            mapOf("Engine" to "Compatibility (libmpv)", "Renderer" to renderer, "Deinterlacing mode" to deinterlacing)
+        }
+    }
+
+    private fun setString(key: String, value: String) = work.execute { native.setPropertyString(key, value) }
+    private fun setDouble(key: String, value: Double) = work.execute { native.setPropertyDouble(key, value) }
+    private fun setBoolean(key: String, value: Boolean) = work.execute { native.setPropertyBoolean(key, value) }
+    private fun setInt(key: String, value: Int) = work.execute { native.setPropertyInt(key, value) }
+    private fun command(args: Array<String>) = work.execute { native.command(args) }
 }
+
+private data class MpvTrackInfo(
+    val tracks: Tracks = Tracks.EMPTY,
+    val size: VideoSize = VideoSize.UNKNOWN,
+    val profile: String? = null,
+    val pixelFormat: String? = null,
+    val audioFormat: String? = null,
+    val primarySubtitleId: Int? = null,
+    val secondarySubtitleId: Int? = null,
+    val softwareVideo: Boolean = false,
+)
+
+private data class MpvLoadedInfo(
+    val duration: Double?,
+    val seekable: Boolean?,
+    val tracks: MpvTrackInfo,
+    val chapters: List<app.ember.tv.mediaserver.Chapter>,
+)
 
 internal data class MpvLiveStats(val dropped:Int,val aheadSeconds:Double?,val speedBps:Long?,val hwdec:String?,val renderer:String,val audioOut:String?)
