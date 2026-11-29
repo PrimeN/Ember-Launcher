@@ -319,7 +319,9 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         native.attachSurface(surface)
         if(w>0&&h>0){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h)}
         native.setOptionString("force-window","yes")
-        native.setPropertyString("vo",renderer)
+        native.setPropertyString("vo",voOverride ?: renderer)
+        // #490: an output that failed earlier made mpv switch the video track off; turn it back on.
+        if(videoOff())native.setPropertyString("vid","auto")
         watchPicture()
     }
     /**
@@ -336,16 +338,42 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             handler.post {if(!closed)view.visibility=android.view.View.VISIBLE}
         }
     }
-    /** #489: if the advanced renderer never shows a picture, the stable one is tried once. */
+    /** #490: set when the TV's own video output (no OpenGL) is in use after the renderers failed. */
+    private var voOverride:String?=null
+    private var pictureStep=0
+    private fun videoOff():Boolean {
+        val vid=native.getPropertyString("vid")
+        return vid==null||vid=="no"||vid=="false"
+    }
+    /**
+     * #489/#490: when an output can't start, mpv turns the video off and plays only the sound,
+     * leaving the last picture on screen. 4 s after each attach, if the file has video but none is
+     * shown, try the stable renderer, then the TV's own video output (mediacodec_embed, which
+     * needs no OpenGL and suits small boxes such as the Chromecast).
+     */
     private fun watchPicture() {
         handler.postDelayed({
-            if(closed||output==null||native.getPropertyInt("video-params/w")?:0<=0)return@postDelayed
-            if(native.getPropertyBoolean("vo-configured")!=true && rendererSession.fallback()) {
-                native.setPropertyString("vo",renderer)
-                android.widget.Toast.makeText(context,"Trying the stable video renderer",android.widget.Toast.LENGTH_SHORT).show()
+            if(closed||output==null||tracks.groups.none {it.type==C.TRACK_TYPE_VIDEO})return@postDelayed
+            if(!videoOff() && native.getPropertyBoolean("vo-configured")==true)return@postDelayed
+            pictureStep++
+            when {
+                pictureStep==1 && renderer!="gpu" -> {
+                    rendererSession.select("gpu")
+                    toast("Trying the stable video renderer")
+                }
+                pictureStep<=2 -> {
+                    voOverride="mediacodec_embed"
+                    native.setPropertyString("hwdec","mediacodec")
+                    toast("Trying the TV's own video output")
+                }
+                else -> {toast("This player can't show the picture on this TV. Switch back to the standard engine.");return@postDelayed}
             }
+            native.setPropertyString("vo",voOverride ?: renderer)
+            native.setPropertyString("vid","auto")
+            watchPicture()
         },4_000)
     }
+    private fun toast(text:String)=android.widget.Toast.makeText(context,text,android.widget.Toast.LENGTH_SHORT).show()
     private fun hide() {
         native.setPropertyString("vo","null")
         native.setOptionString("force-window","no")
