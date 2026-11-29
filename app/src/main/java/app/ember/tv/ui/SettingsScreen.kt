@@ -145,9 +145,10 @@ internal enum class SettingsTab(val label: String, val group: String, private va
     DEBUG("Storage & diagnostics", "System"),
     CACHE("Cache management", "System", "DEBUG"),
     // About: what Ember is, its updates and its licences (#67).
-    ABOUT("About & updates", "About"),
-    UPDATES("Updates", "About", "ABOUT"),
-    LEGAL("Legal", "About");
+    // #488: three pages in About: About, Legal, Updates.
+    ABOUT("About", "About"),
+    LEGAL("Legal", "About"),
+    UPDATES("Updates", "About");
 
     /**
      * #164: a page that became part of another keeps its name, so search results, shortcuts and
@@ -298,7 +299,7 @@ fun SettingsScreen(vm: HomeViewModel) {
                 item(key = "backup") { BackupPage(vm) }
                 item(key = "restore") { RestorePage(vm) }
             }
-            SettingsTab.ABOUT -> { aboutPage(vm); item(key="updates") {UpdatesSection(vm)} }
+            SettingsTab.ABOUT -> aboutPage(vm)
             SettingsTab.CACHE -> CACHE_KEYS.forEach { part -> item(key=part) { CacheManagementSettings(part) } }
             SettingsTab.UPDATES -> item(key="updates") {UpdatesSection(vm)}
             SettingsTab.DEBUG -> {

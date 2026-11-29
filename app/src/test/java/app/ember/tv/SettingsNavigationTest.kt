@@ -12,7 +12,7 @@ class SettingsNavigationTest {
         assertEquals(SettingsTab.entries.filterNot {it.merged}.toSet(),pages.toSet())
         // #463: pages that belong together share one.
         assertEquals(setOf(SettingsTab.HOME_ROWS,SettingsTab.HOME_TOOLS,SettingsTab.SCREENSAVER,SettingsTab.WEATHER,SettingsTab.TOP_MENU,SettingsTab.PERFORMANCE,
-            SettingsTab.WATCH_STATUS,SettingsTab.STREMIO,SettingsTab.CATALOGS,SettingsTab.STREAMING,SettingsTab.REMOTE,SettingsTab.SYSTEM_ACCESS,SettingsTab.CACHE,SettingsTab.UPDATES),
+            SettingsTab.WATCH_STATUS,SettingsTab.STREMIO,SettingsTab.CATALOGS,SettingsTab.STREAMING,SettingsTab.REMOTE,SettingsTab.SYSTEM_ACCESS,SettingsTab.CACHE),
             SettingsTab.entries.filter {it.merged}.toSet())
         SettingsTab.entries.filter {it.merged}.forEach {page->assertFalse(page.host.merged);assertEquals(page.group,page.host.group)}
         assertEquals(pages.size,pages.distinct().size)
@@ -62,7 +62,7 @@ class SettingsNavigationTest {
         assertEquals(SettingsTab.PLAY_BUTTON,SettingsLocation.open(SettingsTab.STREMIO).page)
         assertEquals(SettingsTab.METADATA,SettingsLocation.open(SettingsTab.STREAMING).page)
         assertEquals(SettingsTab.DEVICE_TOOLS,SettingsLocation.open(SettingsTab.SYSTEM_ACCESS).page)
-        assertEquals(SettingsTab.ABOUT,SettingsLocation.open(SettingsTab.UPDATES).page)
+        assertEquals(SettingsTab.UPDATES,SettingsLocation.open(SettingsTab.UPDATES).page)
         assertEquals("Settings › Watching › Choosing a stream",SettingsTab.STREMIO.path)
         assertEquals(SettingsTab.DEVICE_TOOLS,SettingsLocation.jump("REMOTE")!!.page);assertEquals(SettingsTab.ADDONS,SettingsLocation.open(SettingsTab.CATALOGS).page)
         assertEquals(SettingsTab.HOME_EXTRAS,SettingsLocation.restore("HOME","SCREENSAVER").page)
@@ -76,7 +76,7 @@ class SettingsNavigationTest {
         // About and Legal have their own section (#67).
         assertEquals(SettingsCategory.ABOUT,SettingsCategory.of(SettingsTab.LEGAL))
         assertEquals(SettingsCategory.ABOUT,SettingsCategory.of(SettingsTab.ABOUT))
-        assertEquals(listOf(SettingsTab.ABOUT,SettingsTab.LEGAL),SettingsCategory.ABOUT.pages)
+        assertEquals(listOf(SettingsTab.ABOUT,SettingsTab.LEGAL,SettingsTab.UPDATES),SettingsCategory.ABOUT.pages)
         // Every page is in the search index.
         assertEquals(SettingsTab.entries.toSet()-SettingsTab.SEARCH,SETTINGS_INDEX.map {it.first}.toSet())
     }

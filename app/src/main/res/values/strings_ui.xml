@@ -417,7 +417,7 @@
     <string name="settings_summary_phone">Enable a timed setup session for your phone.</string>
     <string name="settings_summary_screensaver">Choose backdrops, artwork, space or your own photos.</string>
     <string name="settings_summary_backup">Save or restore preferences, sources and account connections.</string>
-    <string name="settings_summary_about">Version, updates, credits and release changes.</string>
+    <string name="settings_summary_about">Version, credits and what changed in each release.</string>
     <string name="settings_summary_legal">Privacy, licences and service acknowledgments.</string>
     <string name="settings_watch_status">Watched &amp; spoilers</string>
     <string name="settings_updates">Updates</string>
