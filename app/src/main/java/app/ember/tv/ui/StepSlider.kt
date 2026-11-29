@@ -54,6 +54,8 @@ internal fun StepSlider(
     /** False where a heading right above already names it. */
     showName: Boolean = true,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** #479: the card's colour at rest, so a slider matches the buttons around it. */
+    container: androidx.compose.ui.graphics.Color = Wash,
     onPick: (Int) -> Unit,
 ) {
     if (values.isEmpty()) return
@@ -63,7 +65,7 @@ internal fun StepSlider(
     var focused by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Focusable(
         onClick = { onPick(values[(at + 1) % values.size]) },
-        modifier = modifier.width(width).testTag("step_slider")
+        modifier = modifier.then(if (width == Dp.Unspecified) Modifier.fillMaxWidth() else Modifier.width(width)).testTag("step_slider")
             .onFocusChanged { focused = it.isFocused }
             .semantics {
                 contentDescription = name
@@ -77,7 +79,7 @@ internal fun StepSlider(
                 if (e.type == KeyEventType.KeyDown) onPick(values[next])
                 true
             },
-        radius = TvTokens.Shape.Control, container = Wash, focusedContainer = PillColor, focusedContent = OnPillColor,
+        radius = TvTokens.Shape.Control, container = container, focusedContainer = PillColor, focusedContent = OnPillColor,
         outline = false, focusedScale = TvTokens.Focus.None,
     ) {
         val ink = androidx.tv.material3.LocalContentColor.current

@@ -340,7 +340,7 @@ internal fun InfoPanel(d: PlayerDetails) {
 internal fun SideSheet(title: String, start: Int = 0, wide: Boolean = false, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         Column(
-            Modifier.padding(18.dp).width(if (wide) 400.dp else 300.dp).fillMaxHeight(if (wide) .86f else .72f).clip(RoundedCornerShape(24.dp))
+            Modifier.padding(18.dp).width(if (wide) 290.dp else 300.dp).fillMaxHeight(if (wide) .80f else .72f).clip(RoundedCornerShape(24.dp))
                 .background(Color(0xF21D1E22)).padding(vertical = 10.dp),
         ) {
             if (wide) {
@@ -388,6 +388,17 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
     val trick = s.trickplay?.takeIf { it.valid }
     val stream = s.streamThumbs?.takeUnless { it.failed }
     if (trick == null && stream == null && s.localUri == null) return
+    // #479: pictures are asked for here, and the strip waits for the first real one: no black boxes.
+    if (trick == null && stream != null) {
+        val at = (s.seekPreview * s.duration).toLong()
+        val times = StreamSeekThumbs.strip(at, s.duration)
+        val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
+        LaunchedEffect(times) {
+            kotlinx.coroutines.delay(150)
+            stream.request(listOf(center) + times.filter { it != center })
+        }
+        if (s.localUri == null && times.none { it in stream.frames }) return
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = if (s.localUri != null && trick == null) 240.dp else STRIP_WIDTH
         val x = (maxWidth * s.seekPreview - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
@@ -403,10 +414,6 @@ private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickpla
     if (trick == null && stream == null) { s.localUri?.let { LocalSeekPreview(it, at) }; return }
     val times = StreamSeekThumbs.strip(at, s.duration)
     val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
-    if (trick == null && stream != null) LaunchedEffect(times) {
-        kotlinx.coroutines.delay(150)
-        stream.request(listOf(center) + times.filter { it != center })
-    }
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x99202226)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
         times.forEach { t ->

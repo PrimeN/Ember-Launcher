@@ -69,7 +69,9 @@ class StreamSeekThumbs(private val url: String, private val headers: Map<String,
 
     private fun grab(atMs: Long): Bitmap? = runCatching {
         val r = retriever ?: MediaMetadataRetriever().also { it.setDataSource(url, headers); retriever = it }
-        r.getScaledFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, WIDTH, HEIGHT)
+        // #479: a reader that can't really decode the video (10-bit HEVC or Dolby Vision on many
+        // boxes) hands back black pictures; those count as misses, so the strip never shows them.
+        r.getScaledFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, WIDTH, HEIGHT)?.takeUnless { blank(it) }
     }.getOrElse {
         runCatching { retriever?.release() }
         retriever = null
@@ -81,6 +83,17 @@ class StreamSeekThumbs(private val url: String, private val headers: Map<String,
         private const val MAX_FRAMES = 60
         private const val WIDTH = 320
         private const val HEIGHT = 180
+
+        /** True when a picture is all but black (or unreadable): sampled on an 8×8 grid. */
+        fun blank(b: Bitmap): Boolean = runCatching {
+            if (b.width <= 0 || b.height <= 0) return true
+            var brightest = 0
+            for (y in 0 until 8) for (x in 0 until 8) {
+                val c = b.getPixel((b.width * (x * 2 + 1)) / 16, (b.height * (y * 2 + 1)) / 16)
+                brightest = maxOf(brightest, ((c shr 16 and 0xFF) + (c shr 8 and 0xFF) + (c and 0xFF)) / 3)
+            }
+            brightest < 18
+        }.getOrDefault(true)
 
         /** The grid time for a position. */
         fun snap(positionMs: Long): Long = (positionMs.coerceAtLeast(0) + GRID_MS / 2) / GRID_MS * GRID_MS

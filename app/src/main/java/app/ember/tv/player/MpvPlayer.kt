@@ -92,14 +92,14 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         },handler).build()
     private val noisy=object:BroadcastReceiver() {override fun onReceive(c:Context,i:Intent){if(i.action==AudioManager.ACTION_AUDIO_BECOMING_NOISY)playWhenReady=false}}
     private val callback=object:SurfaceHolder.Callback {
-        override fun surfaceCreated(h:SurfaceHolder){if(!closed)native.attachSurface(h.surface)}
-        override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed){native.attachSurface(h.surface);native.setPropertyString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
-        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed)native.detachSurface()}
+        override fun surfaceCreated(h:SurfaceHolder){if(!closed)show(h.surface,h.surfaceFrame.width(),h.surfaceFrame.height())}
+        override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed){native.setPropertyString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
+        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed)hide()}
     }
     private val textureCallback=object:TextureView.SurfaceTextureListener {
-        override fun onSurfaceTextureAvailable(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){ownedSurface?.release();ownedSurface=Surface(t);native.attachSurface(ownedSurface!!);native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
+        override fun onSurfaceTextureAvailable(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){ownedSurface?.release();ownedSurface=Surface(t);show(ownedSurface!!,w,h);surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
         override fun onSurfaceTextureSizeChanged(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
-        override fun onSurfaceTextureDestroyed(t:android.graphics.SurfaceTexture):Boolean {if(!closed)native.detachSurface();ownedSurface?.release();ownedSurface=null;return true}
+        override fun onSurfaceTextureDestroyed(t:android.graphics.SurfaceTexture):Boolean {if(!closed)hide();ownedSurface?.release();ownedSurface=null;return true}
         override fun onSurfaceTextureUpdated(t:android.graphics.SurfaceTexture) {}
     }
     private fun initializeNative() {
@@ -304,15 +304,32 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     override fun handleStop():ListenableFuture<*> {stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;native.command(arrayOf("stop"));return done()}
     override fun handleSetVideoOutput(videoOutput:Any):ListenableFuture<*> {
         detachOutput();output=videoOutput
-        when(videoOutput){is Surface->native.attachSurface(videoOutput);is SurfaceView->attach(videoOutput.holder);is SurfaceHolder->attach(videoOutput)
+        when(videoOutput){is Surface->show(videoOutput,0,0);is SurfaceView->attach(videoOutput.holder);is SurfaceHolder->attach(videoOutput)
             is TextureView->{texture=videoOutput;previousTextureListener=videoOutput.surfaceTextureListener;videoOutput.surfaceTextureListener=textureCallback;if(videoOutput.isAvailable)videoOutput.surfaceTexture?.let {textureCallback.onSurfaceTextureAvailable(it,videoOutput.width,videoOutput.height)}}}
         return done()
     }
-    private fun attach(value:SurfaceHolder) {holder?.removeCallback(callback);holder=value;value.addCallback(callback);if(value.surface.isValid)native.attachSurface(value.surface)}
+    private fun attach(value:SurfaceHolder) {holder?.removeCallback(callback);holder=value;value.addCallback(callback)
+        if(value.surface.isValid)show(value.surface,value.surfaceFrame.width(),value.surfaceFrame.height())}
+    /**
+     * #479: hands mpv a surface and restarts its video output on it, as mpv-android does. mpv
+     * sets its output up when it starts; without a surface then (always the case when Ember
+     * switches engines mid-film) the output stays off and only the sound plays.
+     */
+    private fun show(surface:Surface,w:Int,h:Int) {
+        native.attachSurface(surface)
+        if(w>0&&h>0){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h)}
+        native.setOptionString("force-window","yes")
+        native.setPropertyString("vo",renderer)
+    }
+    private fun hide() {
+        native.setPropertyString("vo","null")
+        native.setOptionString("force-window","no")
+        native.detachSurface()
+    }
     private fun detachOutput() {
         holder?.removeCallback(callback);holder=null
         texture?.let {if(it.surfaceTextureListener===textureCallback)it.surfaceTextureListener=previousTextureListener};texture=null;previousTextureListener=null
-        native.detachSurface();ownedSurface?.release();ownedSurface=null;output=null
+        hide();ownedSurface?.release();ownedSurface=null;output=null
     }
     override fun handleClearVideoOutput(videoOutput:Any?):ListenableFuture<*> {if(videoOutput==null||videoOutput===output)detachOutput();return done()}
     override fun handleRelease():ListenableFuture<*> {if(!closed){closed=true;detachOutput();handler.removeCallbacksAndMessages(null);runCatching {context.unregisterReceiver(noisy)};audioManager.abandonAudioFocusRequest(focus);native.removeObserver(this);transport?.close();native.destroy();ownedSurface?.release();descriptors.forEach {it.close()};temporary.forEach {it.delete()}};return done()}

@@ -245,15 +245,16 @@ private fun PlaybackChoices(s:ControlsState,a:ControlsActions) {
     val measure=rememberTextMeasurer()
     val density=LocalDensity.current
     val width=remember(choices,title,more,density) {
-        with(density){(choices.map {it.first}+listOfNotNull(title,more)).maxOf {measure.measure(AnnotatedString(it),TextStyle(fontSize=14.sp),maxLines=1).size.width}.toDp()}+64.dp
+        with(density){(choices.map {it.first}+listOfNotNull(title,more)).maxOf {measure.measure(AnnotatedString(it),TextStyle(fontSize=13.sp),maxLines=1).size.width}.toDp()}+56.dp
     }
     BoxWithConstraints(Modifier.fillMaxSize().guardOpeningPress().focusProperties {onExit={cancelFocusChange()}}.focusGroup(),contentAlignment=Alignment.CenterEnd) {
         val subtitles=!audio && !episodes
-        val panelWidth=if(subtitles)minOf(420.dp,maxWidth*.8f) else width.coerceIn(minOf(220.dp,maxWidth*.8f),minOf(420.dp,maxWidth*.8f))
-        Column(Modifier.padding(18.dp).width(panelWidth).heightIn(max=maxHeight*(if(subtitles).86f else .68f)).clip(RoundedCornerShape(TvTokens.Shape.Panel.dp))
-            .background(Color(0xF01B1E23)).border(.7.dp,Color.White.copy(alpha=.14f),RoundedCornerShape(TvTokens.Shape.Panel.dp)).padding(10.dp)) {
+        // #479: subtitles at two thirds of the old 420 dp; every list uses the same 13 sp rows.
+        val panelWidth=if(subtitles)minOf(290.dp,maxWidth*.8f) else width.coerceIn(minOf(200.dp,maxWidth*.8f),minOf(320.dp,maxWidth*.8f))
+        Column(Modifier.padding(18.dp).width(panelWidth).heightIn(max=maxHeight*(if(subtitles).80f else .68f)).clip(RoundedCornerShape(TvTokens.Shape.Panel.dp))
+            .background(Color(0xF01B1E23)).border(.7.dp,Color.White.copy(alpha=.14f),RoundedCornerShape(TvTokens.Shape.Panel.dp)).padding(8.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(title,color=Ivory,fontSize=16.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).padding(8.dp))
+                Text(title,color=Ivory,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).padding(horizontal=8.dp,vertical=4.dp))
                 val close=remember {FocusRequester()}
                 if(choices.isEmpty() && more==null)LaunchedEffect(Unit){close.requestFocus()}
                 PlaybackControl(Icons.AutoMirrored.Outlined.ArrowBack,stringResource(R.string.player_back),false,Modifier.focusRequester(close)){s.sheet=null}
@@ -287,8 +288,8 @@ private fun PlaybackChoice(label:String,selected:Boolean,first:Boolean,onClick:(
     if(first)LaunchedEffect(Unit) {focus.requestFocus()}
     Focusable(onClick,Modifier.focusRequester(focus).fillMaxWidth().onFocusChanged {focused=it.isFocused}.semantics {this.selected=selected},radius=TvTokens.Shape.Card,
         container=Color.Transparent,focusedContainer=Ivory,focusedContent=Coal,outline=false,focusedScale=TvTokens.Focus.None) {
-        Row(Modifier.padding(horizontal=10.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(label,color=if(focused)Coal else Ivory,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
+        Row(Modifier.padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(label,color=if(focused)Coal else Ivory,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
             if(selected)Box(Modifier.size(6.dp).clip(CircleShape).background(if(focused)Coal else LocalPlayerAccent.current))
         }
     }

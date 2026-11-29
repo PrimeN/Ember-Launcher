@@ -1,5 +1,6 @@
 package app.ember.tv.ui
 
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import app.ember.tv.unfinished
@@ -120,6 +121,12 @@ fun DiscoverScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
                 if (section != null) ToolbarIcon(if (vm.look.hideFinished) "Showing only titles you haven't finished" else "Hide finished titles",
                     if (vm.look.hideFinished) androidx.compose.material.icons.Icons.Outlined.VisibilityOff else androidx.compose.material.icons.Icons.Outlined.Visibility,
                     Modifier.testTag("discover_hide_finished"), selected = vm.look.hideFinished) { vm.look.updateHideFinished(!vm.look.hideFinished) }
+                // #479: Spark's hints, what it has learned and its history live behind one button.
+                if (section == DiscoverSection.SPARK) {
+                    var sparkInfo by remember { mutableStateOf(false) }
+                    ToolbarIcon("How Spark works", androidx.compose.material.icons.Icons.Outlined.Info, Modifier.testTag("spark_info")) { sparkInfo = true }
+                    if (sparkInfo) SparkInfoDialog(vm) { sparkInfo = false }
+                }
                 if (sections.size <= 1) Spacer(Modifier.weight(1f))
             }
         }

@@ -75,7 +75,7 @@ internal fun SubtitleChoiceRow(row: SubtitleRow, selected: Boolean, first: Boole
     val text = if (focused) Ink else Color.White
     val soft = if (focused) Ink.copy(alpha = .62f) else Color.White.copy(alpha = .6f)
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp).clip(RoundedCornerShape(12.dp))
             .background(if (focused) Color.White else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
@@ -85,21 +85,21 @@ internal fun SubtitleChoiceRow(row: SubtitleRow, selected: Boolean, first: Boole
             }
             .semantics { this.selected = selected }
             .focusable()
-            .padding(horizontal = 18.dp, vertical = if (row.detail != null) 10.dp else 13.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 10.dp, vertical = if (row.detail != null) 5.dp else 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.title, fontSize = 17.sp, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(row.title, fontSize = 13.sp, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 row.tags.forEach { t ->
                     Text(t, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = soft, maxLines = 1,
-                        modifier = Modifier.border(1.dp, soft, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                        modifier = Modifier.border(1.dp, soft, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
                 }
             }
-            row.detail?.let { Text(it, fontSize = 13.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            row.detail?.let { Text(it, fontSize = 12.sp, lineHeight = 14.sp, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        row.source?.let { Text(it, fontSize = 13.sp, color = soft, maxLines = 1) }
-        if (selected) Icon(Icons.Outlined.Check, null, Modifier.size(20.dp), tint = text)
+        row.source?.let { Text(it, fontSize = 12.sp, color = soft, maxLines = 1) }
+        if (selected) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = text)
     }
 }
 
@@ -111,7 +111,7 @@ internal fun SubtitleStylePill(first: Boolean = false, onClick: () -> Unit) {
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     val text = if (focused) Ink else Color.White
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(50))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 4.dp).padding(bottom = 6.dp).clip(RoundedCornerShape(50))
             .background(if (focused) Color.White else Color.White.copy(alpha = .1f))
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
@@ -120,10 +120,10 @@ internal fun SubtitleStylePill(first: Boolean = false, onClick: () -> Unit) {
                 ok
             }
             .focusable()
-            .padding(horizontal = 18.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.TextFields, null, Modifier.size(20.dp), tint = text)
-        Text("Subtitle style and timing", fontSize = 16.sp, color = text, maxLines = 1)
+        Icon(Icons.Outlined.TextFields, null, Modifier.size(16.dp), tint = text)
+        Text("Subtitle style and timing", fontSize = 13.sp, color = text, maxLines = 1)
     }
 }

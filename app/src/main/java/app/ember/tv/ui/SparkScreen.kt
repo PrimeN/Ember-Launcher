@@ -31,19 +31,9 @@ internal fun SparkScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
     val spark = vm.spark
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = TvTokens.Space.Page.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item(key = "spark-head") {
-            val learned = spark.summary
-            Text(
-                when {
-                    !app.ember.tv.tracker.Tmdb.available -> ""
-                    learned != null -> "Spark has noticed you like $learned" +
-                        (if (spark.builtAt > 0) " · picked ${app.ember.tv.data.DisplayDates.dayTime(spark.builtAt)}" else "") +
-                        (if (spark.loading) " · looking for more…" else "")
-                    spark.loading -> "Spark is looking through what you've watched…"
-                    else -> ""
-                },
-                color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 2,
-            )
+        // #479: the page opens on choices and picks; what Spark has learned is behind the ⓘ button.
+        if (spark.loading && spark.rows.isEmpty() && app.ember.tv.tracker.Tmdb.available) item(key = "spark-head") {
+            Text("Spark is looking through what you've watched…", color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 1)
         }
         // #452–#454: moods, quick watch, couch mode, what Spark knows, and pick five for a new profile.
         if (app.ember.tv.tracker.Tmdb.available) item(key = "spark-tools") { SparkTools(vm) }
@@ -64,8 +54,6 @@ internal fun SparkScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
                 MediaRow(vm.unfinished(a.row.items), wide = false, isSaved = { vm.isSaved(it) }, onOpen = onOpen)
             }
         }
-        // #436: what Spark learns from, and bringing in your trackers' whole history.
-        if (app.ember.tv.tracker.Tmdb.available) item(key = "spark-history") { SparkHistoryPanel(vm) }
         when {
             !app.ember.tv.tracker.Tmdb.available -> item(key = "spark-key") {
                 RecoveryPanel("Spark needs a TMDB key", "Spark finds titles like the ones you watch through TMDB. Add a free TMDB key to turn it on.", "API keys") { vm.openSettingsPage("KEYS") }
@@ -134,20 +122,12 @@ private fun SparkAskPanel(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
     val ready = app.ember.tv.data.AiSettings.ready()
     var question by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
     androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!ready) {
-            Text("Ask Spark for anything, like \u201Cfilms like Inception, but without the dreaming\u201D. Choose an AI service first; several are free.",
-                color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 2)
-            Chip("Set up AI") { vm.openSettingsPage("DISCOVER") }
-            return@Column
-        }
+        if (!ready) return@Column  // #479: the ⓘ dialog explains Ask Spark and sets it up.
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             TvTextField(question, { question = it.take(300) }, Modifier.weight(1f), placeholder = "Ask Spark: films like Inception, but without the dreaming",
                 onSubmit = { spark.ask(question) })
             Chip(if (spark.asking) "Asking…" else "Ask") { spark.ask(question) }
         }
-        // You see what gets sent before anything goes.
-        Text("Sends your question" + (spark.summary?.let { " and \u201C$it\u201D" } ?: "") + " to ${app.ember.tv.data.AiSettings.provider.label}. Titles are checked on TMDB; only real ones you haven't seen show.",
-            color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 2)
         spark.askError?.let { Text(it, color = Mute, fontSize = TvTokens.Type.Caption.sp) }
         spark.answer?.takeIf { it.items.isNotEmpty() }?.let { row ->
             ModernSection(row.title, row.subtitle) { MediaRow(vm.unfinished(row.items), wide = false, isSaved = { vm.isSaved(it) }, onOpen = onOpen) }
@@ -170,17 +150,15 @@ private fun SparkTools(vm: HomeViewModel) {
     var taste by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val others = vm.profiles.all.filter { it.id != vm.profiles.profileId }
-    androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ButtonRow(spacing = 10.dp) {
-            app.ember.tv.spark.SparkMood.entries.forEach { m -> Chip(m.label, spark.mood == m) { spark.mood = m } }
-            Chip("Quick watch", spark.quickOnly) { spark.quickOnly = !spark.quickOnly }
-        }
-        ButtonRow(spacing = 10.dp) {
-            if (others.isNotEmpty()) Chip(spark.couchName?.let { "Watching with $it · Stop" } ?: "Watching with…", spark.couchName != null) {
+    // #479: one row: moods, Quick watch and who you're watching with. What Spark knows and Pick
+    // five moved to the ⓘ dialog.
+    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+        items(app.ember.tv.spark.SparkMood.entries.toList(), key = { it.name }) { m -> Chip(m.label, spark.mood == m, maxLines = 1) { spark.mood = m } }
+        item("quick") { Chip("Quick watch", spark.quickOnly, maxLines = 1) { spark.quickOnly = !spark.quickOnly } }
+        if (others.isNotEmpty()) item("couch") {
+            Chip(spark.couchName?.let { "With $it · Stop" } ?: "Watching with…", spark.couchName != null, maxLines = 1) {
                 if (spark.couchName != null) spark.stopCouch() else couchMenu = true
             }
-            Chip("What Spark knows") { taste = true }
-            if (spark.votes.values.count { it.vote == app.ember.tv.spark.SparkVote.LOVE } < 5) Chip("Pick five you love") { picking = true }
         }
     }
     if (couchMenu) OptionMenu("Watching with", others.map { p -> MenuOption(p.name) { spark.startCouch(p.id, p.name) } }) { couchMenu = false }
@@ -262,4 +240,36 @@ private fun SparkTasteDialog(vm: HomeViewModel, close: () -> Unit) {
             Chip("Close", onClick = close)
         }
     }
+}
+
+
+/**
+ * #479: the ⓘ beside Discover's eye on Spark: what Spark has noticed, how to steer it, Ask Spark's
+ * privacy line, history from trackers, and the tools that used to sit on the page.
+ */
+@Composable
+internal fun SparkInfoDialog(vm: HomeViewModel, close: () -> Unit) {
+    val spark = vm.spark
+    var taste by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var picking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    @Suppress("UNUSED_VARIABLE") val rev = vm.keysRev + app.ember.tv.data.AiSettings.revision
+    MediaDialog("How Spark works", close) {
+        spark.summary?.let {
+            EditorHeading("What Spark has noticed", "You like $it" + if (spark.builtAt > 0) ". Picks made ${app.ember.tv.data.DisplayDates.dayTime(spark.builtAt)}." else ".")
+        } ?: EditorHeading("What Spark has noticed", "Nothing yet. Play a few titles on this profile, or pick five you love.")
+        ButtonRow(spacing = 10.dp) {
+            Chip("What Spark knows") { taste = true }
+            Chip("Pick five you love") { picking = true }
+        }
+        EditorHeading("Steering it", "Moods and Quick watch narrow every row. \u201CWatching with\u201D mixes in another profile's taste. Fresh picks (\u21BB) starts over; the eye hides titles you've finished.")
+        EditorHeading("Ask Spark", if (app.ember.tv.data.AiSettings.ready())
+            "Sends your question" + (spark.summary?.let { " and \u201C$it\u201D" } ?: "") + " to ${app.ember.tv.data.AiSettings.provider.label}. Titles are checked on TMDB; only real ones you haven't seen show."
+            else "Ask for anything, like \u201Cfilms like Inception, but without the dreaming\u201D. Choose an AI service first; several are free.")
+        if (!app.ember.tv.data.AiSettings.ready()) Chip("Set up AI") { close(); vm.openSettingsPage("DISCOVER") }
+        EditorHeading("Your history", "")
+        SparkHistoryPanel(vm)
+        EditorFooter("Close", close, null) {}
+    }
+    if (taste) SparkTasteDialog(vm) { taste = false }
+    if (picking) PickFiveDialog(vm) { picking = false }
 }

@@ -1,5 +1,8 @@
 package app.ember.tv.player
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.ember.tv.ui.TvTokens
 
 import app.ember.tv.ui.guardOpeningPress
@@ -176,7 +179,8 @@ private fun MenuLine(s: ControlsState, icon: ImageVector?, title: String, value:
         if (icon != null) Image(icon, null, colorFilter = ColorFilter.tint(fg), modifier = Modifier.size(18.dp))
         Text(title, fontSize = 13.sp, color = fg, maxLines = 1, modifier = Modifier.weight(1f))
         if (toggle != null) MenuSwitch(toggle, focused)
-        else if (value.isNotBlank()) Text(value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false), textAlign = TextAlign.End)
+        // #479: the name takes the free space; the value sits against the right edge.
+        else if (value.isNotBlank()) Text(value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp), textAlign = TextAlign.End)
         if (chevron) Image(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, colorFilter = ColorFilter.tint(fg), modifier = Modifier.size(18.dp))
     }
 }
@@ -292,7 +296,7 @@ private fun OptionLine(s: ControlsState, r: OptionRow, focus: Boolean, onClick: 
         ) {
             Text(r.title, fontSize = 13.sp, color = fg, modifier = Modifier.weight(1f), maxLines = 1)
             if (r.toggle != null) MenuSwitch(r.toggle, focused)
-            else if (r.value.isNotBlank()) Text(r.value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f, fill = false))
+            else if (r.value.isNotBlank()) Text(r.value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.padding(start = 10.dp).widthIn(max = 150.dp))
             if (r.action == null) Image(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, colorFilter = ColorFilter.tint(if (focused) fg else Soft), modifier = Modifier.size(18.dp))
         }
         if (r.toggle != null) r.note?.let { Text(it, fontSize = 12.sp, color = Soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) }
@@ -353,12 +357,12 @@ private fun TabBar(s: ControlsState, modifier: Modifier) {
                     }
                     .onKeyEvent { e -> if (isOk(e.key) && e.type == KeyEventType.KeyUp) show(id); isOk(e.key) }
                     .focusable()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .semantics { contentDescription = label }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Image(icon, null, colorFilter = ColorFilter.tint(tint), modifier = Modifier.size(16.dp))
-                Text(label, fontSize = TvTokens.Type.Caption.sp, color = tint)
+                // #479: icons only; the page's rows say what it is.
+                Image(icon, label, colorFilter = ColorFilter.tint(tint), modifier = Modifier.size(18.dp))
             }
         }
     }

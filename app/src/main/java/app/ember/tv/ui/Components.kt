@@ -24,6 +24,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -500,7 +501,13 @@ fun PosterImage(meta: Meta, modifier: Modifier = Modifier, config: app.ember.tv.
         ServerPosterImage(meta,modifier,config,onImage)
         return
     }
-    val enhanced = remember(meta.id, meta.imdbId, meta.tmdbId, config, app.ember.tv.data.Posters.keyRev) { app.ember.tv.data.Posters.url(meta, config) }
+    // #479: a title with only a TMDB id gets its IMDb id looked up once, so Discover, Explore and
+    // Spark show the same rating posters as Home.
+    val idKey = remember(meta.id, meta.imdbId, meta.tmdbId, config.provider) { if (config.provider == app.ember.tv.data.PosterConfig.BETTER) app.ember.tv.data.PosterIds.key(meta) else null }
+    var lookedUp by remember(idKey) { mutableStateOf(idKey?.let { app.ember.tv.data.PosterIds.cached(it) }) }
+    if (idKey != null && lookedUp == null) LaunchedEffect(idKey) { lookedUp = app.ember.tv.data.PosterIds.resolve(idKey).orEmpty() }
+    val withIds = if (!lookedUp.isNullOrEmpty()) meta.copy(imdbId = lookedUp) else meta
+    val enhanced = remember(withIds.id, withIds.imdbId, withIds.tmdbId, config, app.ember.tv.data.Posters.keyRev) { app.ember.tv.data.Posters.url(withIds, config) }
     var failed by remember(enhanced) { mutableStateOf(false) }
     val model = if (enhanced != null && !failed) enhanced else meta.poster?.let { cardArt(it, wide = false, uhd = Art.uhd && !LocalRenderOptions.current.lowPower) }
     ArtworkImage(
