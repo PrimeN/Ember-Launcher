@@ -304,7 +304,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     override fun handleStop():ListenableFuture<*> {stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;native.command(arrayOf("stop"));return done()}
     override fun handleSetVideoOutput(videoOutput:Any):ListenableFuture<*> {
         detachOutput();output=videoOutput
-        when(videoOutput){is Surface->show(videoOutput,0,0);is SurfaceView->attach(videoOutput.holder);is SurfaceHolder->attach(videoOutput)
+        when(videoOutput){is Surface->show(videoOutput,0,0);is SurfaceView->{attach(videoOutput.holder);fresh(videoOutput)};is SurfaceHolder->attach(videoOutput)
             is TextureView->{texture=videoOutput;previousTextureListener=videoOutput.surfaceTextureListener;videoOutput.surfaceTextureListener=textureCallback;if(videoOutput.isAvailable)videoOutput.surfaceTexture?.let {textureCallback.onSurfaceTextureAvailable(it,videoOutput.width,videoOutput.height)}}}
         return done()
     }
@@ -320,6 +320,31 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         if(w>0&&h>0){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h)}
         native.setOptionString("force-window","yes")
         native.setPropertyString("vo",renderer)
+        watchPicture()
+    }
+    /**
+     * #489: a SurfaceView that was showing the standard player keeps that player's last frame, and
+     * its surface stays tied to the old decoder, so mpv can't draw on it: the picture freezes while
+     * the film plays on. Hiding the view for a moment makes Android give it a new surface, which
+     * reaches mpv through surfaceCreated.
+     */
+    private fun fresh(view:SurfaceView) {
+        if(!view.holder.surface.isValid)return
+        handler.post {
+            if(closed||output!==view)return@post
+            view.visibility=android.view.View.INVISIBLE
+            handler.post {if(!closed)view.visibility=android.view.View.VISIBLE}
+        }
+    }
+    /** #489: if the advanced renderer never shows a picture, the stable one is tried once. */
+    private fun watchPicture() {
+        handler.postDelayed({
+            if(closed||output==null||native.getPropertyInt("video-params/w")?:0<=0)return@postDelayed
+            if(native.getPropertyBoolean("vo-configured")!=true && rendererSession.fallback()) {
+                native.setPropertyString("vo",renderer)
+                android.widget.Toast.makeText(context,"Trying the stable video renderer",android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },4_000)
     }
     private fun hide() {
         native.setPropertyString("vo","null")
