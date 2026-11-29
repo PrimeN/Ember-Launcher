@@ -1,4 +1,5 @@
 package app.ember.tv.ui
+import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.outlined.Settings as IcSettings
 import androidx.compose.material.icons.outlined.Check
