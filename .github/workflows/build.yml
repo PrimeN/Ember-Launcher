@@ -197,6 +197,9 @@ jobs:
             exit 1
           fi
 
+      - name: Verify release playback proxy
+        run: python3 .github/scripts/verify-playback-proxy.py app/build/outputs/mapping/release/mapping.txt
+
       # The FFmpeg decoders and libmpv are native libraries; fail the run if they are missing from the APK.
       - name: Check native libraries
         shell: bash

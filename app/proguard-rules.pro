@@ -33,6 +33,34 @@
 
 # Nextlib FFmpeg decoders: native methods and the classes they call back are looked up by name from the .so.
 -keep class io.github.anilbeesetti.nextlib.** { *; }
+# #493: PlaybackEngine dispatches these proxy methods by their Java names.
+-keepclassmembers,allowoptimization interface androidx.media3.common.Player {
+    void addListener(...);
+    void removeListener(...);
+    void prepare();
+    void release();
+    void stop();
+    long getCurrentPosition();
+    long getContentPosition();
+    void seek*(...);
+    void setMediaItem*(...);
+    void replaceMediaItem*(...);
+    void removeMediaItem*(...);
+    void clearMediaItems();
+    void setTrackSelectionParameters(...);
+    void setVideoSurface*(...);
+    void setVideoTextureView(...);
+    void clearVideo*(...);
+}
+-keepclassmembers,allowoptimization interface androidx.media3.exoplayer.ExoPlayer {
+    *** getVideoFormat();
+    *** getAudioFormat();
+    void setMediaSource*(...);
+}
+-keepclassmembers,allowoptimization interface androidx.media3.common.Player$Listener {
+    void onEvents(...);
+}
+
 # Media3 discovers the MPEG-H renderer by name; JNI also accesses decoder fields.
 -keep class androidx.media3.decoder.mpegh.** { *; }
 -keep class androidx.media3.decoder.SimpleDecoderOutputBuffer { *; }
