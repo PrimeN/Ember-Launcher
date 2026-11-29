@@ -38,6 +38,7 @@ internal val SETTINGS_INDEX: List<Pair<SettingsTab, String>> = listOf(
     SettingsTab.PLAY_BUTTON to "Play button: best source, 4K, HDR, Dolby Vision, codecs, file size, cached only, server first",
     SettingsTab.ADDONS to "Addons: add, remove, rename, Stremio, manifest, time limit, slow addons, order, move up down, which addon is asked first",
     SettingsTab.CATALOGS to "Catalogs: Home, Discover, Live, order, reset",
+    SettingsTab.HIDE_SOURCES to "Hide sources: filter out un-cached, torrents, CAM, TS, 4K, 1080p, 720p, SD, Dolby Vision, HDR, codec, HEVC, AV1, Remux, WEB-DL, file size, words, tags, release groups, addons",
     SettingsTab.STREMIO to "Stremio: badges basic detailed custom images, regex patterns, badge colours opacity corner radius border tint, source format, templates, name, description, AIOStreams",
     SettingsTab.SUBTITLES to "Languages and subtitles: preferred audio track language, remember tracks, subtitle languages, size, colour, background, outline, position, OpenSubtitles, foreign audio, hearing impaired",
     SettingsTab.LIVE to "Live TV: IPTV, M3U, Xtream Codes, playlist, guide XMLTV, EPG, user agent, channels",

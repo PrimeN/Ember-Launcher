@@ -29,6 +29,7 @@ internal fun SettingsTab.summary():String=stringResource(when(this) {
     SettingsTab.CACHE->R.string.settings_summary_cache
     SettingsTab.DEBUG->R.string.settings_summary_storage_diagnostics
     SettingsTab.PLAY_BUTTON->R.string.settings_summary_play
+    SettingsTab.HIDE_SOURCES->R.string.settings_summary_hide_sources
     SettingsTab.ADDONS->R.string.settings_summary_addons_catalogs
     SettingsTab.CATALOGS->R.string.settings_summary_catalogs
     SettingsTab.STREMIO->R.string.settings_summary_stremio

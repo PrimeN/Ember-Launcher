@@ -588,7 +588,7 @@ internal fun LightHomeSettings(vm: HomeViewModel) {
             LightCarouselCatalog(vm)
             SettingToggle("Motion", "Also respects device performance and reduced-motion settings.", options.motion) { vm.look.updateLightHome { it.copy(motion = !it.motion) } }
             Text(stringResource(R.string.tx_full_screen_carousel_when_idle), fontSize = 15.sp)
-            StepSlider("Idle time", listOf(0, 15, 30, 60, 120), options.idleSeconds, { if (it == 0) "Off" else "${it}s" }) { seconds -> vm.look.updateLightHome { it.copy(idleSeconds = seconds) } }
+            StepSlider("Idle time", listOf(0, 15, 30, 60, 120), options.idleSeconds, { if (it == 0) "Off" else "${it}s" }, width = androidx.compose.ui.unit.Dp.Unspecified) { seconds -> vm.look.updateLightHome { it.copy(idleSeconds = seconds) } }
             if(home.dismissed.isNotEmpty())Chip("Restore dismissed carousel items"){vm.personalHomes.update {it.copy(dismissed=emptyMap())}}
         }
         Section(stringResource(R.string.st_light_continue), stringResource(R.string.tx_app_recommendations_and_continue_watching_dep), id = "light-continue") {

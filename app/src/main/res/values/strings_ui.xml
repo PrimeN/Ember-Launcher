@@ -403,6 +403,7 @@
     <string name="settings_summary_metadata">Where descriptions, artwork and episodes come from, and where to watch.</string>
     <string name="settings_summary_weather">Location, temperature units and weather display.</string>
     <string name="settings_summary_player">Player, resume, seeking, skip intro, next episode, trailers and watched marks.</string>
+    <string name="settings_summary_hide_sources">Sources you never want to see or play.</string>
     <string name="settings_summary_play">Which stream Play picks, and how the stream list and badges look.</string>
     <string name="settings_summary_catalogs">Choose catalog names, order and visibility.</string>
     <string name="settings_summary_stremio">Source badges, formatting and collection setup.</string>

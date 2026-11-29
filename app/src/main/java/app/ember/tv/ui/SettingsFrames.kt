@@ -303,6 +303,7 @@ internal fun SettingsTab.icon(): androidx.compose.ui.graphics.vector.ImageVector
     SettingsTab.CACHE -> Icons.Outlined.Storage
     SettingsTab.DEBUG -> Icons.Outlined.IcDescription
     SettingsTab.PLAY_BUTTON -> Icons.Outlined.IcPlayArrow
+    SettingsTab.HIDE_SOURCES -> androidx.compose.material.icons.Icons.Outlined.FilterAlt
     SettingsTab.ADDONS -> Icons.Outlined.IcExtension
     SettingsTab.CATALOGS -> Icons.Outlined.IcGridView
     SettingsTab.STREMIO -> Icons.Outlined.IcTextFields

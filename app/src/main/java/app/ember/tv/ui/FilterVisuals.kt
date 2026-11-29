@@ -132,7 +132,7 @@ internal fun GenreTiles(draft: ExploreQuery, onToggle: (String) -> Unit) {
     ButtonRow(spacing = 10.dp) {
         ExploreGenres.all.filter { g -> g.key in draft.genres || draft.kind == ExploreKind.ALL || g.ids(draft.kind).isNotEmpty() }.forEach { g ->
             val on = g.key in draft.genres
-            PictureTile(g.label, null, FilterLook.genreIcon(g.key), FilterLook.genreColor(g.key), on, Modifier.width(134.dp).height(92.dp).testTag("genre_${g.key}")) { onToggle(g.key) }
+            PictureTile(g.label, null, FilterLook.genreIcon(g.key), FilterLook.genreColor(g.key), on, Modifier.width(118.dp).height(80.dp).testTag("genre_${g.key}")) { onToggle(g.key) }
         }
     }
 }
@@ -142,10 +142,10 @@ internal fun GenreTiles(draft: ExploreQuery, onToggle: (String) -> Unit) {
 internal fun AwardTiles(draft: ExploreQuery, onPick: (String?) -> Unit) {
     ButtonRow(spacing = 10.dp) {
         PictureTile("No award filter", "Everything", Icons.Outlined.Block, FilterLook.awardColor(""), draft.oscars == OscarMode.ANY,
-            Modifier.width(134.dp).height(112.dp).testTag("award_none")) { onPick(null) }
+            Modifier.width(118.dp).height(104.dp).testTag("award_none")) { onPick(null) }
         AwardBodies.all.forEach { body ->
             PictureTile(body.short, FilterLook.awardFor(body), FilterLook.awardIcon(body.key), FilterLook.awardColor(body.key),
-                draft.oscars != OscarMode.ANY && draft.award == body.key, Modifier.width(134.dp).height(112.dp).testTag("award_${body.key}")) { onPick(body.key) }
+                draft.oscars != OscarMode.ANY && draft.award == body.key, Modifier.width(118.dp).height(104.dp).testTag("award_${body.key}")) { onPick(body.key) }
         }
     }
 }

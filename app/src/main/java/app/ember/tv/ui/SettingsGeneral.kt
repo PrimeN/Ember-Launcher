@@ -194,7 +194,7 @@ private fun AppearancePart(vm: HomeViewModel, key: String) {
         "screen_margins" -> Section(stringResource(R.string.ui_screen_margins), stringResource(R.string.ui_keeps_menus_and_the_clock_clear)) {
         // #215: a slider in half-percent steps; values are tenths of a percent.
         val none = stringResource(R.string.ui_none)
-        StepSlider(stringResource(R.string.ui_screen_margins), MarginSteps.values, MarginSteps.of(vm.look.screenMargin), { if (it == 0) none else MarginSteps.label(it) }) {
+        StepSlider(stringResource(R.string.ui_screen_margins), MarginSteps.values, MarginSteps.of(vm.look.screenMargin), { if (it == 0) none else MarginSteps.label(it) }, width = androidx.compose.ui.unit.Dp.Unspecified) {
             vm.look.updateScreenMargin(MarginSteps.text(it))
         }
     }

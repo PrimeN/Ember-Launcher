@@ -47,6 +47,7 @@ internal fun SettingsTab.title(): String = stringResource(
         SettingsTab.UPDATES -> R.string.settings_updates
         SettingsTab.DEBUG -> R.string.settings_page_storage_diagnostics
         SettingsTab.PLAY_BUTTON -> R.string.settings_play_button
+        SettingsTab.HIDE_SOURCES -> R.string.settings_hide_sources
         SettingsTab.ADDONS -> R.string.settings_page_addons_catalogs
         SettingsTab.CATALOGS -> R.string.settings_catalogs
         SettingsTab.STREMIO -> R.string.settings_page_stream_results

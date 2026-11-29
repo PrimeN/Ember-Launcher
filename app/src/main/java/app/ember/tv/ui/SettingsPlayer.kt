@@ -398,7 +398,7 @@ private fun PlayerPart(vm: HomeViewModel, key: String) {
         "next-episode" -> Section(stringResource(R.string.ui_next_episode), stringResource(R.string.ui_works_in_the_built_in_player), id = "next-episode") {
             // #217: one slider: Off, or the countdown before the next episode plays.
             StepSlider(stringResource(R.string.ui_play_next_episode_automatically), NextEpisodeSteps.values,
-                NextEpisodeSteps.of(vm.playing.autoplay, vm.playing.countdown), NextEpisodeSteps::label, width = 520.dp) { secs ->
+                NextEpisodeSteps.of(vm.playing.autoplay, vm.playing.countdown), NextEpisodeSteps::label, width = androidx.compose.ui.unit.Dp.Unspecified) { secs ->
                 if (secs == 0) { if (vm.playing.autoplay) vm.playing.updateAutoplay(false) }
                 else { if (!vm.playing.autoplay) vm.playing.updateAutoplay(true); vm.playing.updateCountdown(secs) }
             }
@@ -457,7 +457,8 @@ internal fun PlayButtonPage(vm: HomeViewModel) {
             // #429
             ToggleRow("Find sources early", "Looks up sources for the Continue watching title you're on, so they're ready when you open it.", vm.playing.earlySources) { vm.playing.updateEarlySources(!vm.playing.earlySources) }
         }
-        HideSourcesSection(vm)
+        // #485: Hide sources has its own page now.
+        SettingActionRow("Hide sources", "Leave out sources you never want, everywhere a stream is chosen.") { vm.openSettingsPage(SettingsTab.HIDE_SOURCES.name) }
         if (r.enabled) {
             Section(stringResource(R.string.ui_highest_picture), stringResource(R.string.ui_pick_no_higher_than_your_screen)) {
                 Choice(listOf("4K" to "4K", "FHD" to "1080p", "HD" to "720p"), r.maxQuality) { q -> vm.playerSettings.updatePlayRules { it.copy(maxQuality = q) } }

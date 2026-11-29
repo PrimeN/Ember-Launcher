@@ -110,7 +110,7 @@ internal fun SettingValueRow(label: String, value: String, modifier: Modifier = 
 @Composable
 internal fun SettingsDisclosure(label:String,expanded:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
     val state=androidx.compose.ui.res.stringResource(if(expanded)app.ember.tv.R.string.settings_expanded else app.ember.tv.R.string.settings_collapsed)
-    Focusable(onClick=onClick,modifier=modifier.widthIn(max=360.dp).fillMaxWidth().semantics {stateDescription=state},
+    Focusable(onClick=onClick,modifier=modifier.fillMaxWidth().semantics {stateDescription=state},
         radius=TvTokens.Shape.Pill,container=Wash,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
         Row(Modifier.fillMaxWidth().heightIn(min=44.dp).padding(horizontal=TvTokens.Space.ButtonX.dp,vertical=10.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {

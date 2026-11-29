@@ -238,7 +238,7 @@ private fun BadgeOptionsDialog(vm: HomeViewModel, id: String, close: () -> Unit)
                 OptionLabel("Tag colour")
                 Swatches(BadgeEditor.rgb(b.tagColor), "None") { rgb -> edit { BadgeEditor.tagColour(it, rgb) } }
                 if (BadgeEditor.rgb(b.tagColor) != null) StepSlider("Background opacity", BadgeEditor.opacitySteps, BadgeEditor.nearest(BadgeEditor.opacitySteps, BadgeEditor.opacity(b.tagColor).toFloat(), 100),
-                    { "$it%" }, width = 460.dp) { p -> edit { it.copy(tagColor = BadgeEditor.withOpacity(BadgeEditor.rgb(it.tagColor), p)) } }
+                    { "$it%" }, width = androidx.compose.ui.unit.Dp.Unspecified) { p -> edit { it.copy(tagColor = BadgeEditor.withOpacity(BadgeEditor.rgb(it.tagColor), p)) } }
                 if (b.imageURL.isNullOrBlank()) {
                     OptionLabel("Text colour")
                     Swatches(BadgeEditor.rgb(b.textColor), "Default") { rgb -> edit { it.copy(textColor = rgb) } }

@@ -117,6 +117,8 @@ internal enum class SettingsTab(val label: String, val group: String, private va
     PLAYER("Player", "Watching"),
     WATCH_STATUS("Watched & spoilers", "Watching", "PLAYER"),
     PLAY_BUTTON("Choosing a stream", "Watching"),
+    // #485: its own page, apart from what the Play button picks.
+    HIDE_SOURCES("Hide sources", "Watching"),
     STREMIO("Stream results & badges", "Watching", "PLAY_BUTTON"),
     AUDIO_VIDEO("Audio & video", "Watching"),
     SUBTITLES("Languages & subtitles", "Watching"),
@@ -252,6 +254,7 @@ fun SettingsScreen(vm: HomeViewModel) {
                 catalogsPage(vm)
             }
             SettingsTab.STREMIO -> item(key = "stremio") { StremioFormatPage(vm) }
+            SettingsTab.HIDE_SOURCES -> item(key = "hide-sources") { HideSourcesSection(vm) }
             SettingsTab.SUBTITLES -> { playerPage(vm, LANGUAGE_KEYS); item(key = "subtitles") { SubtitlesPage(vm, openKeys) } }
             SettingsTab.LIVE -> item(key = "livetv") { LiveTvSettingsPage(vm) }
             SettingsTab.TRACKERS -> {

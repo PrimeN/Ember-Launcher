@@ -52,7 +52,7 @@ class SettingsNavigationTest {
             SettingsCategory.ACCOUNTS,SettingsCategory.SYSTEM,SettingsCategory.ABOUT),SettingsCategory.entries)
         assertEquals(listOf(SettingsTab.WIDGETS,SettingsTab.LIGHT_HOME,SettingsTab.HOME_EXTRAS),SettingsCategory.HOME.pages)
         assertEquals(listOf(SettingsTab.APPEARANCE,SettingsTab.POSTERS,SettingsTab.SIZE),SettingsCategory.LOOK.pages)
-        assertEquals(listOf(SettingsTab.PLAYER,SettingsTab.PLAY_BUTTON,SettingsTab.AUDIO_VIDEO,SettingsTab.SUBTITLES),SettingsCategory.PLAYBACK.pages)
+        assertEquals(listOf(SettingsTab.PLAYER,SettingsTab.PLAY_BUTTON,SettingsTab.HIDE_SOURCES,SettingsTab.AUDIO_VIDEO,SettingsTab.SUBTITLES),SettingsCategory.PLAYBACK.pages)
         assertEquals(listOf(SettingsTab.ADDONS,SettingsTab.DISCOVER,SettingsTab.METADATA,SettingsTab.LIVE),SettingsCategory.SOURCES.pages)
         assertEquals(listOf(SettingsTab.PROFILES,SettingsTab.TRACKERS,SettingsTab.SERVERS,SettingsTab.KEYS),SettingsCategory.ACCOUNTS.pages)
         assertEquals(listOf(SettingsTab.DEFAULT_HOME,SettingsTab.DEVICE_TOOLS,SettingsTab.PHONE,SettingsTab.BACKUP,SettingsTab.FEATURES,SettingsTab.DEBUG),SettingsCategory.SYSTEM.pages)

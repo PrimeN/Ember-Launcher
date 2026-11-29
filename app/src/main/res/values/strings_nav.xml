@@ -18,6 +18,7 @@
     <string name="settings_weather">Weather</string>
     <string name="settings_player">Player</string>
     <string name="settings_play_button">Choosing a stream</string>
+    <string name="settings_hide_sources">Hide sources</string>
     <string name="settings_catalogs">Catalogs</string>
     <string name="settings_subtitles">Subtitles</string>
     <string name="settings_live">Live TV</string>

@@ -378,7 +378,7 @@ private fun RootContent(
                         onMoreEpisodes = vm::moreServerEpisodes,
                         formatSource = vm.sourceFormat::formatSource,
                         hiddenReason = { vm.sourceFormat.sourceRules.reason(it) },
-                        onEditSourceRules = { vm.openSettingsPage("PLAY_BUTTON") },
+                        onEditSourceRules = { vm.openSettingsPage("HIDE_SOURCES") },
                         badgesFor = vm.sourceFormat::badgesFor,
                         hiddenBadgeCategories = vm.sourceFormat.activeBadgeCategoriesOff,
                         onPlayTrailer = onPlayTrailer,

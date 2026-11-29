@@ -106,9 +106,10 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
                         Spacer(Modifier.weight(1f))
                         DialogClose(onClose)
                     }
-                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         // Moving down the list shows each category's controls; right goes into them.
-                        Column(Modifier.width(290.dp).fillMaxHeight().verticalScroll(rememberMenuScrollState()).padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // #486: a narrow rail (it only names each filter) and more room for the choices.
+                        Column(Modifier.width(196.dp).fillMaxHeight().verticalScroll(rememberMenuScrollState()).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             categories.forEachIndexed { i, (name, icon, summary) ->
                                 FilterRailItem(name, summary, icon, selected = current == name,
                                     set = name != "Search tools" && exploreTags(draft).isNotEmpty() && summary !in FilterRail.unset,
@@ -232,10 +233,10 @@ private fun FilterRailItem(name: String, summary: String, icon: androidx.compose
     Focusable(onClick = onClick, modifier = modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) onFocus() },
         radius = TvTokens.Shape.Control, container = if (selected) WashHi else Color.Transparent, focusedContainer = PillColor, focusedContent = OnPillColor,
         outline = false, focusedScale = TvTokens.Focus.Inline) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MaterialGlyph(icon, if (set) accent else androidx.tv.material3.LocalContentColor.current.copy(alpha = .8f), 20.dp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MaterialGlyph(icon, if (set) accent else androidx.tv.material3.LocalContentColor.current.copy(alpha = .8f), 18.dp)
             Column(Modifier.weight(1f)) {
-                Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(name, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(summary, fontSize = 12.sp, color = androidx.tv.material3.LocalContentColor.current.copy(alpha = .65f), maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
