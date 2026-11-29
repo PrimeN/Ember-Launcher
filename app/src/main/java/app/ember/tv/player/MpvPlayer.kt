@@ -3,7 +3,6 @@ package app.ember.tv.player
 import androidx.core.net.toUri
 
 import android.content.*
-import android.graphics.Bitmap
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.*
@@ -64,12 +63,6 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private var pcmAttempted=false
     private var transport:NativeHttpTransport?=null
     private var output:Any?=null
-    private var attachedSurface: Surface? = null
-    private var voOverride: String? = null
-    private val pictureCheck = FirstVideoFrame(
-        SystemClock::uptimeMillis, { task, delay -> handler.postDelayed(task, delay) },
-        handler::removeCallbacks, ::probePicture, ::retryPicture,
-    ) { rendered = true; invalidateState() }
     private var holder:SurfaceHolder?=null
     private var texture:TextureView?=null
     private var ownedSurface:Surface?=null
@@ -99,9 +92,9 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         },handler).build()
     private val noisy=object:BroadcastReceiver() {override fun onReceive(c:Context,i:Intent){if(i.action==AudioManager.ACTION_AUDIO_BECOMING_NOISY)playWhenReady=false}}
     private val callback=object:SurfaceHolder.Callback {
-        override fun surfaceCreated(h:SurfaceHolder){if(!closed && h === holder)show(h.surface,h.surfaceFrame.width(),h.surfaceFrame.height())}
-        override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed && h === holder){native.setPropertyString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
-        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed && h === holder)hide()}
+        override fun surfaceCreated(h:SurfaceHolder){if(!closed)show(h.surface,h.surfaceFrame.width(),h.surfaceFrame.height())}
+        override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed){native.setPropertyString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
+        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed)hide()}
     }
     private val textureCallback=object:TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){ownedSurface?.release();ownedSurface=Surface(t);show(ownedSurface!!,w,h);surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
@@ -115,7 +108,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             fun option(k:String,v:String) { check(native.setOptionString(k,v)>=0) { "Compatibility player option unavailable: $k" } }
             option("config","no");option("load-scripts","no");option("ytdl","no")
             option("msg-level","all=no");option("terminal","no");option("osd-level","0");option("input-default-bindings","no")
-            option("vo","null");option("gpu-context","android");option("opengl-es","yes")
+            option("vo",renderer);option("gpu-context","android");option("opengl-es","yes")
             option("hwdec",NativeDecoderProfile.choose(requestedDecoderProfile,null,"inherit",config.ffmpegVideo=="always",deinterlacing,false,false,allowHi10p).hardware)
             option("ao","audiotrack,opensles")
             option("load-unsafe-playlists","no");option("access-references","no")
@@ -170,8 +163,6 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         descriptors+=fd;return "fd://${fd.fd}"
     }
     private fun load(index:Int,at:Long=0) {
-        pictureCheck.reset()
-        rendered = false
         if(index!=partIndex&&!externalGlobal)externalSubtitle=null
         partIndex=index;pendingSeek=at;waitingSeek=true;position=at;loading=true;status=Player.STATE_BUFFERING;busy=true;stopping=false
         native.setPropertyBoolean("pause",true)
@@ -204,7 +195,6 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         tracks=Tracks(groups)
         currentVideoMime=groups.firstOrNull {it.type==C.TRACK_TYPE_VIDEO}?.getTrackFormat(0)?.sampleMimeType
         applyVideoDecoder(); applyAudioEffects()
-        updatePictureCheck()
         size=VideoSize(native.getPropertyInt("video-params/w")?:0,native.getPropertyInt("video-params/h")?:0)
     }
     private fun applyTracks(value:TrackSelectionParameters) {
@@ -221,7 +211,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         }
     }
     private fun loaded() {
-        loading=false;busy=false;status=Player.STATE_READY
+        loading=false;busy=false;status=Player.STATE_READY;rendered=true
         native.getPropertyDouble("duration")?.takeIf {it>0}?.let {durations[partIndex]=(it*1000).toLong()}
         refreshTracks();applyTracks(parameters)
         secondaryLanguage?.let {lang -> tracks.groups.firstOrNull {it.type==C.TRACK_TYPE_TEXT && it.getTrackFormat(0).language==lang && it.mediaTrackGroup.id.substringAfterLast(':').toIntOrNull()!=native.getPropertyInt("sid")}?.let {native.setPropertyInt("secondary-sid",it.mediaTrackGroup.id.substringAfterLast(':').toInt())} }
@@ -242,12 +232,12 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         native.getPropertyDouble("duration")?.let {durations[partIndex]=(it*1000).toLong()}
         if(partIndex<source.urls.lastIndex)load(partIndex+1,prefix(partIndex+1))
         else if(repeat!=Player.REPEAT_MODE_OFF)load(0,0)
-        else {status=Player.STATE_ENDED;busy=false;updatePictureCheck();invalidateState()}
+        else {status=Player.STATE_ENDED;busy=false;invalidateState()}
     }
     private fun onMain(action:()->Unit){handler.post {if(!closed)try {action()}catch(_:Exception){fail()}}}
     private fun failedFile() {
         if(transport?.failureCode==null && rendererSession.fallback()) {
-            if (attachedSurface != null) native.setPropertyString("vo","gpu")
+            native.setPropertyString("vo","gpu")
             android.widget.Toast.makeText(context,"Trying the stable video renderer",android.widget.Toast.LENGTH_SHORT).show()
             load(partIndex,position);return
         }
@@ -258,7 +248,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         }
         fail()
     }
-    private fun fail(){pictureCheck.reset();status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
+    private fun fail(){status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
     override fun eventProperty(property:String)=onMain {refreshTracks();invalidateState()}
     override fun eventProperty(property:String,value:Long) {}
     override fun eventProperty(property:String,value:String)=onMain {refreshTracks();invalidateState()}
@@ -266,7 +256,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         when(property){"time-pos"->{val at=(value*1000).toLong();if(!loading && (!waitingSeek || approximateSeek || kotlin.math.abs(at-(pendingSeek-prefix(partIndex)))<2000)){waitingSeek=false;approximateSeek=false;partPosition=at;position=prefix(partIndex)+partPosition}};"duration"->{if(value>0)durations[partIndex]=(value*1000).toLong()};"demuxer-cache-time"->buffered=prefix(partIndex)+(value*1000).toLong()};invalidateState()
     }
     override fun eventProperty(property:String,value:Boolean)=onMain {
-        when(property){"paused-for-cache"->{busy=value;if(!loading && status!=Player.STATE_ENDED && status!=Player.STATE_IDLE)status=if(value)Player.STATE_BUFFERING else Player.STATE_READY;updatePictureCheck()};"eof-reached"->if(value)eof();"seekable"->seekable=value};invalidateState()
+        when(property){"paused-for-cache"->{busy=value;if(!loading && status!=Player.STATE_ENDED && status!=Player.STATE_IDLE)status=if(value)Player.STATE_BUFFERING else Player.STATE_READY};"eof-reached"->if(value)eof();"seekable"->seekable=value};invalidateState()
     }
     override fun event(eventId:Int)=onMain {
         when(eventId){MPVLib.MpvEvent.MPV_EVENT_START_FILE->fileEvents.started();MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED->loaded();MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG->{refreshTracks();invalidateState()}}
@@ -311,111 +301,82 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     override fun handleSetPlaybackParameters(playbackParameters:PlaybackParameters):ListenableFuture<*> {playback=playbackParameters;native.setPropertyDouble("speed",playback.speed.toDouble());return done()}
     override fun handleSetRepeatMode(repeatMode:Int):ListenableFuture<*> {repeat=repeatMode;return done()}
     override fun handleSetVolume(volume:Float):ListenableFuture<*> {gain=volume;native.setPropertyDouble("volume",volume*100.0*boostGain);return done()}
-    override fun handleStop():ListenableFuture<*> {pictureCheck.reset();stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;native.command(arrayOf("stop"));return done()}
+    override fun handleStop():ListenableFuture<*> {stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;native.command(arrayOf("stop"));return done()}
     override fun handleSetVideoOutput(videoOutput:Any):ListenableFuture<*> {
-        if (output === videoOutput) {
-            if (videoOutput is Surface && attachedSurface == null) show(videoOutput, 0, 0)
-            return done()
-        }
-        detachOutput()
-        output = videoOutput
-        when (videoOutput) {
-            is Surface -> show(videoOutput, 0, 0)
-            is SurfaceView -> {
-                renewVideoSurface(videoOutput)
-                attach(videoOutput.holder)
-            }
-            is SurfaceHolder -> attach(videoOutput)
-            is TextureView -> {
-                texture = videoOutput
-                previousTextureListener = videoOutput.surfaceTextureListener
-                videoOutput.surfaceTextureListener = textureCallback
-                if (videoOutput.isAvailable) videoOutput.surfaceTexture?.let {
-                    textureCallback.onSurfaceTextureAvailable(it, videoOutput.width, videoOutput.height)
-                }
-            }
-        }
+        detachOutput();output=videoOutput
+        when(videoOutput){is Surface->show(videoOutput,0,0);is SurfaceView->{attach(videoOutput.holder);fresh(videoOutput)};is SurfaceHolder->attach(videoOutput)
+            is TextureView->{texture=videoOutput;previousTextureListener=videoOutput.surfaceTextureListener;videoOutput.surfaceTextureListener=textureCallback;if(videoOutput.isAvailable)videoOutput.surfaceTexture?.let {textureCallback.onSurfaceTextureAvailable(it,videoOutput.width,videoOutput.height)}}}
         return done()
     }
-
-    private fun attach(value: SurfaceHolder) {
-        holder = value
-        value.addCallback(callback)
-        if (value.surface.isValid) show(value.surface, value.surfaceFrame.width(), value.surfaceFrame.height())
-    }
-
-    private fun show(surface: Surface, w: Int, h: Int) {
-        if (!surface.isValid || attachedSurface === surface) return
-        if (attachedSurface != null) hide()
-        attachedSurface = surface
+    private fun attach(value:SurfaceHolder) {holder?.removeCallback(callback);holder=value;value.addCallback(callback)
+        if(value.surface.isValid)show(value.surface,value.surfaceFrame.width(),value.surfaceFrame.height())}
+    /**
+     * #479: hands mpv a surface and restarts its video output on it, as mpv-android does. mpv
+     * sets its output up when it starts; without a surface then (always the case when Ember
+     * switches engines mid-film) the output stays off and only the sound plays.
+     */
+    private fun show(surface:Surface,w:Int,h:Int) {
         native.attachSurface(surface)
         if(w>0&&h>0){native.setPropertyString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h)}
+        native.setOptionString("force-window","yes")
         native.setPropertyString("vo",voOverride ?: renderer)
+        // #490: an output that failed earlier made mpv switch the video track off; turn it back on.
         if(videoOff())native.setPropertyString("vid","auto")
-        updatePictureCheck()
+        watchPicture()
     }
-
+    /**
+     * #489: a SurfaceView that was showing the standard player keeps that player's last frame, and
+     * its surface stays tied to the old decoder, so mpv can't draw on it: the picture freezes while
+     * the film plays on. Hiding the view for a moment makes Android give it a new surface, which
+     * reaches mpv through surfaceCreated.
+     */
+    private fun fresh(view:SurfaceView) {
+        if(!view.holder.surface.isValid)return
+        handler.post {
+            if(closed||output!==view)return@post
+            view.visibility=android.view.View.INVISIBLE
+            handler.post {if(!closed)view.visibility=android.view.View.VISIBLE}
+        }
+    }
+    /** #490: set when the TV's own video output (no OpenGL) is in use after the renderers failed. */
+    private var voOverride:String?=null
+    private var pictureStep=0
     private fun videoOff():Boolean {
         val vid=native.getPropertyString("vid")
         return vid==null||vid=="no"||vid=="false"
     }
-    private fun updatePictureCheck() {
-        pictureCheck.update(!closed && !loading && !busy && !stopping && status == Player.STATE_READY &&
-            attachedSurface?.isValid == true && currentVideoMime != null)
-    }
-
-    private fun probePicture(result: (Boolean) -> Unit) {
-        val surface = attachedSurface
-        val activeOutput = native.getPropertyString("current-vo")
-        if (surface == null || !surface.isValid || activeOutput != (voOverride ?: renderer) || videoOff()) {
-            result(false)
-            return
-        }
-        // The direct codec releases each frame immediately. GPU outputs retain their current frame.
-        val hasVideo = if (activeOutput == "mediacodec_embed") (native.getPropertyInt("video-out-params/w") ?: 0) > 0
-            else native.getPropertyBoolean("video-frame-info/interlaced") != null
-        if (!hasVideo) {
-            result(false)
-            return
-        }
-        // A newly created queue has no pixels until its producer submits a buffer. Read only
-        // during startup. A paused first frame and a completely black video frame both count.
-        val sample = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
-        try {
-            PixelCopy.request(surface, android.graphics.Rect(0, 0, 1, 1), sample, { status ->
-                sample.recycle()
-                result(status == PixelCopy.SUCCESS)
-            }, handler)
-        } catch (_: IllegalArgumentException) {
-            sample.recycle()
-            result(false)
-        }
-    }
-
-    private fun retryPicture(): Boolean {
-        when {
-            voOverride == "mediacodec_embed" -> {
-                toast("This player can't show the picture on this TV. Switch back to the standard engine.")
-                return false
+    /**
+     * #489/#490: when an output can't start, mpv turns the video off and plays only the sound,
+     * leaving the last picture on screen. 4 s after each attach, if the file has video but none is
+     * shown, try the stable renderer, then the TV's own video output (mediacodec_embed, which
+     * needs no OpenGL and suits small boxes such as the Chromecast).
+     */
+    private fun watchPicture() {
+        handler.postDelayed({
+            if(closed||output==null||tracks.groups.none {it.type==C.TRACK_TYPE_VIDEO})return@postDelayed
+            if(!videoOff() && native.getPropertyBoolean("vo-configured")==true)return@postDelayed
+            pictureStep++
+            when {
+                pictureStep==1 && renderer!="gpu" -> {
+                    rendererSession.select("gpu")
+                    toast("Trying the stable video renderer")
+                }
+                pictureStep<=2 -> {
+                    voOverride="mediacodec_embed"
+                    native.setPropertyString("hwdec","mediacodec")
+                    toast("Trying the TV's own video output")
+                }
+                else -> {toast("This player can't show the picture on this TV. Switch back to the standard engine.");return@postDelayed}
             }
-            rendererSession.fallback() -> toast("Trying the stable video renderer")
-            else -> {
-                voOverride = "mediacodec_embed"
-                native.setPropertyString("hwdec", "mediacodec")
-                toast("Trying the TV's own video output")
-            }
-        }
-        native.setPropertyString("vo", voOverride ?: renderer)
-        native.setPropertyString("vid", "auto")
-        return true
+            native.setPropertyString("vo",voOverride ?: renderer)
+            native.setPropertyString("vid","auto")
+            watchPicture()
+        },4_000)
     }
     private fun toast(text:String)=android.widget.Toast.makeText(context,text,android.widget.Toast.LENGTH_SHORT).show()
     private fun hide() {
-        pictureCheck.reset()
-        rendered = false
-        if (attachedSurface == null) return
-        attachedSurface = null
         native.setPropertyString("vo","null")
+        native.setOptionString("force-window","no")
         native.detachSurface()
     }
     private fun detachOutput() {
@@ -540,15 +501,8 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     val softwareVideo get()=native.getPropertyString("hwdec-current")=="no" || native.getPropertyString("hwdec")=="no"
     /** An explicit choice from Settings or the player's options; it clears an earlier automatic fallback. */
     fun renderer(value:String) {
-        pictureCheck.reset()
-        if (voOverride != null) {
-            voOverride = null
-            appliedDecoder = null
-            applyVideoDecoder()
-        }
         rendererSession.select(RendererPolicy.initial(value))
-        if (attachedSurface != null) native.setPropertyString("vo", renderer)
-        updatePictureCheck()
+        native.setPropertyString("vo",renderer)
     }
     val rendererLabel get()=RendererPolicy.label(renderer)+if(rendererSession.recovered)" · after a failure" else ""
     /** #415: live numbers for the stream info panel; null where mpv doesn't know yet. */
@@ -566,18 +520,6 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         "Deinterlacing mode" to deinterlacing,
         "Renderer input transfer" to native.getPropertyString("video-out-params/gamma").orEmpty(),
         "Audio output" to native.getPropertyString("audio-out-params/format").orEmpty())
-}
-
-/** Recreate the SurfaceView buffer queue before attaching Compatibility to a playing Standard view. */
-internal fun renewVideoSurface(view: SurfaceView) {
-    val parent = view.parent as? ViewGroup ?: return
-    if (!view.isAttachedToWindow || !view.holder.surface.isValid) return
-    // Media3 follows window attachment on Android 14+. A remove/add releases the old
-    // queue synchronously and keeps PlayerView's reference, visibility and layout intact.
-    val index = parent.indexOfChild(view)
-    val layout = view.layoutParams
-    parent.removeViewAt(index)
-    parent.addView(view, index, layout)
 }
 
 internal data class MpvLiveStats(val dropped:Int,val aheadSeconds:Double?,val speedBps:Long?,val hwdec:String?,val renderer:String,val audioOut:String?)
