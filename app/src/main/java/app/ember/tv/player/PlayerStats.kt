@@ -148,6 +148,13 @@ internal fun PlayerActivity.updateStats() {
             .joinToString(", ").ifEmpty { "SDR (no HDR reported)" })
     }
     if (markersFromIntroDb && markers.isNotEmpty() && full) row(StatsGroup.VIDEO, "Skip markers", "IntroDB (community timings)")
+    if (full && mpv != null) {
+        val diagnostic = mpv.diagnosticStatus()
+        row(StatsGroup.VIDEO, "Renderer", live?.activeRenderer ?: "Unreported")
+        row(StatsGroup.VIDEO, "First frame", mpv.diagnosticFrame())
+        row(StatsGroup.VIDEO, "mpv position", diagnostic.positionLabel())
+        row(StatsGroup.VIDEO, "Output query", diagnostic.queryLabel())
+    }
 
     // ---- Audio
     audio?.let { f ->
@@ -166,6 +173,7 @@ internal fun PlayerActivity.updateStats() {
             f.sampleRate.takeIf { it > 0 }?.let { "${it / 1000} kHz" }, f.language?.let { java.util.Locale.forLanguageTag(it).displayLanguage.takeIf { l -> l.isNotBlank() } }, output)
             .joinToString(" · "), dot)
         if (full && mpv == null) row(StatsGroup.AUDIO, "Decoder", audioDecoder ?: if (passthrough()) "none (sent to the receiver)" else null)
+        if (full && mpv != null) row(StatsGroup.AUDIO, "Output", output ?: "Unreported")
     }
     if (audio == null) row(StatsGroup.AUDIO, "Audio", getString(R.string.ui_none))
     if (mpv == null) {

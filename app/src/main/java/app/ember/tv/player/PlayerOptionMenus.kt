@@ -175,6 +175,17 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
                     RendererPolicy.choices.indexOfFirst {it.first==RendererPolicy.initial(config.compatibilityRenderer)},
                     note="Advanced gives better scaling and HDR tone mapping; if it fails, Ember retries once on Stable.",
                     onPick={index->config=config.copy(compatibilityRenderer=RendererPolicy.choices[index].first);prefs.playbackConfig=config;native.renderer(config.compatibilityRenderer);changed()}))
+                add(OptionRow("Save mpv diagnostics", note = "Store this playback snapshot in the device’s Crash log.", action = {
+                    val at = System.currentTimeMillis()
+                    val details = native.diagnostics().entries.joinToString("\n") { (label, value) -> "$label · $value" }
+                    app.ember.tv.data.CrashLog.later {
+                        val result = app.ember.tv.data.CrashLog.entryNow(at, "Compatibility playback diagnostics", details)
+                        runOnUiThread {
+                            if (!isFinishing) Toast.makeText(this@optionRows,
+                                if (result.isSuccess) "Saved to Crash log" else "Could not save diagnostics", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }))
             }
             val h = huds.indexOfFirst { it.first == config.hud }.coerceAtLeast(0)
             add(

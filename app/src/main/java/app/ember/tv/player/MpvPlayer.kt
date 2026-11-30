@@ -34,7 +34,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private var selectedSecondaryId: Int? = null
     private var mpvSoftwareVideo = false
     private var liveInfo: MpvLiveStats? = null
-    private var diagnosticsPending = false
+    private val telemetry = MpvDiagnostics(SystemClock::elapsedRealtime)
     private var diagnosticsData = emptyMap<String, String>()
     private var fileLoadingInfoPending = false
     // #311: how Compatibility playback decodes video.
@@ -188,6 +188,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         nativeChapters = emptyList()
         selectedSecondaryId = null
         liveInfo = null
+        telemetry.resetFile()
         diagnosticsData = emptyMap()
         trackInfo = MpvTrackInfo()
         tracks = Tracks.EMPTY
@@ -368,15 +369,46 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         }
         fail()
     }
-    private fun fail(){resetPicture();refreshPending=false;refreshAgain=false;fileLoadingInfoPending=false;diagnosticsPending=false;status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
+    private fun fail(){resetPicture();refreshPending=false;refreshAgain=false;fileLoadingInfoPending=false;telemetry.finishQuery(null);status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
     override fun eventProperty(property:String)=onMain { if (!loading && !stopping) refreshTracks() }
     override fun eventProperty(property:String,value:Long) {}
     override fun eventProperty(property:String,value:String)=eventProperty(property)
-    override fun eventProperty(property:String,value:Double)=onMain {
-        when(property){"time-pos"->{val at=(value*1000).toLong();if(!loading && (!waitingSeek || approximateSeek || kotlin.math.abs(at-(pendingSeek-prefix(partIndex)))<2000)){waitingSeek=false;approximateSeek=false;partPosition=at;position=prefix(partIndex)+partPosition}};"duration"->{if(value>0)durations[partIndex]=(value*1000).toLong()};"demuxer-cache-time"->buffered=prefix(partIndex)+(value*1000).toLong()};invalidateState()
+    override fun eventProperty(property: String, value: Double) {
+        val receivedAt = SystemClock.elapsedRealtime()
+        onMain {
+            when (property) {
+                "time-pos" -> if (!loading && !stopping && value.isFinite()) {
+                    val at = (value * 1_000).toLong()
+                    val offset = prefix(partIndex)
+                    telemetry.receivedPosition(offset + at, receivedAt)
+                    if (!waitingSeek || approximateSeek || kotlin.math.abs(at - (pendingSeek - offset)) < 2_000) {
+                        waitingSeek = false
+                        approximateSeek = false
+                        partPosition = at
+                        position = offset + partPosition
+                    }
+                }
+                "duration" -> if (value > 0) durations[partIndex] = (value * 1_000).toLong()
+                "demuxer-cache-time" -> buffered = prefix(partIndex) + (value * 1_000).toLong()
+            }
+            invalidateState()
+        }
     }
+
     override fun eventProperty(property:String,value:Boolean)=onMain {
-        when(property){"paused-for-cache"->{busy=value;if(!loading && status!=Player.STATE_ENDED && status!=Player.STATE_IDLE)status=if(value)Player.STATE_BUFFERING else Player.STATE_READY;watchPicture()};"eof-reached"->if(value)eof();"seekable"->seekable=value};invalidateState()
+        when (property) {
+            "pause" -> telemetry.paused = value
+            "paused-for-cache" -> {
+                busy = value
+                if (!loading && status != Player.STATE_ENDED && status != Player.STATE_IDLE) {
+                    status = if (value) Player.STATE_BUFFERING else Player.STATE_READY
+                }
+                watchPicture()
+            }
+            "eof-reached" -> if (value) eof()
+            "seekable" -> seekable = value
+        }
+        invalidateState()
     }
     override fun event(eventId:Int)=onMain {
         when(eventId){MPVLib.MpvEvent.MPV_EVENT_START_FILE->fileEvents.started();MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED->loaded();MPVLib.MpvEvent.MPV_EVENT_VIDEO_RECONFIG->if (!loading && !stopping) refreshTracks()}
@@ -466,6 +498,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private var pictureDeadline = 0L
     private var picturePending = false
     private var pictureFinished = false
+    private var pictureConfirmed = false
     private val picturePoll = Runnable {
         val surface = videoSurface ?: return@Runnable
         val generation = pictureGeneration
@@ -529,6 +562,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         picturePending = false
         pictureDeadline = 0
         pictureFinished = false
+        pictureConfirmed = false
         rendered = false
     }
 
@@ -552,6 +586,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         }
         if (frame) {
             pictureFinished = true
+            pictureConfirmed = true
             rendered = true
             invalidateState()
             return
@@ -784,14 +819,14 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     val rendererLabel get()=RendererPolicy.label(renderer)+if(rendererSession.recovered)" · after a failure" else ""
     /** #415: read live numbers on the mpv thread and return the most recent sample to the UI. */
     fun liveStats(): MpvLiveStats {
-        if (!diagnosticsPending && !closed) {
-            diagnosticsPending = true
-            val outputRenderer = renderer
+        if (!closed && telemetry.beginQuery()) {
+            val outputRenderer = voOverride ?: renderer
             val recovered = rendererSession.recovered
             val deinterlaceMode = deinterlacing
             val generation = fileGeneration
             work.query({
-                val output = (native.getPropertyString("current-vo") ?: outputRenderer) +
+                val activeRenderer = native.getPropertyString("current-vo")
+                val output = (activeRenderer ?: outputRenderer) +
                     if (recovered) " (stable fallback)" else ""
                 val stats = MpvLiveStats(
                     dropped = listOfNotNull(native.getPropertyInt("frame-drop-count"), native.getPropertyInt("decoder-frame-drop-count")).sum(),
@@ -800,19 +835,24 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
                     hwdec = native.getPropertyString("hwdec-current"),
                     renderer = output,
                     audioOut = native.getPropertyString("audio-out-params/format"),
+                    activeRenderer = activeRenderer,
                 )
-                stats to mapOf(
+                val data = mapOf(
                     "Engine" to "Compatibility (libmpv)",
                     "Video decoder" to stats.hwdec.orEmpty(),
-                    "Renderer" to output,
+                    "Renderer requested" to outputRenderer,
+                    "Renderer active" to (activeRenderer ?: "Unreported"),
                     "Decoded video transfer" to native.getPropertyString("video-params/gamma").orEmpty(),
                     "Deinterlacing mode" to deinterlaceMode,
                     "Renderer input transfer" to native.getPropertyString("video-out-params/gamma").orEmpty(),
                     "Audio output" to stats.audioOut.orEmpty(),
+                    "Audio driver" to native.getPropertyString("current-ao").orEmpty(),
                 )
-            }) { (stats, data) ->
-                diagnosticsPending = false
-                if (generation == fileGeneration) {
+                Triple(stats, data, SystemClock.elapsedRealtime())
+            }) { (stats, data, sampledAt) ->
+                val currentFile = generation == fileGeneration
+                telemetry.finishQuery(sampledAt.takeIf { currentFile })
+                if (currentFile) {
                     liveInfo = stats
                     diagnosticsData = data
                     mpvSoftwareVideo = stats.hwdec == "no"
@@ -822,11 +862,38 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         return liveInfo ?: MpvLiveStats(0, null, null, null, renderer, trackInfo.audioFormat)
     }
 
+    fun diagnosticStatus(): MpvDiagnosticStatus = telemetry.snapshot()
+
+    fun diagnosticFrame(): String = when {
+        videoSurface?.isValid != true -> "No surface"
+        pictureConfirmed -> if (mpvSurfaceView != null) "First frame received" else "Frame decoded"
+        pictureFinished -> "No frame confirmed"
+        else -> "Waiting for frame"
+    }
+
     fun diagnostics(): Map<String, String> {
-        liveStats()
-        return diagnosticsData.ifEmpty {
-            mapOf("Engine" to "Compatibility (libmpv)", "Renderer" to renderer, "Deinterlacing mode" to deinterlacing)
+        val status = diagnosticStatus()
+        val state = when {
+            stopping -> "Stopped"
+            focusPaused -> "Waiting for audio focus"
+            !wanted -> "Paused"
+            loading || busy -> "Buffering"
+            status.paused == true -> "Paused by mpv"
+            this.status == Player.STATE_ENDED -> "Ended"
+            this.status == Player.STATE_IDLE -> "Idle"
+            else -> "Playing requested"
         }
+        return diagnosticsData.ifEmpty {
+            mapOf("Engine" to "Compatibility (libmpv)", "Renderer requested" to (voOverride ?: renderer))
+        } + mapOf(
+            "mpv position" to status.positionLabel(),
+            "Player timeline" to PlaybackErrors.clock(currentPosition),
+            "Output query" to status.queryLabel(),
+            "Output sample age" to (status.sampleAgeMs?.let { "${it / 1_000} s" } ?: "No sample"),
+            "Video output" to diagnosticFrame(),
+            "Playback state" to state,
+            "mpv pause" to (status.paused?.toString() ?: "Unknown"),
+        )
     }
 
     private fun setString(key: String, value: String) = work.execute { native.setPropertyString(key, value) }
@@ -854,4 +921,12 @@ private data class MpvLoadedInfo(
     val chapters: List<app.ember.tv.mediaserver.Chapter>,
 )
 
-internal data class MpvLiveStats(val dropped:Int,val aheadSeconds:Double?,val speedBps:Long?,val hwdec:String?,val renderer:String,val audioOut:String?)
+internal data class MpvLiveStats(
+    val dropped: Int,
+    val aheadSeconds: Double?,
+    val speedBps: Long?,
+    val hwdec: String?,
+    val renderer: String,
+    val audioOut: String?,
+    val activeRenderer: String? = null,
+)
