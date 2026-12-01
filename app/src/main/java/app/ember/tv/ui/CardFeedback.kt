@@ -1,4 +1,9 @@
 package app.ember.tv.ui
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 
 import androidx.compose.animation.core.*
 import androidx.compose.runtime.*
@@ -31,4 +36,27 @@ internal val LocalTileLabelsOff=compositionLocalOf {emptySet<String>()}
     if(!enabled)return rememberUpdatedState(0f)
     return rememberInfiniteTransition(label="cardPulse").animateFloat(.12f,.85f,
         infiniteRepeatable(tween(1400,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="focusOutline")
+}
+
+/** The page margin a row may draw into, out to the screen edge (#521). 0 = none. */
+internal val LocalRowBleed=compositionLocalOf {0.dp}
+
+/**
+ * A row that reaches the screen edges: it is laid out [LocalRowBleed] wider on each side, so a card
+ * scrolled to the edge, a focus zoom or a glow is not cut off at the page margin. Use with [bleedPadding].
+ */
+@Composable internal fun Modifier.screenBleed():Modifier {
+    val bleed=LocalRowBleed.current
+    if(bleed==0.dp)return this
+    return this.layout {measurable,constraints->
+        val extra=(bleed.roundToPx()*2)
+        val placeable=measurable.measure(if(constraints.hasBoundedWidth)constraints.copy(minWidth=constraints.minWidth+extra,maxWidth=constraints.maxWidth+extra) else constraints)
+        layout((placeable.width-extra).coerceAtLeast(0),placeable.height) {placeable.place(-bleed.roundToPx(),0)}
+    }
+}
+
+/** A bleeding row's padding: its own, plus the margin it reaches into. */
+@Composable internal fun bleedPadding(horizontal:androidx.compose.ui.unit.Dp,vertical:androidx.compose.ui.unit.Dp):androidx.compose.foundation.layout.PaddingValues {
+    val bleed=LocalRowBleed.current
+    return androidx.compose.foundation.layout.PaddingValues(horizontal=horizontal+bleed,vertical=vertical)
 }

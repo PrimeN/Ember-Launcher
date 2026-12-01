@@ -240,7 +240,8 @@ fun ModernHome(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
         androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
-        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring) {
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
+            LocalRowBleed provides (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp) {
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize().clipToBounds(),
@@ -315,7 +316,7 @@ fun ModernHome(
                             "Allow") { listingsPermission.launch(app.ember.tv.light.LightMediaProvider.PERMISSION) }
                     }
                     is HomeViewModel.HomeBlock.Pinned -> ModernSection("Your shortcuts") {
-                        LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(6.dp)) {
+                        LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=bleedPadding(6.dp,6.dp)) {
                             items(b.items,key={it.id}) {shortcut->
                                 Focusable(onClick={vm.openHomeShortcut(shortcut)?.let(onList)},onLongClick={vm.homeShortcuts.toggle(shortcut)},modifier=Modifier.width(180.dp).height(68.dp)) {
                                     Column(Modifier.padding(10.dp)) {
@@ -474,9 +475,9 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val keeper = rememberFocusKeeper(remember(uniqueItems) { uniqueItems.map { it.mediaKey() } })
         LazyRow(
             state=rowState,
-            modifier = Modifier.focusKeeperList(keeper),
+            modifier = Modifier.screenBleed().focusKeeperList(keeper),
             horizontalArrangement = Arrangement.spacedBy(gap),
-            contentPadding = PaddingValues(vertical = glowRoom(12.dp), horizontal = 4.dp),
+            contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
         ) {
             itemsIndexed(uniqueItems, key = { _, m -> m.mediaKey() }) { index, m ->
                 Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) {

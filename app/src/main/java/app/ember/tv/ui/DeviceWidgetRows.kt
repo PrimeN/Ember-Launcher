@@ -71,8 +71,8 @@ internal fun AppsContinueLoader(vm: HomeViewModel, refresh: Int) {
 @Composable
 internal fun RecentAppsRow(vm: HomeViewModel, apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onAppOptions: (AppEntry) -> Unit, onFocus: () -> Unit) {
     var options by remember { mutableStateOf<AppEntry?>(null) }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(6.dp))) {
+    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = bleedPadding(6.dp, glowRoom(6.dp))) {
         items(apps, key = { "recent:" + it.pkg }) { app ->
             AppBanner(app, onClick = { onLaunch(app) }, onLongClick = { options = app }, onFocus = onFocus)
         }
@@ -96,7 +96,7 @@ internal fun AppMediaRow(vm: HomeViewModel, items: List<LightMedia>, onLaunch: (
         if (app != null && intent != null) onLaunch(app.copy(intent = intent))
         else vm.showNotice("This app no longer provides a playable link.")
     }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
+    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
         items(items, key = { "appmedia:" + it.pkg + ":" + it.id }) { item ->
             AppMediaCard(item, apps[item.pkg]?.label.orEmpty(), onClick = { open(item) }, onLongClick = { options = item }, onFocus = onFocus)
         }
@@ -152,7 +152,7 @@ internal fun TvInputsLoader(vm: HomeViewModel) {
 @Composable
 internal fun TvInputsRow(vm: HomeViewModel, inputs: List<app.ember.tv.device.DeviceInput>, onFocus: () -> Unit) {
     val context = LocalContext.current
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
+    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
         items(inputs, key = { "input:" + it.id }) { input ->
             val plugged = input.connected
             Focusable(

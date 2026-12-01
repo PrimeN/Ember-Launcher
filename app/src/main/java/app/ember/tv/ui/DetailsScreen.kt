@@ -324,6 +324,8 @@ fun DetailsScreen(
             }
         }
         Row(Modifier.fillMaxSize()) {
+        // Rows sit in 48 dp page columns; they may draw out to the screen edge.
+        CompositionLocalProvider(LocalRowBleed provides 48.dp) {
         LazyColumn(
             state = listState,
             modifier = modifier.weight(1f).fillMaxSize().clipToBounds().focusGroup(),
@@ -410,7 +412,7 @@ fun DetailsScreen(
                 item(key = "seasons") {
                     Column(Modifier.padding(horizontal = 48.dp)) {
                         Section(stringResource(R.string.ui_season)) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
+                            LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
                                 items(d.seasons, key = { it }) { s ->
                                     Chip(stringResource(R.string.ui_season_n, s), selected = s == d.season) { onSeason(s) }
                                 }
@@ -438,10 +440,11 @@ fun DetailsScreen(
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val episodeWidth=CardSizes.width(maxWidth,if(largeText)3.25f else 5.25f,14.dp,14.dp)
                             LazyRow(
+                                Modifier.screenBleed(),
                                 state = state,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 // Room for a focused card's zoom at the row's ends.
-                                contentPadding = PaddingValues(vertical = 14.dp, horizontal = 14.dp),
+                                contentPadding = bleedPadding(14.dp, glowRoom(14.dp)),
                             ) {
                                 items(inSeason, key = { it.id }) { ep ->
                                     EpisodeCard(ep,selected=ep.id==d.episode?.id,width=episodeWidth,watched=LocalWatchedUi.current.episode(meta,ep)) {onEpisode(ep)}
@@ -484,8 +487,9 @@ fun DetailsScreen(
                         if (cast.isNotEmpty()) {
                             Text(stringResource(R.string.tx_cast_2), fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg, modifier = Modifier.padding(top = 8.dp))
                             LazyRow(
+                                Modifier.screenBleed(),
                                 horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
+                                contentPadding = bleedPadding(4.dp, glowRoom(10.dp)),
                             ) {
                                 items(cast, key = { "${it.name}|${it.role}" }) { p -> PersonCard(p) { person = p } }
                             }
@@ -500,6 +504,7 @@ fun DetailsScreen(
             }
 
             if(!split)sourceItems()
+        }
         }
         if(split) {
             val panelWidth=(detailsWidth*.42f).coerceIn(320.dp,520.dp)
@@ -642,7 +647,7 @@ private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:ap
             }
             if(shown.first=="Collection")related.collectionName?.let {Text(it,color=Mute,fontSize=TvTokens.Type.Caption.sp,modifier=Modifier.padding(start=8.dp))}
         }
-        LazyRow(horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=PaddingValues(vertical=8.dp,horizontal=4.dp)) {
+        LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
             items(shown.second,key={"related:${shown.first}:${it.mediaKey()}"}) {m->
                 val here=m.tmdbId!=null && m.tmdbId==current.tmdbId
                 Box {
