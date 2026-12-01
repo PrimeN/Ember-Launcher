@@ -199,7 +199,10 @@ fun DetailsScreen(
         withFrameNanos { }
         runCatching { firstButton.requestFocus() }
     }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides DetailsBringIntoView) {
+    // Room for the focus zoom (FocusEdge.CARD) at the list's edges.
+    val bringMargin = with(LocalDensity.current) { FocusEdge.CARD.toPx() }
+    val bringSpec = remember(bringMargin) { DetailsBringIntoViewSpec(bringMargin) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides bringSpec) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val largeText = LocalDensity.current.fontScale > 1.25f
         val split=app.ember.tv.data.MediaPageLayouts.split(LocalMediaPageLayout.current,maxWidth.value,LocalDensity.current.fontScale,maxHeight.value)
@@ -433,11 +436,12 @@ fun DetailsScreen(
                             ).joinToString(" · ").ifBlank { null },
                         ) {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val episodeWidth=CardSizes.width(maxWidth,if(largeText)3.25f else 5.25f,14.dp,6.dp)
+                            val episodeWidth=CardSizes.width(maxWidth,if(largeText)3.25f else 5.25f,14.dp,14.dp)
                             LazyRow(
                                 state = state,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(vertical = 8.dp, horizontal = 6.dp),
+                                // Room for a focused card's zoom at the row's ends.
+                                contentPadding = PaddingValues(vertical = 14.dp, horizontal = 14.dp),
                             ) {
                                 items(inSeason, key = { it.id }) { ep ->
                                     EpisodeCard(ep,selected=ep.id==d.episode?.id,width=episodeWidth,watched=LocalWatchedUi.current.episode(meta,ep)) {onEpisode(ep)}

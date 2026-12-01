@@ -178,7 +178,8 @@ private fun PictureTile(label: String, note: String?, icon: ImageVector, tint: C
 /** A row of choices where one is filled, like the title type switch. */
 @Composable
 internal fun Segments(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    Row(Modifier.background(Wash, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    // Room for a focused option to grow (FocusEdge.CONTROL on each side) without covering its neighbours.
+    Row(Modifier.background(Wash, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             Focusable(onClick = { if (!on) onPick(i) }, modifier = Modifier.semantics { this.selected = on }, radius = TvTokens.Shape.Pill,

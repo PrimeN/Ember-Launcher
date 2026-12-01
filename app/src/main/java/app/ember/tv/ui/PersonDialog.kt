@@ -12,6 +12,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cake
@@ -115,7 +120,7 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ink,Ink.copy(alpha=0.55f),Color.Transparent))))
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Ink.copy(alpha=0.6f),Ink))))
                 }
-                Column(Modifier.fillMaxSize().padding(horizontal=40.dp,vertical=22.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxSize().padding(horizontal=40.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     ToolbarIcon(stringResource(R.string.ui_close),Icons.AutoMirrored.Outlined.ArrowBack,onClick=close)
                     Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(28.dp)) {
                         PersonSide(person,page,photo,titles,Modifier.width(300.dp).fillMaxHeight())
@@ -141,7 +146,8 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
 private fun PersonSide(person:Person,page:ExploreRepository.PersonPage?,photo:String?,titles:List<ExploreRepository.PersonCredit>,modifier:Modifier) {
     var bioOpen by remember {mutableStateOf(false)}
     val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    Column(modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    // Fits the screen without scrolling: the biography takes the room that is left, and Read more opens all of it.
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(96.dp).clip(RoundedCornerShape(22.dp)).background(PanelHi),contentAlignment=Alignment.Center) {
                 if(photo!=null)ArtworkImage(photo,person.name,Modifier.fillMaxSize())
@@ -170,19 +176,50 @@ private fun PersonSide(person:Person,page:ExploreRepository.PersonPage?,photo:St
                 facts.forEach {(icon,label,value)->FactRow(icon,label,value)}
             }
             page.biography?.let {bio->
-                PersonCard {
+                PersonCard(Modifier.weight(1f,fill=false)) {
                     Text("Biography",fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-                    Text(bio,fontSize=14.sp,lineHeight=20.sp,maxLines=if(bioOpen)Int.MAX_VALUE else 7,overflow=TextOverflow.Ellipsis)
-                    if(bio.length>320)Chip(if(bioOpen)"Show less" else "Read more") {bioOpen=!bioOpen}
+                    var cut by remember(bio) {mutableStateOf(false)}
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f,fill=false)) {
+                        val line=with(androidx.compose.ui.platform.LocalDensity.current) {20.sp.toDp()}
+                        val lines=(maxHeight/line).toInt().coerceAtLeast(2)
+                        Text(bio,fontSize=14.sp,lineHeight=20.sp,maxLines=lines,overflow=TextOverflow.Ellipsis,onTextLayout={cut=it.hasVisualOverflow})
+                    }
+                    if(cut)Chip("Read more") {bioOpen=true}
                 }
+                if(bioOpen)BiographyDialog(page.name.ifBlank {person.name},bio) {bioOpen=false}
             }
         } else Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(18.dp)).background(Panel.copy(alpha=0.7f)))
     }
 }
 
+/** The whole biography; Up and Down scroll it. */
 @Composable
-private fun PersonCard(content:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel.copy(alpha=0.82f))
+private fun BiographyDialog(name:String,bio:String,close:()->Unit) {
+    val scroll=rememberScrollState()
+    val scope=rememberCoroutineScope()
+    val focus=remember {FocusRequester()}
+    TvDialog(close,width=760.dp,height=560.dp) {
+        DialogHeading(name)
+        Box(Modifier.weight(1f,fill=false).focusRequester(focus).focusable()
+            .onPreviewKeyEvent {e->
+                if(e.type!=androidx.compose.ui.input.key.KeyEventType.KeyDown)return@onPreviewKeyEvent false
+                val step=when(e.key) {
+                    androidx.compose.ui.input.key.Key.DirectionDown->240f
+                    androidx.compose.ui.input.key.Key.DirectionUp->-240f
+                    else->return@onPreviewKeyEvent false
+                }
+                scope.launch {scroll.animateScrollBy(step)}
+                true
+            }.verticalScroll(scroll)) {
+            Text(bio,fontSize=16.sp,lineHeight=24.sp)
+        }
+    }
+    LaunchedEffect(Unit) {withFrameNanos { };runCatching {focus.requestFocus()}}
+}
+
+@Composable
+private fun PersonCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel.copy(alpha=0.82f))
         .border(1.dp,Color(0x1FFFFFFF),RoundedCornerShape(18.dp)).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
 }
