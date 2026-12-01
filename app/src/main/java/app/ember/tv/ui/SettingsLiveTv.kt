@@ -179,7 +179,7 @@ internal fun LiveTvSettingsPage(vm: HomeViewModel) {
                     TextInput(pass, { pass = it }, "Password", password = true)
                     Choice(listOf("ts" to "MPEG-TS (most compatible)", "m3u8" to "HLS"), format, "Streams") { format = it }
                 }
-                SettingsDisclosure(stringResource(R.string.settings_advanced_options),advanced,Modifier.settingsAnchor("iptv-advanced")) {advanced=!advanced}
+                AdvancedOptionsDivider(2,advanced,Modifier.settingsAnchor("iptv-advanced")) {advanced=!advanced}
                 if (advanced) {
                     TextInput(epg, { epg = it }, "Guide (XMLTV) link, if not the provider's own", width = 760)
                     TextInput(agent, { agent = it }, "User agent, only if your provider asks for one", width = 760)

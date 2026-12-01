@@ -27,12 +27,15 @@ class PlayerSettingsModeTest {
 
     @Test fun simpleShowsAFewEverydayOptionsAndAdvancedShowsThemAll() {
         // #387
-        assertEquals(listOf(PLAYER_MODE_KEY, "player-choice", "resume", "next-episode"), playerKeys(PLAYER_KEYS, advanced = false))
-        assertEquals(listOf(PLAYER_MODE_KEY, "audio-timing"), playerKeys(AUDIO_VIDEO_KEYS, advanced = false))
-        assertEquals(PLAYER_KEYS, playerKeys(PLAYER_KEYS, advanced = true))
-        // A search hit on an advanced option opens the whole page, so the hit is there to land on.
-        assertEquals(AUDIO_VIDEO_KEYS, playerKeys(AUDIO_VIDEO_KEYS, advanced = false, target = "decoding"))
-        assertEquals(listOf(PLAYER_MODE_KEY, "audio-timing"), playerKeys(AUDIO_VIDEO_KEYS, advanced = false, target = "audio-timing"))
+        // The everyday options, then the Advanced options fold; the rest below it while open.
+        assertEquals(listOf("player-choice", "resume", "next-episode", PLAYER_MODE_KEY), playerKeys(PLAYER_KEYS, advanced = false))
+        assertEquals(listOf("audio-timing", PLAYER_MODE_KEY), playerKeys(AUDIO_VIDEO_KEYS, advanced = false))
+        val open = playerKeys(PLAYER_KEYS, advanced = true)
+        assertEquals(PLAYER_KEYS.toSet(), open.toSet())
+        assertEquals(PLAYER_MODE_KEY, open[3])
+        // A search hit on an advanced option opens the fold, so the hit is there to land on.
+        assertEquals(AUDIO_VIDEO_KEYS.toSet(), playerKeys(AUDIO_VIDEO_KEYS, advanced = false, target = "decoding").toSet())
+        assertEquals(listOf("audio-timing", PLAYER_MODE_KEY), playerKeys(AUDIO_VIDEO_KEYS, advanced = false, target = "audio-timing"))
     }
 
     @Test fun choiceValuesSitAtTheRightEdgeLikeTheSwitches() {

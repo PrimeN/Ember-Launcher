@@ -236,11 +236,11 @@ fun SettingsScreen(vm: HomeViewModel) {
             SettingsTab.WEATHER -> item(key = "weather") { WeatherSection(vm) }
             // #387: Simple shows the everyday options; a search hit shows the page in full.
             SettingsTab.PLAYER -> {
-                playerPage(vm, playerKeys(PLAYER_KEYS, vm.playerSettings.advanced, searchTarget))
+                playerPage(vm, playerKeys(PLAYER_KEYS, vm.playerSettings.advanced, searchTarget), PLAYER_KEYS)
                 // #463: what counts as watched sits with the player that marks it.
                 item(key="watch-status") {WatchStatusSettings(vm)}
             }
-            SettingsTab.AUDIO_VIDEO -> playerPage(vm, playerKeys(AUDIO_VIDEO_KEYS, vm.playerSettings.advanced, searchTarget))
+            SettingsTab.AUDIO_VIDEO -> playerPage(vm, playerKeys(AUDIO_VIDEO_KEYS, vm.playerSettings.advanced, searchTarget), AUDIO_VIDEO_KEYS)
             SettingsTab.WATCH_STATUS -> item(key="watch-status") {WatchStatusSettings(vm)}
             // #463: which stream Play picks, then how the stream list shows them.
             SettingsTab.PLAY_BUTTON -> { item(key = "playbutton") { PlayButtonPage(vm) }; item(key = "stremio") { StremioFormatPage(vm) } }

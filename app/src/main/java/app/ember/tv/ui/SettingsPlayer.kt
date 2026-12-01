@@ -110,21 +110,31 @@ internal val AUDIO_VIDEO_KEYS = listOf(PLAYER_MODE_KEY, "audio-output", "audio-t
 internal val LANGUAGE_KEYS = listOf("audio_track")
 /** #387: what Simple shows: the player, resume, next episode and lip sync. */
 internal val PLAYER_SIMPLE_KEYS = setOf(PLAYER_MODE_KEY, "player-choice", "resume", "next-episode", "audio-timing")
-/** The sections a page shows; a search hit on an advanced option shows them all for that visit. */
-internal fun playerKeys(all: List<String>, advanced: Boolean, target: String? = null): List<String> =
-    if (advanced || (target != null && target in all && target !in PLAYER_SIMPLE_KEYS)) all else all.filter { it in PLAYER_SIMPLE_KEYS }
-internal fun androidx.compose.foundation.lazy.LazyListScope.playerPage(vm: HomeViewModel, keys: List<String> = PLAYER_KEYS) {
-    keys.forEach { key -> item(key = "player:$key") { PlayerPart(vm, key) } }
+/** The everyday options a page shows above its advanced fold. */
+private fun simpleKeys(all: List<String>) = all.filter { it in PLAYER_SIMPLE_KEYS && it != PLAYER_MODE_KEY }
+/** The options folded under Advanced options. */
+internal fun advancedKeys(all: List<String>) = all.filter { it !in PLAYER_SIMPLE_KEYS }
+/**
+ * The sections a page shows: the everyday ones, the Advanced options fold, then the advanced ones while
+ * it is open; a search hit on an advanced option opens it for that visit.
+ */
+internal fun playerKeys(all: List<String>, advanced: Boolean, target: String? = null): List<String> {
+    val rest = advancedKeys(all)
+    val open = advanced || (target != null && target in rest)
+    return simpleKeys(all) + PLAYER_MODE_KEY + if (open) rest else emptyList()
+}
+internal fun androidx.compose.foundation.lazy.LazyListScope.playerPage(vm: HomeViewModel, keys: List<String> = PLAYER_KEYS, all: List<String> = PLAYER_KEYS) {
+    val count = advancedKeys(all).size
+    val open = keys.lastOrNull() != PLAYER_MODE_KEY
+    keys.forEach { key -> item(key = "player:$key") { PlayerPart(vm, key, count, open) } }
 }
 @Composable
-private fun PlayerPart(vm: HomeViewModel, key: String) {
+private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, advancedOpen: Boolean = false) {
     val c = vm.playerSettings.playbackConfig
     val context=LocalContext.current
     fun paragraphs(vararg parts: String) = parts.joinToString("\n\n") { it.trim() }
     when (key) {
-        PLAYER_MODE_KEY -> ToggleRow("Advanced settings",
-            if (vm.playerSettings.advanced) "Showing every player option" else "Showing the everyday options",
-            vm.playerSettings.advanced) { vm.playerSettings.updateAdvanced(!vm.playerSettings.advanced) }
+        PLAYER_MODE_KEY -> AdvancedOptionsDivider(advancedCount, advancedOpen) { vm.playerSettings.updateAdvanced(!advancedOpen) }
         "player-choice" -> Section(stringResource(R.string.ui_player), "Which player opens a source.", id = "player-choice", info = stringResource(R.string.ui_used_when_you_pick_a_source)) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
                 item(key = "builtin") {

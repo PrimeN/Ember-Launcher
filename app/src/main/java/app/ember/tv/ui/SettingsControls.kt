@@ -122,6 +122,27 @@ internal fun SettingsDisclosure(label:String,expanded:Boolean,modifier:Modifier=
 }
 
 /**
+ * The fold above a page's or section's advanced options: a line, then "Advanced options · [count]"
+ * with an arrow in a pill, then a line. They show below it while open.
+ */
+@Composable
+internal fun AdvancedOptionsDivider(count:Int,expanded:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
+    val state=androidx.compose.ui.res.stringResource(if(expanded)app.ember.tv.R.string.settings_expanded else app.ember.tv.R.string.settings_collapsed)
+    Row(modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.weight(1f).height(1.dp).background(Mute.copy(alpha=.45f)))
+        Focusable(onClick=onClick,modifier=Modifier.semantics {stateDescription=state},
+            radius=TvTokens.Shape.Pill,container=Wash,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.Control) {
+            Row(Modifier.padding(horizontal=20.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(androidx.compose.ui.res.stringResource(app.ember.tv.R.string.settings_advanced_options)+" · $count",fontSize=TvTokens.Type.Label.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                androidx.tv.material3.Icon(if(expanded)androidx.compose.material.icons.Icons.Outlined.ExpandLess else
+                    androidx.compose.material.icons.Icons.Outlined.ExpandMore,null,modifier=Modifier.size(20.dp))
+            }
+        }
+        Box(Modifier.weight(1f).height(1.dp).background(Mute.copy(alpha=.45f)))
+    }
+}
+
+/**
  * A one-press action as a full-width settings row (#386), lined up with the toggles and choices around
  * it so the d-pad always reaches it.
  */
