@@ -82,7 +82,7 @@ internal fun AppLibraryCanvas(permitted: List<AppEntry>, hidden: Set<String>, pr
                             CompositionLocalProvider(LocalAppMoveScope provides moveScope) {
                             LazyVerticalGrid(GridCells.Fixed(columns), state = grid, modifier = Modifier.fillMaxSize().testTag("app_library_grid")
                                 .focusKeeperList(keeper),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(8.dp)),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 itemsIndexed(apps, key = { _, app -> app.pkg }, contentType = { _, _ -> "app" }) { index, app ->
                                     BoxWithConstraints(Modifier.testTag("app_library_${app.pkg}").focusKeeperItem(keeper, app.pkg, index)) {

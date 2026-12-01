@@ -85,7 +85,7 @@ fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((Col
             val poster = CardSizes.width(maxWidth, sizes.count(false), 16.dp, 4.dp)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+                contentPadding = PaddingValues(vertical = glowRoom(12.dp), horizontal = 4.dp),
             ) {
                 items(c.folders, key = { it.id }) { f -> FolderTile(f, tileSize(f, wide, poster), glow = c.focusGlowEnabled != false, animations = animations, owner = c.id, backdrop = c.backdropImageUrl,
                     onLongClick = onMove?.let { { moving = f } }) { onOpen(f) } }
@@ -136,6 +136,7 @@ private fun FolderTile(f: CollectionFolder, size: Pair<Dp, Dp>, glow: Boolean, a
             container = PanelHi,
             outline = glow,
             card=true,
+            tintArt = f.coverImageUrl?.takeIf { it.isNotBlank() && CollectionMotion.knownKind(it) != CollectionMediaKind.VIDEO },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val animated = f.focusGifUrl?.takeIf { motion && f.focusGifEnabled != false && it.isNotBlank() }

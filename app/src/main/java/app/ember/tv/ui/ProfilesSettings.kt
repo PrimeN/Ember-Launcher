@@ -82,9 +82,11 @@ internal fun FullScreenPage(close: () -> Unit, content: @Composable BoxScope.() 
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogMotion()
         androidx.compose.runtime.CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides Fg) {
-            val accent = MaterialTheme.colorScheme.primary
-            Box(Modifier.fillMaxSize().background(Ink)
-                .background(Brush.radialGradient(listOf(accent.copy(alpha = .22f), Color.Transparent), radius = 1400f)), content = content)
+            // The theme's own page background, as Search and Live TV use.
+            Box(Modifier.fillMaxSize()) {
+                SearchBackdrop()
+                content()
+            }
         }
     }
 }
@@ -117,7 +119,7 @@ private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
                                 }
                             }
                             Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            (if (p.id == vm.profiles.profileId) "IN USE" else if (p.kids) "KIDS" else null)?.let {
+                            (if (p.id == vm.profiles.profileId) "IN USE" else if (p.kids) "KIDS" else if (p.admin) "ADMIN" else null)?.let {
                                 Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
                             }
                         }
@@ -197,22 +199,36 @@ internal fun ProfileEditorScreen(vm: HomeViewModel, id: String?, close: () -> Un
                     }
                     GroupLabel("Name")
                     TextInput(p.name, { v -> update { it.copy(name = v.take(24)) } }, "Profile name", width = 352)
-                    GroupLabel("Access")
-                    ToggleRow(stringResource(R.string.ui_kids_profile), stringResource(R.string.ui_asks_for_the_pin_to_open), p.kids) {
-                        update {
-                            if (it.kids) it.copy(kids = false)
-                            // Kids starting points: family-sounding catalogs, apps that don't change the TV or open the web.
-                            else it.copy(kids = true, personal = false, live = false, kidsSetupRequired = true,
-                                catalogs = vm.allCatalogs.filter { c -> Profile.KIDS_WORDS.containsMatchIn(c.label) }.map { c -> c.key }.toSet(),
-                                apps = vm.apps.filterNot { a -> Profile.KIDS_BLOCKED.containsMatchIn(a.pkg) }.map { a -> a.pkg }.toSet())
+                    GroupLabel("Profile type")
+                    val type = when { p.admin -> 2; p.kids -> 1; else -> 0 }
+                    Segments(listOf("Standard", "Kids", "Admin"), type) { chosen ->
+                        if (chosen != type) update {
+                            when (chosen) {
+                                // Kids starting points: family-sounding catalogs, apps that don't change the TV or open the web.
+                                1 -> it.copy(kids = true, admin = false, personal = false, live = false, kidsSetupRequired = true,
+                                    catalogs = vm.allCatalogs.filter { c -> Profile.KIDS_WORDS.containsMatchIn(c.label) }.map { c -> c.key }.toSet(),
+                                    apps = vm.apps.filterNot { a -> Profile.KIDS_BLOCKED.containsMatchIn(a.pkg) }.map { a -> a.pkg }.toSet())
+                                // Admin: nothing blocked or hidden.
+                                2 -> it.copy(admin = true, kids = false, catalogs = null, apps = null, live = true, personal = true,
+                                    lockedGenre = null, maxTvRating = null)
+                                else -> it.copy(kids = false, admin = false)
+                            }
                         }
                     }
+                    Text(when (type) {
+                        1 -> stringResource(R.string.ui_asks_for_the_pin_to_open)
+                        2 -> "Nothing blocked or hidden: every catalog, app and Live TV."
+                        else -> "Choose what it can see below."
+                    }, color = Mute, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+                    GroupLabel("Access")
                     if (!p.kids) ToggleRow(stringResource(R.string.ui_personal_rows), stringResource(R.string.ui_continue_watching_up_next_your_watchlist), p.personal) {
                         update { it.copy(personal = !it.personal) }
                     }
-                    ToggleRow(stringResource(R.string.ui_live_tv), "Show Live TV for this profile", p.live) { update { it.copy(live = !it.live) } }
-                    SettingActionRow("Catalogs", "Which catalogs it sees", value = p.catalogs?.let { "${it.size} on" } ?: "All", chevron = true) { sheet = "catalogs" }
-                    SettingActionRow("Apps", "Which apps it can open", value = p.apps?.let { "${it.size} on" } ?: "All", chevron = true) { sheet = "apps" }
+                    if (!p.admin) {
+                        ToggleRow(stringResource(R.string.ui_live_tv), "Show Live TV for this profile", p.live) { update { it.copy(live = !it.live) } }
+                        SettingActionRow("Catalogs", "Which catalogs it sees", value = p.catalogs?.let { "${it.size} on" } ?: "All", chevron = true) { sheet = "catalogs" }
+                        SettingActionRow("Apps", "Which apps it can open", value = p.apps?.let { "${it.size} on" } ?: "All", chevron = true) { sheet = "apps" }
+                    }
                     if (p.kids) SettingActionRow("Content locks", "Rating limit and blocked genres", chevron = true) { sheet = "locks" }
                     SettingActionRow(stringResource(R.string.st_local_activity), stringResource(R.string.st_local_history_resume_positions_and_remembered),
                         value = if (p.activityMode == app.ember.tv.data.LocalActivity.SHARED) "Shared household" else "This profile", chevron = true) {

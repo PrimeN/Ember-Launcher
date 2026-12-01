@@ -166,8 +166,8 @@ private fun AppearancePart(vm: HomeViewModel, key: String) {
             // #417: works with every style above, Off included (it tints the outline then).
             ToggleRow("Title colours", if (vm.look.titleFocusColours) "The focus ring takes each poster's own colour, with any effect above."
                 else "Off: the focus ring uses your accent colour.", vm.look.titleFocusColours) { vm.look.updateTitleFocusColours(!vm.look.titleFocusColours) }
-            ToggleRow("App glow", if (vm.look.appFocusGlow) "A focused app glows in its own colour."
-                else "Off: apps use the plain focus ring.", vm.look.appFocusGlow) { vm.look.updateAppFocusGlow(!vm.look.appFocusGlow) }
+            ToggleRow("Tile glow", if (vm.look.appFocusGlow) "A focused tile glows in its app's or artwork's colour."
+                else "Off: tiles use the plain focus ring.", vm.look.appFocusGlow) { vm.look.updateAppFocusGlow(!vm.look.appFocusGlow) }
         }
         "focus-backgrounds" -> Section(stringResource(R.string.st_focused_backgrounds), stringResource(R.string.st_tile_colors_use_already_loaded_images), id = "focus-backgrounds") { FocusBackgroundSettings(vm) }
         "interface" -> Section(

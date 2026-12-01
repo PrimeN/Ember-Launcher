@@ -145,7 +145,7 @@ internal fun SearchCanvas(state: SearchCanvasState, actions: SearchCanvasActions
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                             val columns = LocalRenderOptions.current.columns(maxWidth.value, fontScale)
                             LazyVerticalGrid(GridCells.Fixed(columns), state = grid, modifier = Modifier.fillMaxSize().testTag("search_grid"),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(8.dp)),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 if (state.query.isBlank() && state.recent.isNotEmpty()) item(key = "recent", span = { GridItemSpan(maxLineSpan) }) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,7 +236,7 @@ private fun SearchMediaCard(result: SearchResult, saved: Boolean, open: (Meta) -
 private fun SearchApps(apps: List<AppEntry>, actions: SearchCanvasActions) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.ui_apps), fontSize = TvTokens.Type.Label.sp, fontWeight = FontWeight.SemiBold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(6.dp))) {
             items(apps, key = { it.pkg }) { app ->
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     AppTile(app, width = 120.dp, onClick = { actions.launch(app) }, onLongClick = { actions.appOptions(app) })

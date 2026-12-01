@@ -476,7 +476,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
             state=rowState,
             modifier = Modifier.focusKeeperList(keeper),
             horizontalArrangement = Arrangement.spacedBy(gap),
-            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+            contentPadding = PaddingValues(vertical = glowRoom(12.dp), horizontal = 4.dp),
         ) {
             itemsIndexed(uniqueItems, key = { _, m -> m.mediaKey() }) { index, m ->
                 Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) {

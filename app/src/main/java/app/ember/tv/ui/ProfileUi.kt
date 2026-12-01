@@ -74,7 +74,7 @@ fun ProfilePicker(vm: HomeViewModel, onManage: () -> Unit) {
                                 }
                             }
                             Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            (if (current) "IN USE" else if (p.kids) "KIDS" else null)?.let {
+                            (if (current) "IN USE" else if (p.kids) "KIDS" else if (p.admin) "ADMIN" else null)?.let {
                                 Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
                             }
                         }

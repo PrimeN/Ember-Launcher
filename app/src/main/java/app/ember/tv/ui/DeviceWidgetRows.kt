@@ -72,7 +72,7 @@ internal fun AppsContinueLoader(vm: HomeViewModel, refresh: Int) {
 internal fun RecentAppsRow(vm: HomeViewModel, apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onAppOptions: (AppEntry) -> Unit, onFocus: () -> Unit) {
     var options by remember { mutableStateOf<AppEntry?>(null) }
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = if (LocalAppFocusGlow.current) APP_GLOW_ELEVATION else 6.dp)) {
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(6.dp))) {
         items(apps, key = { "recent:" + it.pkg }) { app ->
             AppBanner(app, onClick = { onLaunch(app) }, onLongClick = { options = app }, onFocus = onFocus)
         }

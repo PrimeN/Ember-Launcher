@@ -120,10 +120,15 @@ fun Focusable(
     } else modifier
     var cardFocused by remember {mutableStateOf(false)}
     // #417: only a focused card samples its artwork (a 32 px copy, cached), so rows cost nothing extra.
-    val titleTint=if(card && tintArt!=null && LocalTitleFocusColours.current && cardFocused)
+    val titleColours=LocalTitleFocusColours.current
+    val tileGlow=LocalAppFocusGlow.current
+    val sampled=if(card && tintArt!=null && cardFocused && (titleColours || tileGlow))
         rememberLightPalette(tintArt,true,Ring).let(::focusTint) else null
-    val appTint = if (card && cardFocused) glowColor?.let(::focusTint) else null
-    val ring = titleTint ?: appTint ?: Ring
+    val titleTint=sampled.takeIf { titleColours }
+    val ownTint = if (card && cardFocused) glowColor?.let(::focusTint) else null
+    // Tile glow: every focused card glows, in its app's or artwork's colour, else the accent.
+    val appTint = if (card && cardFocused && tileGlow) (ownTint ?: sampled ?: Ring) else null
+    val ring = titleTint ?: ownTint ?: Ring
     val render=LocalRenderOptions.current
     val reduceFeedback=LocalReduceMotion.current || RuntimeBudgets.pressured
     val reduced=reduceFeedback || !render.animationsEnabled
@@ -400,7 +405,7 @@ fun TitleRow(items: List<Meta>, isSaved: (Meta) -> Boolean, onSeeAll: (() -> Uni
     LazyRow(
         modifier = Modifier.focusKeeperList(keeper),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 6.dp),
+        contentPadding = PaddingValues(vertical = glowRoom(10.dp), horizontal = 6.dp),
     ) {
         itemsIndexed(unique, key = { _, m -> m.mediaKey() }) { index, m ->
             Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index).onFocusChanged {if(it.hasFocus)onFocused?.invoke(m)}) {TitleCard(m, isSaved(m), width = w) { onOpen(m) }}
@@ -421,7 +426,11 @@ fun SeeAllCard(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.u
 }
 
 /** How far an app's glow reaches; app rows keep this much room above and below so it isn't cut off. */
-internal val APP_GLOW_ELEVATION = 14.dp
+internal val APP_GLOW_ELEVATION = 12.dp
+
+/** A row's or grid's room above and below its cards: enough for Tile glow when it is on. */
+@Composable internal fun glowRoom(default: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    if (LocalAppFocusGlow.current) maxOf(default, 18.dp) else default
 
 /** How many cards fit across a row or grid, so rows show enough titles on any screen. */
 object CardSizes {
@@ -465,7 +474,7 @@ fun TitleGrid(
         modifier = Modifier.fillMaxSize().focusKeeperList(keeper),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 6.dp),
+        contentPadding = PaddingValues(vertical = glowRoom(10.dp), horizontal = 6.dp),
     ) {
         gridItemsIndexed(unique, key = { _, m -> m.mediaKey() }) { index, m ->
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) { TitleCard(m, isSaved(m), width = maxWidth, onLongClick = onLongPress?.let { f -> { f(m) } }) { onOpen(m) } }

@@ -306,7 +306,7 @@ fun LiveNowRow(iptv:IptvController,modifier:Modifier=Modifier,onOptions:(Channel
         Text(stringResource(R.string.tx_on_now),fontSize=16.sp,fontWeight=FontWeight.Medium,color=Fg,modifier=Modifier.padding(start=4.dp).semantics {heading()})
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width=CardSizes.width(maxWidth,3.25f,18.dp,6.dp)
-            LazyRow(horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=10.dp)) {
+            LazyRow(horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(horizontal=6.dp,vertical=glowRoom(10.dp))) {
                 itemsIndexed(list,key={_,c->"now:"+c.key}) {index,channel ->
                     LiveFeaturedCard(channel,iptv.nowNext(channel).first,clock,providers[channel.sourceId].orEmpty(),width,
                         modifier=if(index==0 && firstFocus!=null)Modifier.focusRequester(firstFocus) else Modifier,
@@ -384,7 +384,7 @@ fun AppsGrid(
                     state = row,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     // Room for App glow above and below, so the row doesn't cut it off.
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = if (LocalAppFocusGlow.current) APP_GLOW_ELEVATION else 6.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = glowRoom(6.dp)),
                 ) {
                     items(line, key = { it.pkg }) { app ->
                         when {
