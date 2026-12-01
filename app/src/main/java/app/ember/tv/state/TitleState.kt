@@ -123,6 +123,8 @@ class TitleState(
     private val noteSlow: (String, Boolean) -> Unit,
     private val serversConnected: () -> Boolean,
     private val sourceRules: () -> app.ember.tv.data.SourceRules = { app.ember.tv.data.SourceRules() },
+    /** Whether an episode of a show is marked watched (trackers and this TV). */
+    private val episodeWatched: (Meta, Episode) -> Boolean = { _, _ -> false },
 ) {
     private val visit = MediaVisit(scope)
     var details by mutableStateOf<DetailsUi?>(null)
@@ -361,8 +363,9 @@ class TitleState(
                 enhanceMeta(full)
                 return@launch
             }
-            // Open on the episode a tracker said you were watching, if there is one.
-            val start = episodes.firstOrNull { it.season == meta.season && it.episode == meta.episode } ?: episodes.first()
+            // Open on the episode a tracker said you were watching, else the next one you haven't watched (#531).
+            val start = episodes.firstOrNull { it.season == meta.season && it.episode == meta.episode }
+                ?: nextToWatch(episodes) { episodeWatched(full, it) }
             details = details?.copy(meta = full, episodes = episodes, season = start.season, episode = start, loadingEpisodes = false)
             enhanceMeta(full)
             loadStreams(type, start.id)
@@ -709,3 +712,14 @@ class TitleState(
 
 /** Stremio's live content types; played as one item with their own type (#70). */
 private val LIVE_TYPES = setOf("tv", "channel", "channels", "events")
+
+/**
+ * #531: where a show opens: the episode after the last one watched, which is the next season's
+ * first once a season is done. Specials are skipped unless they are all there is. With nothing
+ * watched, or everything watched, the first episode.
+ */
+internal fun nextToWatch(episodes: List<Episode>, watched: (Episode) -> Boolean): Episode {
+    val ordered = episodes.filter { it.season > 0 }.ifEmpty { episodes }.sortedWith(compareBy({ it.season }, { it.episode }))
+    val last = ordered.indexOfLast(watched)
+    return ordered.getOrNull(last + 1) ?: ordered.first()
+}

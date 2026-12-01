@@ -330,6 +330,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         noteSlow = ::noteSlow,
         serversConnected = { plexConnected || serverAccounts.isNotEmpty() },
         sourceRules = { sourceFormat.sourceRules },
+        episodeWatched = { show, ep -> isEpisodeWatched(show, ep) },
     )
     val details: DetailsUi? get() = title.details?.takeIf {contentAllowed(it.meta)}
     fun contentAllowed(meta:Meta)=KidsContentPolicy.allows(profile,meta)
