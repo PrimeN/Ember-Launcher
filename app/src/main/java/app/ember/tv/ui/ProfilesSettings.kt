@@ -118,7 +118,7 @@ private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
                             }
                             Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             (if (p.id == vm.profiles.profileId) "IN USE" else if (p.kids) "KIDS" else null)?.let {
-                                Text(it, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
+                                Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -127,7 +127,7 @@ private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text("OK", fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(CircleShape).background(WashHi).padding(horizontal = 9.dp, vertical = 4.dp))
+                Text("OK", fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clip(CircleShape).background(WashHi).padding(horizontal = 9.dp, vertical = 4.dp))
                 Text("  Edit profile", fontSize = 14.sp)
             }
         }

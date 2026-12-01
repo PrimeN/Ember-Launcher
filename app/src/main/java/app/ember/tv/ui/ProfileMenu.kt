@@ -163,7 +163,7 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
                                     Text(p.name, color = Fg, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                     (if (active) "IN USE" else if (p.kids) "KIDS" else null)?.let {
-                                        Text(it, color = androidx.tv.material3.MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        Text(it, color = androidx.tv.material3.MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                             letterSpacing = 1.sp, maxLines = 1)
                                     }
                                 }
