@@ -63,6 +63,9 @@ class Prefs(context: Context) {
     var titleFocusColours: Boolean
         get() = runCatching { sp.read(PreferenceKeys.TITLE_FOCUS_COLOURS) }.getOrDefault(false)
         set(value) = sp.edit { putBoolean(PreferenceKeys.TITLE_FOCUS_COLOURS.name, value) }
+    var appFocusGlow: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.APP_FOCUS_GLOW) }.getOrDefault(true)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.APP_FOCUS_GLOW.name, value) }
     var appFocusColors: Boolean
         get() = runCatching { sp.read(PreferenceKeys.APP_FOCUS_COLORS) }.getOrDefault(true)
         set(value) = sp.edit { putBoolean(PreferenceKeys.APP_FOCUS_COLORS.name, value) }

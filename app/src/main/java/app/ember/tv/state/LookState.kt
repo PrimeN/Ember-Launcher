@@ -27,6 +27,9 @@ class LookState(
     /** #417: focus rings take each title's own colour, with any focus style. */
     var titleFocusColours by mutableStateOf(prefs.titleFocusColours);private set
     fun updateTitleFocusColours(value:Boolean){titleFocusColours=value;prefs.titleFocusColours=value}
+    /** A focused app tile glows in its own colour. */
+    var appFocusGlow by mutableStateOf(prefs.appFocusGlow);private set
+    fun updateAppFocusGlow(value:Boolean){appFocusGlow=value;prefs.appFocusGlow=value}
     var tileLabelsOff by mutableStateOf(prefs.tileLabelsOff);private set
     fun toggleTileLabel(kind:String){tileLabelsOff=app.ember.tv.data.TileLabels.toggle(tileLabelsOff,kind);prefs.tileLabelsOff=tileLabelsOff}
     fun updateShowWatchedBadges(value:Boolean){showWatchedBadges=value;prefs.showWatchedBadges=value}

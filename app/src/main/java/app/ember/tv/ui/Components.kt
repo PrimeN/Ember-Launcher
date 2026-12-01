@@ -100,6 +100,8 @@ fun Focusable(
     card: Boolean = false,
     /** #417: artwork whose colour tints the focus ring and glow when Title colours is on. */
     tintArt: String? = null,
+    /** An app tile's own colour, for its focus ring and glow when App glow is on. */
+    glowColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val navigation = LocalNavigationFocus.current
@@ -118,7 +120,8 @@ fun Focusable(
     // #417: only a focused card samples its artwork (a 32 px copy, cached), so rows cost nothing extra.
     val titleTint=if(card && tintArt!=null && LocalTitleFocusColours.current && cardFocused)
         rememberLightPalette(tintArt,true,Ring).let(::focusTint) else null
-    val ring = titleTint ?: Ring
+    val appTint = if (card && cardFocused) glowColor?.let(::focusTint) else null
+    val ring = titleTint ?: appTint ?: Ring
     val render=LocalRenderOptions.current
     val reduceFeedback=LocalReduceMotion.current || RuntimeBudgets.pressured
     val reduced=reduceFeedback || !render.animationsEnabled
@@ -166,6 +169,9 @@ fun Focusable(
         // #417: with Title colours, every animated style also gets a faint halo in the title's colour.
         glow = if(card && outline && motion && style==app.ember.tv.data.CardFocusStyle.GLOW) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=ring.copy(alpha=.22f),elevation=4.dp))
+        } else if(card && outline && !reduced && appTint!=null) {
+            // App glow: a soft halo in the app's own colour, like the TV's own app rows.
+            ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=appTint.copy(alpha=.42f),elevation=10.dp))
         } else if(card && outline && motion && titleTint!=null) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=titleTint.copy(alpha=.16f),elevation=3.dp))
         } else ClickableSurfaceDefaults.glow(),
@@ -330,7 +336,7 @@ fun AppTile(app: AppEntry, modifier: Modifier = Modifier, dim: Boolean = false, 
     val bitmap=rememberAppArtwork(app)
     val backdrop = rememberAppFocus(app, bitmap)
     Focusable(onClick = onClick, onLongClick = onLongClick,
-        modifier = modifier.appMove(app.pkg).width(width).height(width * 0.5625f).focusBackdrop(backdrop),card=true) {
+        modifier = modifier.appMove(app.pkg).width(width).height(width * 0.5625f).focusBackdrop(backdrop),card=true,glowColor=rememberAppGlow(bitmap)) {
         if(bitmap!=null)Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = app.label + if (dim) " (hidden)" else "",

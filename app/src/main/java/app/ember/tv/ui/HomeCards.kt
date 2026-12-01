@@ -221,7 +221,7 @@ fun AppBanner(app: AppEntry, dim: Boolean = false, onClick: () -> Unit, onLongCl
         modifier = Modifier.appMove(app.pkg).width(width).height(width * 0.5625f).focusBackdrop(backdrop).onFocusChanged {
             if (it.isFocused || it.hasFocus) onFocus()
         },
-        container = PanelHi,card=true,
+        container = PanelHi,card=true,glowColor=rememberAppGlow(bitmap),
     ) {
         if(bitmap!=null)Image(bitmap.asImageBitmap(),
             contentDescription = app.label + if (dim) " (hidden)" else "",
@@ -253,7 +253,7 @@ fun AppCircle(app: AppEntry, onClick: () -> Unit, onLongClick: () -> Unit, onFoc
             radius = if (square) AppShapes.squareRadius(width.value) else TvTokens.Shape.Pill,
             container = Color(0xFFF1F3F4),
             focusedScale = TvTokens.Focus.Round,
-            card=true,
+            card=true,glowColor=rememberAppGlow(bitmap),
         ) {
             if(bitmap!=null)Image(bitmap.asImageBitmap(), contentDescription = app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(clip))
             else ArtworkPlaceholder(app.label,Modifier.fillMaxSize())
