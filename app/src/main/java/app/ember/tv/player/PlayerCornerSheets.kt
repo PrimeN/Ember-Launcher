@@ -191,7 +191,7 @@ private fun SoundSheet(s: ControlsState, a: ControlsActions) {
     LazyColumn(state = rememberLazyListState((on - 3).coerceAtLeast(0))) {
         if (tracks.isEmpty()) item("none") { SheetRow("No other sound tracks", first = back == null) { s.sheet = null } }
         itemsIndexed(tracks, key = { i, t -> "a$i:${t.first}" }) { i, (label, chosen) ->
-            SheetRow(if (chosen) "✓  $label" else "     $label", first = back == null && i == on) { s.sheet = null; if (!chosen) a.pickAudio(i) }
+            ChoiceRow(label, chosen, first = back == null && i == on) { s.sheet = null; if (!chosen) a.pickAudio(i) }
         }
         if (dialogue != null) {
             item("line1") { SheetLine() }
@@ -201,6 +201,33 @@ private fun SoundSheet(s: ControlsState, a: ControlsActions) {
             item("line2") { SheetLine() }
             item("night") { ValueRow(night.title, night.value, back == night.title) { open = night.title } }
         }
+    }
+}
+
+/** One choice in a sheet; the one in use has a dot on the right. */
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, first: Boolean, pick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val fr = remember { FocusRequester() }
+    if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    val fg = if (focused) Color(0xFF1F1F1F) else Color.White
+    Row(
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp))
+            .background(if (focused) PillFocus else Color.Transparent)
+            .onFocusChanged { focused = it.isFocused }
+            .onKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (ok && e.type == KeyEventType.KeyUp) pick()
+                ok
+            }
+            .semantics(mergeDescendants = true) { this.selected = selected; onClick { pick(); true } }
+            .focusable()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, fontSize = 13.sp, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (selected) Box(Modifier.size(6.dp).clip(CircleShape).background(if (focused) Color(0xFF1F1F1F) else LocalPlayerAccent.current))
     }
 }
 
@@ -236,7 +263,7 @@ private fun SheetChoices(row: OptionRow, done: () -> Unit) {
     SheetTitle(row.title)
     LazyColumn(state = rememberLazyListState((row.selected - 3).coerceAtLeast(0))) {
         itemsIndexed(row.choices, key = { i, c -> "$i:$c" }) { i, label ->
-            SheetRow(if (i == row.selected) "✓  $label" else "     $label", first = i == row.selected.coerceAtLeast(0)) { row.onPick(i); done() }
+            ChoiceRow(label, i == row.selected, first = i == row.selected.coerceAtLeast(0)) { row.onPick(i); done() }
         }
         row.note?.let { note ->
             item("note") { Text(note, fontSize = 12.sp, color = Soft, modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp)) }
@@ -256,8 +283,8 @@ private fun SubtitleSheet(s: ControlsState, a: ControlsActions) {
     LazyColumn(state = rememberLazyListState((on - 2).coerceAtLeast(0))) {
         item("style") { SubtitleStylePill(first = options.isEmpty()) { s.sheet = null; a.openMenu("options", "subtitles") } }
         itemsIndexed(options, key = { i, t -> "s$i:${t.first}" }) { i, (label, chosen) ->
-            val row = rows?.get(i) ?: SubtitleRow(if (i == 0) "None" else label)
-            SubtitleChoiceRow(row, chosen, first = i == on) { s.sheet = null; if (!chosen) a.pickSubtitle(i) }
+            if (rows != null) SubtitleChoiceRow(rows[i], chosen, first = i == on) { s.sheet = null; if (!chosen) a.pickSubtitle(i) }
+            else ChoiceRow(label, chosen, first = i == on) { s.sheet = null; if (!chosen) a.pickSubtitle(i) }
         }
     }
 }
