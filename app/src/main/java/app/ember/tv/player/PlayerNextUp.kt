@@ -12,6 +12,7 @@ import app.ember.tv.data.Episode
 import app.ember.tv.mediaserver.ReportState
 import app.ember.tv.tracker.Kind
 import app.ember.tv.tracker.ScrobbleState
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 
@@ -117,7 +118,12 @@ internal fun PlayerActivity.playNext() {
     upNextUi.finding = true
     nextEpisodeJob = lifecycleScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
       try {
-        val found = runCatching { NextEpisodeLoader(this@playNext, servers).select(next, prevAddon, prevQuality, serverPlayback?.quality ?: app.ember.tv.mediaserver.ServerQuality.ORIGINAL, prevBingeGroup) }.getOrNull()
+        // The search started during the countdown is used when it is for this episode; a fresh one otherwise, or if it found nothing.
+        val early = nextSourcePrefetch?.takeIf { it.first == next }?.second
+        if (early == null) nextSourcePrefetch?.second?.cancel()
+        nextSourcePrefetch = null
+        val found = early?.let { runCatching { it.await() }.getOrNull() }
+            ?: runCatching { NextEpisodeLoader(this@playNext, servers).select(next, prevAddon, prevQuality, serverPlayback?.quality ?: app.ember.tv.mediaserver.ServerQuality.ORIGINAL, prevBingeGroup) }.getOrNull()
         // Leaving the player cancels the lookup; that is not a missing source.
         ensureActive()
         if (revision != nextEpisodeRevision || visit != playbackVisit || nextEpisodes.firstOrNull() != next) return@launch
@@ -173,8 +179,26 @@ internal fun PlayerActivity.playNext() {
     }.also { it.start() }
 }
 
+/** The Up next countdown starts looking for the next episode's source this many seconds before it ends. */
+internal const val NEXT_SOURCE_LEAD_SECONDS = 10
+
+/** Starts the next episode's source search early, so it is ready when the countdown ends. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+internal fun PlayerActivity.prefetchNextSource() {
+    if (fileQueue != null) return
+    val next = nextEpisodes.firstOrNull() ?: return
+    if (nextSourcePrefetch?.first == next) return
+    nextSourcePrefetch?.second?.cancel()
+    val quality = serverPlayback?.quality ?: app.ember.tv.mediaserver.ServerQuality.ORIGINAL
+    nextSourcePrefetch = next to lifecycleScope.async {
+        runCatching { NextEpisodeLoader(this@prefetchNextSource, servers).select(next, prevAddon, prevQuality, quality, prevBingeGroup) }.getOrNull()
+    }
+}
+
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal fun PlayerActivity.cancelNextEpisodeLookup() {
+    nextSourcePrefetch?.second?.cancel()
+    nextSourcePrefetch = null
     nextEpisodeRevision++
     nextEpisodeJob?.cancel()
     nextEpisodeJob = null

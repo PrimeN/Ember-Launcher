@@ -103,6 +103,8 @@ class PlayerActivity : ComponentActivity() {
     internal val nextEpisodes = ArrayList<Episode>()
     internal var nextEpisodeJob: Job? = null
     internal var nextEpisodeRevision = 0L
+    /** The next episode's source search, started before the Up next countdown ends. */
+    internal var nextSourcePrefetch: Pair<app.ember.tv.data.Episode, kotlinx.coroutines.Deferred<NextEpisodeLoader.Selected?>>? = null
     internal var playbackVisit = 0L
     internal var supplementarySubtitles: Job? = null
     internal var pendingRecovery: Runnable? = null
@@ -614,6 +616,7 @@ class PlayerActivity : ComponentActivity() {
     }
     internal val tick = object : Runnable {
         override fun run() {
+            if (secondsLeft <= NEXT_SOURCE_LEAD_SECONDS) prefetchNextSource()
             if (secondsLeft <= 0) {
                 playNext()
                 return
