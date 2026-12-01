@@ -23,6 +23,8 @@ data class Profile(
     val color: Int = 0,
     /** #222: a picture for the avatar instead of the letter: a picture on this TV (content://) or a web link. */
     val photo: String? = null,
+    /** A ready-made avatar ([ProfileAvatars] slug), shown when there is no photo. */
+    val avatar: String? = null,
     /** Parent-selected content locks; independent of catalog browse filters. */
     val lockedGenre: String? = null,
     val maxTvRating: String? = null,

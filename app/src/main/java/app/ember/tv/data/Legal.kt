@@ -198,6 +198,8 @@ object Legal {
                 Item("spake2-java", "Wireless debugging pairing for libadb-android. GNU Lesser General Public License 3.0, linked dynamically.", "https://github.com/MuntashirAkon/spake2-java"),
                 Item("Conscrypt", "TLS for Wireless debugging. Apache License 2.0.", "https://github.com/google/conscrypt"),
                 Item("ZXing", "QR code for ${SettingsTab.PHONE.path}. Apache License 2.0.", "https://github.com/zxing/zxing"),
+                Item("Fluent Emoji", "Ready-made profile avatars: Microsoft's Fluent Emoji 3D. MIT License; copyright Microsoft Corporation.",
+                    "https://github.com/microsoft/fluentui-emoji", "licenses/fluentui-emoji-LICENSE.txt"),
                 Item("AndroidX ProfileInstaller", "Installs startup profiles so the app starts faster. Apache License 2.0.", "https://developer.android.com/jetpack/androidx"),
                 // #323: libraries that Ember's own dependencies bring into the app.
                 Item("Mozilla Rhino", "JavaScript engine used by NewPipe Extractor for trailers. Mozilla Public License 2.0; its source is available from Mozilla.", "https://github.com/mozilla/rhino"),

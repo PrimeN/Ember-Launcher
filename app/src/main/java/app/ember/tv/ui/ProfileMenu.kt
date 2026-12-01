@@ -47,6 +47,9 @@ internal class ProfileMenuConfig(
 
 internal val LocalProfileMenu = compositionLocalOf<ProfileMenuConfig?> { null }
 
+/** The width of one profile (avatar, name, tag) in the profile menu. */
+private val PROFILE_TILE = 80.dp
+
 /** Popup belongs to its avatar, so details, top navigation and side navigation share one menu. */
 @Composable
 internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, size: Dp = 42.dp,
@@ -69,7 +72,8 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
         with(density) {
             fun width(text: String, size: androidx.compose.ui.unit.TextUnit, weight: FontWeight) =
                 measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = weight), softWrap = false, maxLines = 1).size.width.toDp()
-            val avatars = MenuSizing.profileAvatarStripWidth(menu?.profiles?.size ?: 1)
+            val count = (menu?.profiles?.size ?: 1) + 1
+            val avatars = PROFILE_TILE * count + 10.dp * (count - 1) + 8.dp
             val actions = menu?.actions?.maxOfOrNull { width(it.label, 13.sp, FontWeight.Medium) + 46.dp } ?: 0.dp
             val header = maxOf(width("Who's watching?", 13.sp, FontWeight.SemiBold), width(currentLine, TvTokens.Type.Caption.sp, FontWeight.Normal).coerceAtMost(160.dp))
             MenuSizing.profileMenuWidth(maxOf(avatars, actions, header) + 20.dp + 8.dp, availableWidth, fontScale)
@@ -138,15 +142,16 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
                         .verticalScroll(rememberMenuScrollState()).padding(10.dp).focusGroup(),
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(stringResource(R.string.ui_who_s_watching), color = Fg, fontSize = TvTokens.Type.Compact.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        // Large round avatars with their names, like Manage profiles; then Add profile.
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberMenuScrollState()).padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                             menu.profiles.forEach { p -> key(p.id) {
                                 val active = p.id == profile.id
-                                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                Column(Modifier.width(PROFILE_TILE), horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Box(Modifier.border(if (active) 2.dp else 0.dp,
                                         if (active) Fg else Color.Transparent, CircleShape).padding(4.dp)) {
-                                        ProfileAvatar(p, 36.dp,
+                                        ProfileAvatar(p, 58.dp,
                                             (if (active) Modifier.focusRequester(profileFocus) else Modifier).semantics {
                                                 contentDescription = p.name + if (p.kids) ", Kids profile" else ", Profile"
                                                 selected = active
@@ -155,23 +160,26 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
                                             if (!active) menu.onSwitch(p.id)
                                         }
                                     }
-                                    Text(p.name, color = Fg, fontSize = TvTokens.Type.Caption.sp, maxLines = 1, softWrap = false,
-                                        overflow = TextOverflow.Ellipsis)
-                                }
-                            } }
-                            Column(Modifier.width(48.dp).padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Focusable(onClick = { close(false); menu.onAction(ProfileMenuAction.PROFILES) },
-                                    modifier = Modifier.size(36.dp).semantics { contentDescription = "Add or manage profiles" },
-                                    radius = TvTokens.Shape.Pill, container = WashHi, focusedContainer = PillColor, focusedContent=OnPillColor, focusedScale = TvTokens.Focus.Control) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        MaterialGlyph(Icons.Outlined.PersonAdd, androidx.tv.material3.LocalContentColor.current)
+                                    Text(p.name, color = Fg, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                    (if (active) "IN USE" else if (p.kids) "KIDS" else null)?.let {
+                                        Text(it, color = androidx.tv.material3.MaterialTheme.colorScheme.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp, maxLines = 1)
                                     }
                                 }
-                                Text(stringResource(R.string.tx_add), color = Fg, fontSize = TvTokens.Type.Caption.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            } }
+                            Column(Modifier.width(PROFILE_TILE), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Focusable(onClick = { close(false); menu.onAction(ProfileMenuAction.PROFILES) },
+                                    modifier = Modifier.padding(4.dp).size(58.dp).border(2.dp, Mute.copy(alpha = .6f), CircleShape).semantics { contentDescription = "Add or manage profiles" },
+                                    radius = TvTokens.Shape.Pill, container = Color.Transparent, focusedContainer = PillColor, focusedContent=OnPillColor, focusedScale = TvTokens.Focus.Round) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        MaterialGlyph(Icons.Outlined.Add, androidx.tv.material3.LocalContentColor.current)
+                                    }
+                                }
+                                Text(stringResource(R.string.ui_add_profile), color = Fg, fontSize = 13.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Text(currentLine, color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         menu.actions.forEach { action -> key(action) {
                             ProfileMenuRow(action) { close(false); menu.onAction(action) }
                         } }

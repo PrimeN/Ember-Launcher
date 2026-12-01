@@ -13,12 +13,10 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class ProfileMenuTest {
-    @Test fun adultShortcutsOpenExistingPersonalPagesEvenWithoutTheirTabs() {
+    @Test fun theMenuIsForProfilesOnly() {
+        // Watchlist, Continue watching and Recently watched are no longer in the profile menu.
         val actions = profileMenuActions(Profile("adult", "Adult"), libraryVisible = false)
-        assertEquals(listOf(NavTabs.WATCHLIST, NavTabs.PROGRESS, NavTabs.RECENT), actions.mapNotNull { it.page })
-        assertEquals(actions.size, actions.distinct().size)
-        assertEquals("PROFILES", actions.last().settings)
-        assertEquals(listOf("PROFILES"), actions.mapNotNull { it.settings })
+        assertEquals(listOf(ProfileMenuAction.PROFILES), actions)
     }
 
     @Test fun kidsNeverExposePersonalPagesEvenWithPersonalFlagOrLibraryEnabled() {

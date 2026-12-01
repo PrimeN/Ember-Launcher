@@ -135,22 +135,32 @@ import kotlinx.coroutines.delay
 /** A profile's picture, not focusable: for rows that are themselves the button. */
 @Composable
 fun ProfileFace(p: app.ember.tv.data.Profile, size: androidx.compose.ui.unit.Dp) {
-    val color = Color(app.ember.tv.data.Profile.COLORS.getOrElse(p.color) { app.ember.tv.data.Profile.COLORS[0] })
+    val avatar = app.ember.tv.data.ProfileAvatars.of(p.avatar)
+    val color = avatar?.let { Color(it.color) } ?: Color(app.ember.tv.data.Profile.COLORS.getOrElse(p.color) { app.ember.tv.data.Profile.COLORS[0] })
     Box(Modifier.size(size).clip(CircleShape).background(color).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Text(p.name.take(1).uppercase(), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1F1F))
+        if (avatar != null) AvatarArt(avatar)
+        else Text(p.name.take(1).uppercase(), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1F1F))
         app.ember.tv.data.Profile.usablePhoto(p.photo)?.let { photo ->
             coil.compose.AsyncImage(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
         }
     }
 }
-/** A profile's round avatar: its first letter on its colour. */
+/** A ready-made avatar's picture, inset on its disc. */
+@Composable
+internal fun AvatarArt(avatar: app.ember.tv.data.ProfileAvatars.Avatar) {
+    Image(androidx.compose.ui.res.painterResource(avatar.drawable), null, contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(.82f).clearAndSetSemantics { })
+}
+/** A profile's round avatar: its first letter on its colour (or its ready-made avatar, or photo). */
 @Composable
 fun ProfileAvatar(p: app.ember.tv.data.Profile, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val color = Color(app.ember.tv.data.Profile.COLORS.getOrElse(p.color) { app.ember.tv.data.Profile.COLORS[0] })
+    val avatar = app.ember.tv.data.ProfileAvatars.of(p.avatar)
+    val color = avatar?.let { Color(it.color) } ?: Color(app.ember.tv.data.Profile.COLORS.getOrElse(p.color) { app.ember.tv.data.Profile.COLORS[0] })
     // #259: read as the profile's name, not its initial.
     Focusable(onClick = onClick, modifier = modifier.size(size).semantics { contentDescription = p.name }, radius = TvTokens.Shape.Pill, container = color, focusedContainer = color, focusedContent = Color(0xFF1F1F1F), focusedScale = TvTokens.Focus.Round) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(p.name.take(1).uppercase(), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1F1F), modifier = Modifier.clearAndSetSemantics { })
+            if (avatar != null) AvatarArt(avatar)
+            else Text(p.name.take(1).uppercase(), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1F1F), modifier = Modifier.clearAndSetSemantics { })
             // #222: the profile's photo over its colour; the letter shows until it loads, or if it can't.
             app.ember.tv.data.Profile.usablePhoto(p.photo)?.let { photo ->
                 coil.compose.AsyncImage(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))

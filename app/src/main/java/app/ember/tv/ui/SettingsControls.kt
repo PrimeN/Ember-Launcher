@@ -149,7 +149,9 @@ internal fun AdvancedOptionsDivider(count:Int,expanded:Boolean,modifier:Modifier
 @Composable
 internal fun SettingActionRow(label: String, note: String? = null, modifier: Modifier = Modifier, unavailable: String? = null,
     /** An arrow at the end, for a row that opens a window or page. */
-    chevron: Boolean = false, onClick: () -> Unit) {
+    chevron: Boolean = false,
+    /** The current choice, shown at the right before the arrow. */
+    value: String? = null, onClick: () -> Unit) {
     RecordSettingOption(label)
     var focused by remember { mutableStateOf(false) }
     val floating = LocalFloating.current
@@ -168,6 +170,7 @@ internal fun SettingActionRow(label: String, note: String? = null, modifier: Mod
                 Text(label, fontSize = if (floating) TvTokens.Type.Label.sp else TvTokens.Type.SettingsLabel.sp)
                 (unavailable ?: note)?.let { Text(it, fontSize = TvTokens.Type.Caption.sp, color = if (focused) OnPillColor.copy(alpha = .75f) else Mute) }
             }
+            value?.let { Text(it, fontSize = TvTokens.Type.Label.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1) }
             if (chevron) androidx.tv.material3.Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(24.dp))
         }
     }

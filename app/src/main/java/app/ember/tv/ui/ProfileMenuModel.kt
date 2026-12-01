@@ -18,11 +18,7 @@ internal enum class ProfileMenuAction(val label: String, val page: String? = nul
 
 /** Personal shortcuts obey the same profile rules as the main pages, even with hidden tabs. */
 internal fun profileMenuActions(profile: Profile, libraryVisible: Boolean): List<ProfileMenuAction> = buildList {
-    if (profile.personal && !profile.kids) {
-        add(ProfileMenuAction.WATCHLIST)
-        add(ProfileMenuAction.CONTINUE)
-        add(ProfileMenuAction.RECENT)
-    }
+    // The menu is for profiles only: switching, adding and managing them.
     add(ProfileMenuAction.PROFILES)
 }
 
