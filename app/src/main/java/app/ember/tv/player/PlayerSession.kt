@@ -61,10 +61,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleSpeed
 
 @OptIn(UnstableApi::class)
 /** Loads a source into the player and starts it. Used for the first episode and every next one. */
@@ -131,6 +127,9 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
     ioRetries = 0
     reclaimRetryAt = 0L
     p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build()
+    // Nuvio Arc: a heavy film (a remux or 4K by its name) waits for a few seconds of film before its first start.
+    (loadControl as? app.ember.tv.player.nuvio.StartCushionControl)?.startCushion?.arm(
+        listOfNotNull(release, url).any { it.contains("remux", true) || it.contains("2160p", true) || it.contains("uhd", true) })
     val media = MediaItem.Builder()
         .setUri(url)
         // Live links often have no extension; tell the player when it is HLS or DASH.
@@ -152,6 +151,14 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
             concat.add(partItem, serverPlayback!!.placeholderDuration(index))
         }
         p.setMediaSource(concat.build())
+    } else if (nuvioMp4Session(url)) {
+        // Nuvio's MP4 session: progressive MP4 read through one connection in 8 MB chunks that
+        // outlive the data source, so scatter reads and seeks in non-faststart files stay fast.
+        val session = app.ember.tv.player.nuvio.ParallelRangeDataSource.Factory(
+            httpFactory, parallelConnections = 1, chunkSize = 8L * 1024 * 1024,
+            prefetchDepthChunks = 2, allowContinuationReopen = false,
+        )
+        p.setMediaSource(mediaSourceFactory(DefaultDataSource.Factory(this, session)).createMediaSource(media))
     } else {
         p.setMediaItem(media)
     }
@@ -283,4 +290,11 @@ internal fun PlayerActivity.recordWatched() {
         type=if(item.kind==Kind.MOVIE)"movie" else "series",name=seriesName,imdbId=item.imdbId,tmdbId=item.tmdbId,
         season=item.season,episode=item.episode,serverRef=serverRef,serverSeriesRef=serverPlayback?.seriesRef)
     app.ember.tv.data.WatchedStore.record(applicationContext,watchProfileId,meta)
+}
+
+/** A progressive MP4 over HTTP (by its path), as Nuvio's chunk-session shape decides. */
+internal fun nuvioMp4Session(url: String): Boolean {
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return false
+    val path = runCatching { android.net.Uri.parse(url).path }.getOrNull()?.lowercase() ?: return false
+    return path.endsWith(".mp4") || path.endsWith(".m4v")
 }

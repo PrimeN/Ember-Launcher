@@ -59,10 +59,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleSpeed
 
 @OptIn(UnstableApi::class)
 /** One retry owner for live streams: Media3 must not add hidden retries ahead of our budget. */
@@ -70,17 +66,20 @@ internal fun PlayerActivity.mediaSourceFactory(http: DefaultDataSource.Factory):
     val defaults = androidx.media3.extractor.DefaultExtractorsFactory()
         .setTsExtractorFlags(androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
         .setTsExtractorTimestampSearchBytes(1500 * 188)
-    val factory = if (nativeAssSubtitles) {
-        val extractors = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory(defaults)
-        val defaultParsers = androidx.media3.extractor.text.DefaultSubtitleParserFactory()
-        val parsers = object : androidx.media3.extractor.text.SubtitleParser.Factory by defaultParsers {
-            override fun supportsFormat(format: androidx.media3.common.Format): Boolean =
-                format.sampleMimeType != MimeTypes.TEXT_SSA && defaultParsers.supportsFormat(format)
-        }
-        DefaultMediaSourceFactory(http, extractors).setSubtitleParserFactory(parsers)
-    } else {
-        DefaultMediaSourceFactory(http, defaults)
-    }
+    // Nuvio's Dolby Vision extractors: DV7 to 8.1 through libdovi on a Dolby Vision screen, the
+    // HDR10 base layer (RPU stripped) elsewhere; read again on every prepare, so a DV fallback applies.
+    // Nuvio Arc's AVI reader (OpenDML files over 1 GB, frame rate, DivX 3 reported, AC-3/DTS framing), under the DV factory.
+    val dv = nuvioDolbyVision(app.ember.tv.player.nuvio.AviTrackFormatExtractorsFactory(defaults))
+    // NuvioTV: an HLS playlist whose later segments lack H.264 SPS/PPS gets an init segment, so seeks and resumes start.
+    val hls = app.ember.tv.player.nuvio.HlsParameterSetInitDataSource.Factory(http)
+    val ass = assHandler
+    val factory = if (nativeAssSubtitles && ass != null) {
+        // Nuvio's libass path: ASS in Matroska and sidecar files go to libass.
+        val parsers = assParsers(ass)
+        DefaultMediaSourceFactory(hls, dv.withAssMkvSupport(parsers, ass)).setSubtitleParserFactory(parsers)
+    } else DefaultMediaSourceFactory(hls, dv)
+    // Nuvio's load-error policy: dead links fail fast, timeouts get a short ladder, 429/503 storms ride out.
+    if (!live) factory.setLoadErrorHandlingPolicy(app.ember.tv.player.nuvio.PlayerLoadErrorHandlingPolicy())
     if (live) factory.setLoadErrorHandlingPolicy(object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0) {
         override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo) = C.TIME_UNSET
         override fun getFallbackSelectionFor(
@@ -193,10 +192,7 @@ internal fun PlayerActivity.recover(e: PlaybackException): Boolean {
 }
 
 @OptIn(UnstableApi::class)
-/**
- * Switches video to Nextlib's FFmpeg decoder: opens its gate and turns the TV's video decoders
- * off in the track selector, which makes it choose the video track again.
- */
+/** Software video in Nuvio's engine: the device's software decoders (libgav1 for AV1). */
 internal fun PlayerActivity.useFfmpegVideo(p: ExoPlayer) {
     codecs.ffmpegVideo=true
     decoderManager.selectVideoDecoder(DecoderMode.FFMPEG)

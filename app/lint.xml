@@ -16,4 +16,8 @@
     </issue>
     <!-- Screensaver photos use whole-folder access; partial "selected photos" access is not offered. -->
     <issue id="SelectedPhotoAccess" severity="ignore" />
+    <!-- Nuvio's player code is used as written, against Media3's unstable API throughout. -->
+    <issue id="UnsafeOptInUsageError">
+        <ignore path="**/app/ember/tv/player/nuvio/**" />
+    </issue>
 </lint>

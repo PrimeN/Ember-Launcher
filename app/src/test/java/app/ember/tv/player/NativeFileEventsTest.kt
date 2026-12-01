@@ -1,6 +1,6 @@
 package app.ember.tv.player
 
-import dev.jdtech.mpv.MPVLib.MpvEndFileReason
+import app.ember.tv.player.MPVLib.MpvEndFileReason
 import org.junit.Assert.*
 import org.junit.Test
 

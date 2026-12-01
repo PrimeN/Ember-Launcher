@@ -58,10 +58,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleSpeed
 
 @OptIn(UnstableApi::class)
 internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
@@ -186,9 +182,14 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
     }
     val subCfg = prefs.subtitleConfig
     nativeAssSubtitles = subCfg.standardAss && authoredAssEnabled(subCfg.authoredStyles, subCfg.systemStyle) && nativeAssAvailable()
-    val standard = ExoPlayer.Builder(this, Playback.Renderers(this, config, audioDelay, codecs, decoderManager, audioEffectState, nativeAssSubtitles))
+    if (nativeAssSubtitles) NativePlayerFiles.prepare(this)
+    val ass = if (nativeAssSubtitles) com.nuvio.tv.libass.media.AssHandler() else null
+    assHandler = ass
+    decoderManager.assDelay = null
+    val renderers = Playback.Renderers(this, config, audioDelay, codecs, decoderManager, audioEffectState, nativeAssSubtitles)
+    val standard = ExoPlayer.Builder(this, if (ass == null) renderers else assRenderers(ass, renderers))
         .setTrackSelector(trackSelector)
-        .setLoadControl(Playback.loadControl(config, this))
+        .setLoadControl(Playback.loadControl(config, this).also { loadControl = it })
         .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         .setMediaSourceFactory(mediaSourceFactory(DefaultDataSource.Factory(this, http)))
@@ -197,6 +198,7 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
             else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF,
         )
         .build()
+    ass?.init(standard)
 
     playbackEngine=PlaybackEngine(this,standard,{config.copy(passthrough=config.passthrough&&!codecs.pcm)}, automaticSwitchAllowed = { userVideoMode in setOf(null, DecoderMode.AUTO) && userAudioMode in setOf(null, DecoderMode.AUTO) }) { compatible ->
         videoDecoder=if(compatible)"Compatibility engine" else null
@@ -225,9 +227,12 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
     decoderManager.attach(standard)
     if(config.ffmpegVideo=="always")useFfmpegVideo(p)
     // Renderer priority already implements "prefer software". Forcing FFmpeg here
-    // disables MPEG-H and device-only formats such as AC-4 in Nextlib's controller.
+    // would disable MPEG-H and device-only formats such as AC-4.
 
-    p.setVideoFrameMetadataListener { _, _, _, output ->
+    // Ember's HDR10+ check, passing each frame on to the libass overlay when one is drawing.
+    val assFrames = assHandler?.frameListener()
+    p.setVideoFrameMetadataListener { presentationTimeUs, releaseTimeNs, format, output ->
+        assFrames?.onVideoFrameAboutToBeRendered(presentationTimeUs, releaseTimeNs, format, output)
         if (!hdr10PlusMetadata && output?.containsKey("hdr10-plus-info") == true)
             hdr10PlusMetadata = runCatching { output.getByteBuffer("hdr10-plus-info")?.hasRemaining() == true }.getOrDefault(false)
     }
@@ -292,6 +297,9 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
         }
     })
 
+    p.addListener(nuvioGuardListener())
+    handler.removeCallbacks(nuvioTicker)
+    handler.postDelayed(nuvioTicker, NuvioPlaybackGuard.TICK_MS)
     p.addListener(object : Player.Listener {
         // A seek, pause, resume or new item redraws the subtitles and restarts or stops their loop.
         override fun onEvents(player: Player, events: Player.Events) { subtitleTicker.refresh() }
@@ -438,9 +446,11 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
             if (PlaybackFailureClassifier.classify(error).changesDecoder) {
                 decoderLearned=false;playbackEngine?.restartQualityWindow()
             }
-            if (recover(error)) return
-            if(playbackEngine?.recover(error)==true)return
+            // Nuvio's ladder: DV fallback, audio steps, same-link retries, the mpv hop, the next source.
+            if (nuvioRecover(error)) return
             if (serverPlayback != null) { showServerRecovery(); return }
+            // NuvioTV: a compatibility start that never got going moves on to the next source.
+            if (playbackEngine?.compatibility != null && !resumed && nuvioNextSource()) return
             // #428: a link that fails before it plays: the title page plays the next ready source.
             val original = intent?.getStringExtra(PlayRequest.EXTRA_URL)
             if (!resumed && !trailer && original != null && fileQueue == null && prefs.skipDeadLinks &&
@@ -469,6 +479,13 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
     view.player = p
     player = p
     platformSession = PlatformPlaybackSession(this, p, { endPlayback() }, { if (nextEpisodes.isNotEmpty() || fileQueue!=null) playNext() }).also { it.nextAvailable(nextEpisodes.isNotEmpty() || (fileQueue?.items?.size?:0)>1) }
+    // NuvioTV's libass overlay sits in the picture's own frame, so it follows the video's size and zoom.
+    view.findViewById<android.view.ViewGroup>(androidx.media3.ui.R.id.exo_content_frame)?.let { frame ->
+        (frame.childCount - 1 downTo 0).forEach { i ->
+            if (frame.getChildAt(i) is com.nuvio.tv.libass.media.widget.AssSubtitleSurfaceView) frame.removeViewAt(i)
+        }
+        assHandler?.let { attachAssOverlay(it, frame) }
+    }
     view.subtitleView?.let { embedded ->
         SubtitleEngine.style(embedded, subCfg)
         baseSubCfg = subCfg

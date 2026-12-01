@@ -6,11 +6,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.security.MessageDigest
-import java.util.Properties
 
 class NativeDeinterlacingTest {
     @Test fun defaultIsOffAndSavedModesRoundTrip() {
@@ -29,17 +24,5 @@ class NativeDeinterlacingTest {
         assertEquals("mediacodec,mediacodec-copy", NativeDeinterlacing.decoder(false, "off"))
         for (mode in listOf("auto", "always")) assertEquals("mediacodec-copy", NativeDeinterlacing.decoder(false, mode))
         for (mode in listOf("off", "auto", "always")) assertEquals("no", NativeDeinterlacing.decoder(true, mode))
-    }
-
-    @Test fun everyShippedArchitectureHasThePinnedFilterLibrary() {
-        val root = File("native/ffmpeg-filters")
-        val properties = Properties().apply { File(root, "checksums.properties").inputStream().use { load(it) } }
-        for ((abi, machine) in mapOf("arm64-v8a" to 183, "armeabi-v7a" to 40)) {
-            val data = File(root, "$abi/libavfilter.so").readBytes()
-            assertEquals(machine, ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).getShort(18).toInt())
-            assertEquals(properties.getProperty("$abi.sha256"), MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) })
-            val strings = data.toString(Charsets.ISO_8859_1)
-            for (name in listOf("bwdif\u0000", "yadif\u0000", "LIBAVFILTER_12\u0000", "acompressor\u0000")) assertTrue("$abi: $name", name in strings)
-        }
     }
 }

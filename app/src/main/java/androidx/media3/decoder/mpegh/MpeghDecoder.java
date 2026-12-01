@@ -27,7 +27,6 @@ import androidx.media3.common.util.Util;
 import androidx.media3.decoder.DecoderInputBuffer;
 import androidx.media3.decoder.SimpleDecoder;
 import androidx.media3.decoder.SimpleDecoderOutputBuffer;
-import androidx.media3.exoplayer.CodecParameters;
 import androidx.media3.exoplayer.audio.AudioRendererEventListener;
 import java.nio.ByteBuffer;
 import java.util.Set;
@@ -179,25 +178,8 @@ public final class MpeghDecoder
         if (newOsdAvailable) {
           String osdXml = uiManager.getOsd();
 
-          @Nullable Set<String> subscribedKeys = uiHelper.getSubscribedCodecParameterKeys();
-          @Nullable
-          AudioRendererEventListener.EventDispatcher dispatcher = uiHelper.getEventDispatcher();
-          if (subscribedKeys != null && dispatcher != null) {
-            if (subscribedKeys.contains(CODEC_PARAM_MPEGH_UI_CONFIG)) {
-              // reset CodecParameter with KEY_MPEGH_UI_CONFIG to null as it is possible that the
-              // last config needs to be resent, because only 'real' changes are propagated
-              // further on by audioCodecParametersChanged
-              dispatcher.audioCodecParametersChanged(
-                  new CodecParameters.Builder()
-                      .setString(CODEC_PARAM_MPEGH_UI_CONFIG, null)
-                      .build());
-              // actually send the current MPEG-H UI config
-              dispatcher.audioCodecParametersChanged(
-                  new CodecParameters.Builder()
-                      .setString(CODEC_PARAM_MPEGH_UI_CONFIG, osdXml)
-                      .build());
-            }
-          }
+          // Media3 1.8.0 (Nuvio's engine) has no codec-parameter events; the OSD is read and not sent on.
+          unusedOsd(osdXml);
         }
       }
     }
@@ -264,17 +246,6 @@ public final class MpeghDecoder
       if (persistenceBuffer != null) {
         persistenceBuffer.rewind();
         int unused = uiManager.destroy(persistenceBuffer, persistenceBuffer.capacity());
-        @Nullable Set<String> subscribedKeys = uiHelper.getSubscribedCodecParameterKeys();
-        @Nullable
-        AudioRendererEventListener.EventDispatcher dispatcher = uiHelper.getEventDispatcher();
-        if (subscribedKeys != null && dispatcher != null) {
-          if (subscribedKeys.contains(CODEC_PARAM_MPEGH_UI_PERSISTENCE_BUFFER)) {
-            dispatcher.audioCodecParametersChanged(
-                new CodecParameters.Builder()
-                    .setByteBuffer(CODEC_PARAM_MPEGH_UI_PERSISTENCE_BUFFER, persistenceBuffer)
-                    .build());
-          }
-        }
       }
       uiManager = null;
     }
@@ -294,4 +265,6 @@ public final class MpeghDecoder
   public int getSampleRate() {
     return outSampleRate;
   }
+
+  private static void unusedOsd(String osdXml) {}
 }

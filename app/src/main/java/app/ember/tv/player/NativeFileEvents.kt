@@ -1,6 +1,5 @@
 package app.ember.tv.player
 
-import dev.jdtech.mpv.MPVLib
 
 /** End-file errors belong to one file. A later load or intentional stop must not inherit them. */
 internal class NativeFileEvents(private val defer:(Runnable,Long)->Unit,private val canRecover:()->Boolean,private val recover:()->Unit) {

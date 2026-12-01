@@ -13,7 +13,6 @@ import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import dev.jdtech.mpv.MPVLib
 import java.io.File
 import java.security.KeyStore
 import javax.net.ssl.TrustManagerFactory
@@ -101,7 +100,6 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private var previousTextureListener:TextureView.SurfaceTextureListener?=null
     private var surfaceSize=androidx.media3.common.util.Size.UNKNOWN
     private val audioManager=context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val session=C.AUDIO_SESSION_ID_UNSET
     private val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
         .setOnAudioFocusChangeListener({ change ->
@@ -126,7 +124,12 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             fun option(k:String,v:String) { check(native.setOptionString(k,v)>=0) { "Compatibility player option unavailable: $k" } }
             option("config","no");option("load-scripts","no");option("ytdl","no")
             option("msg-level","all=no");option("terminal","no");option("osd-level","0");option("input-default-bindings","no")
-            option("vo","null");option("force-window","no");option("gpu-context","android");option("opengl-es","yes")
+            // Nuvio's output setup: the renderer is chosen before init and only gets a picture once a
+            // surface is attached (force-window follows the surface), so no file loads without one.
+            option("profile","fast")
+            option("vo",renderer);option("force-window","no");option("gpu-context","android");option("opengl-es","yes")
+            native.setOptionString("hwdec-codecs","h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+            native.setOptionString("audio-set-media-role","yes")
             option("hwdec",NativeDecoderProfile.choose(requestedDecoderProfile,null,"inherit",config.ffmpegVideo=="always",deinterlacing,false,false,allowHi10p).hardware)
             option("ao","audiotrack,opensles")
             option("load-unsafe-playlists","no");option("access-references","no")
@@ -139,12 +142,15 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             option("audio-pitch-correction","yes");option("volume-max","400")
             if(source.audioLanguages.isNotEmpty())option("alang",source.audioLanguages.joinToString(","))
             if(source.subtitleLanguages.isNotEmpty())option("slang",source.subtitleLanguages.joinToString(","))
-            // #423: a soundbar on ARC takes DD, DD+ and DTS (mpv sends DTS-HD's DTS core).
-            if(config.passthrough)option("audio-spdif",when(config.passthroughMode) {
-                "manual"->config.formats.joinToString(",") { when(it){"dtshd"->"dts-hd";"eac3joc"->"eac3";else->it} }
-                "soundbar"->"ac3,eac3,dts"
-                else->"ac3,eac3,dts,dts-hd,truehd"
-            })
+            // Nuvio Arc: mpv sends bitstreams in a 48 kHz carrier, so only AC-3 and the DTS core fit; E-AC-3,
+            // TrueHD and DTS-HD (192 kHz) are decoded to multichannel PCM instead of being refused at the output.
+            if(config.passthrough) {
+                val allowed=when(config.passthroughMode) {
+                    "manual"->config.formats.mapNotNull { when(it){"ac3"->"ac3";"dts","dtshd"->"dts";else->null} }.distinct()
+                    else->listOf("ac3","dts")
+                }
+                if(allowed.isNotEmpty())option("audio-spdif",allowed.joinToString(","))
+            }
             native.init();native.addObserver(this)
             listOf("time-pos","duration","demuxer-cache-time").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)}
             listOf("pause","paused-for-cache","eof-reached","seekable").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_FLAG)}
@@ -204,8 +210,40 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         invalidateState()
     }
 
+    // NuvioTV's mpv startup watchdog: no surface in 8 s, idle 4 s after loading, no cache growth in
+    // 20 s or no start in 30 s ends the start as an error (the player then moves on).
+    private var startupCounters = app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.Counters()
+    private var startupGeneration = -1L
+    private var startupCacheSec = 0.0
+    @Volatile private var startupIdle = false
+    private val startupTick = object : Runnable {
+        override fun run() {
+            if (closed || stopping || (!loading && pendingLoad == null)) return
+            work.query({ native.getPropertyBoolean("idle-active") == true }) { idle -> startupIdle = idle }
+            val cacheSec = (buffered - prefix(partIndex)).coerceAtLeast(0L) / 1000.0
+            val progressing = app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.cacheIsProgressing(startupCacheSec, cacheSec)
+            if (cacheSec > startupCacheSec) startupCacheSec = cacheSec
+            val step = app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.step(app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.Input(
+                enabled = true, waitingForSurface = pendingLoad != null, idleActive = startupIdle && pendingLoad == null,
+                cacheProgressing = progressing, counters = startupCounters))
+            startupCounters = step.counters
+            if (step.action == app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.Action.Continue) {
+                handler.postDelayed(this, app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.POLL_INTERVAL_MS)
+            } else fail(PlaybackException.ERROR_CODE_TIMEOUT)
+        }
+    }
+    private fun watchStartup() {
+        if (startupGeneration == fileGeneration) return
+        startupGeneration = fileGeneration
+        startupCounters = app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.Counters()
+        startupCacheSec = 0.0; startupIdle = false
+        handler.removeCallbacks(startupTick)
+        handler.postDelayed(startupTick, app.ember.tv.player.nuvio.MpvStartupWatchdogPolicy.POLL_INTERVAL_MS)
+    }
+
     private fun prepareSource(index: Int, at: Long) {
-        if (mpvSurfaceView?.view?.parent != null && videoSurface == null) {
+        watchStartup()
+        if (videoSurface == null && (output != null || mpvSurfaceView?.view?.parent != null)) {
             pendingLoad = index to at
             position = at
             busy = true
@@ -369,7 +407,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         }
         fail()
     }
-    private fun fail(){resetPicture();refreshPending=false;refreshAgain=false;fileLoadingInfoPending=false;telemetry.finishQuery(null);status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
+    private fun fail(code:Int?=null){handler.removeCallbacks(startupTick);resetPicture();refreshPending=false;refreshAgain=false;fileLoadingInfoPending=false;telemetry.finishQuery(null);status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,code?:transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
     override fun eventProperty(property:String)=onMain { if (!loading && !stopping) refreshTracks() }
     override fun eventProperty(property:String,value:Long) {}
     override fun eventProperty(property:String,value:String)=eventProperty(property)
@@ -432,7 +470,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             .setPlayWhenReady(wanted,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setPlaybackSuppressionReason(if(focusPaused)Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS else Player.PLAYBACK_SUPPRESSION_REASON_NONE)
             .setIsLoading(busy).setContentPositionMs(position).setContentBufferedPositionMs {buffered.coerceAtLeast(position)}
             .setTotalBufferedDurationMs {(buffered-position).coerceAtLeast(0)}.setTrackSelectionParameters(parameters).setPlaybackParameters(playback)
-            .setVideoSize(size).setSurfaceSize(surfaceSize).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()).setAudioSessionId(session).setVolume(gain).setRepeatMode(repeat).setPlayerError(error).setNewlyRenderedFirstFrame(firstFrame).build()
+            .setVideoSize(size).setSurfaceSize(surfaceSize).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()).setVolume(gain).setRepeatMode(repeat).setPlayerError(error).setNewlyRenderedFirstFrame(firstFrame).build()
     }
     private fun done():ListenableFuture<*> = Futures.immediateVoidFuture()
     override fun handlePrepare(): ListenableFuture<*> {
@@ -538,8 +576,10 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         if (width > 0 && height > 0) surfaceSize = androidx.media3.common.util.Size(width, height)
         work.execute {
             if (generation != surfaceGeneration || !surface.isValid) return@execute
-            if (width > 0 && height > 0) native.setPropertyString("android-surface-size", "${width}x$height")
             native.attachSurface(surface)
+            if (width > 0 && height > 0) native.setPropertyString("android-surface-size", "${width}x$height")
+            // As mpv-android's BaseMPVView: render into this surface, then turn the output back on.
+            native.setOptionString("force-window", "yes")
             native.setPropertyString("vo", outputRenderer)
             if (videoOff()) native.setPropertyString("vid", "auto")
         }
@@ -631,6 +671,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         surfaceGeneration++
         work.execute {
             native.setPropertyString("vo", "null")
+            native.setPropertyString("force-window", "no")
             native.detachSurface()
         }
     }
@@ -779,12 +820,14 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     fun audioEffects(value: AudioEffects): Boolean { requestedEffects=value;return applyAudioEffects() }
     private fun applyAudioEffects(): Boolean {
         val count=tracks.groups.firstOrNull {it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?.getTrackFormat(0)?.channelCount ?: 2
-        val value=if(audioEffectsAvailable)requestedEffects.nativeFilters(count) else ""
+        val value=if(audioEffectsAvailable)requestedEffects.nativeFilters(count,outputChannels) else ""
         if(value==appliedEffects)return true
         // Unsupported optional processing must not turn a playable title into an error.
         return runCatching { setString("af",value); appliedEffects=value;true }.getOrDefault(false)
     }
     fun isPassthrough() = trackInfo.audioFormat?.startsWith("spdif") == true
+    /** Channels mpv sends to the device, 0 before sound starts. */
+    val outputChannels get() = runCatching { native.getPropertyInt("audio-out-params/channel-count") ?: 0 }.getOrDefault(0)
     private fun decoderChoice():NativeDecoderChoice {
         val preference=config.decoderRules.preference(source.urls[partIndex],currentVideoMime,source.filename)
         return NativeDecoderProfile.choose(requestedDecoderProfile, manualSoftwareVideo, preference, config.ffmpegVideo=="always", deinterlacing,

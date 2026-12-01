@@ -209,10 +209,10 @@ jobs:
           echo "::notice title=Native libraries::$(echo "$libs" | tr '\n' ' ')"
           # Here-strings, not "echo | grep -q": with pipefail, grep -q exiting early can SIGPIPE the echo
           # and fail the check even though the library is there.
-          grep -q libavcodec <<<"$libs" && grep -q libmedia3ext <<<"$libs" || { echo "::error title=FFmpeg missing::No FFmpeg library in $apk"; exit 1; }
+          grep -q libavcodec <<<"$libs" && grep -q libffmpegJNI <<<"$libs" || { echo "::error title=FFmpeg missing::No FFmpeg library in $apk"; exit 1; }
           # ARM only (app/build.gradle.kts abiFilters): both engines for 64- and 32-bit ARM, no x86 copies.
           for abi in arm64-v8a armeabi-v7a; do
-            for lib in libavcodec libmedia3ext libemv; do
+            for lib in libavcodec libffmpegJNI libmpv libplayer; do
               grep -q "lib/$abi/$lib" <<<"$libs" || { echo "::error title=Native library missing::$lib for $abi is not in $apk"; exit 1; }
             done
           done

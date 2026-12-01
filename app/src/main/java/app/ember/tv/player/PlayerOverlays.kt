@@ -13,7 +13,6 @@ import androidx.compose.material.icons.outlined.*
 import app.ember.tv.tracker.Kind
 import kotlinx.coroutines.launch
 import java.util.Locale
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
 
 // PlayerActivity's skip-intro markers, sound timing, info panel and subtitle panel.
 /** Server markers take priority; eligible IMDb titles can fall back to the public IntroDB lookup. */
@@ -176,9 +175,30 @@ internal fun PlayerActivity.matchDisplayMode(p: ExoPlayer) {
     if ((config.frameRate != "always" && !seamless) || modeApplied) return
     val f = p.videoFormat ?: return
     modeApplied = true
+    if (!seamless) {
+        // Nuvio's frame-rate matching: snapped rate, exact > double > 2:2:3 pulldown cadence,
+        // resolution floor at 720p, waits for the switch; the original mode returns on exit.
+        val fps = app.ember.tv.player.nuvio.FrameRateUtils.snapToStandardRate(f.frameRate)
+        if (fps <= 0f) return
+        val wanted = p.playWhenReady
+        val position = p.currentPosition
+        val started = resumed
+        p.playWhenReady = false
+        displaySettle?.cancel()
+        displaySettle = lifecycleScope.launch {
+            val at = android.os.SystemClock.elapsedRealtime()
+            val switched = app.ember.tv.player.nuvio.FrameRateUtils.matchFrameRateAndWait(
+                this@matchDisplayMode, fps, f.width, f.height, config.matchResolution) != null
+            if (isFinishing) return@launch
+            if (switched) DisplaySettle.await(this@matchDisplayMode, at)
+            if (switched && started) p.seekTo(position)
+            p.playWhenReady = wanted
+        }
+        return
+    }
     val display = if (android.os.Build.VERSION.SDK_INT >= 30) display else @Suppress("DEPRECATION") windowManager.defaultDisplay
     display ?: return
-    if (Playback.applyMode(this, Playback.modeFor(display, f.frameRate, f.width, f.height, config.matchResolution && !seamless, seamless))) holdForDisplaySwitch(p)
+    if (Playback.applyMode(this, Playback.modeFor(display, f.frameRate, f.width, f.height, false, true))) holdForDisplaySwitch(p)
 }
 
 /** #427: holds playback while the TV switches mode and its HDMI sound link comes back, then plays from where it was. */

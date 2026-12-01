@@ -3,8 +3,8 @@ package app.ember.tv.player
 /** Compatibility playback's video renderer: mpv's newer gpu-next (libplacebo) by default, or the older gpu. */
 internal object RendererPolicy {
     val choices=listOf("gpu-next" to "Advanced (gpu-next)","gpu" to "Stable (gpu)")
-    /** "auto" and anything unknown mean gpu-next; only an explicit "gpu" keeps the older renderer. */
-    fun initial(value:String)=if(value=="gpu")"gpu" else "gpu-next"
+    /** Nuvio's renderer, gpu, unless gpu-next is chosen explicitly. */
+    fun initial(value:String)=if(value=="gpu-next")"gpu-next" else "gpu"
     fun label(value:String)=choices.first {it.first==initial(value)}.second
 }
 

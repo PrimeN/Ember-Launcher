@@ -17,6 +17,23 @@ class AudioEffectsTest {
         AudioDsp(48000,6,AudioEffects(channels="swap")).frame(samples)
         assertArrayEquals(floatArrayOf(.2f,.1f,.3f,.4f,.5f,.6f),samples,.00001f)
     }
+    @Test fun dialogueBoostRaisesOnlyTheCentreOfSurroundSound() {
+        val samples=floatArrayOf(.4f,.4f,.4f,.4f,.4f,.4f)
+        AudioDsp(48000,6,AudioEffects(dialogue=6)).frame(samples)
+        val others=.4f*10.0.pow(-6/20.0).toFloat()
+        assertArrayEquals(floatArrayOf(others,others,.4f,others,others,others),samples,.0001f)
+    }
+    @Test fun dialogueBoostLeavesStereoUntouched() {
+        val samples=floatArrayOf(.4f,-.2f)
+        AudioDsp(48000,2,AudioEffects(dialogue=12)).frame(samples)
+        assertArrayEquals(floatArrayOf(.4f,-.2f),samples,.00001f)
+    }
+    @Test fun dialogueBoostOnMpvOnlyWhenItMixesSurroundToStereo() {
+        assertEquals("",AudioEffects(dialogue=6).nativeFilters(6,6))
+        assertEquals("",AudioEffects(dialogue=6).nativeFilters(2,2))
+        val chain=AudioEffects(dialogue=6).nativeFilters(6,2)
+        assertTrue(chain,chain.contains("aresample=center_mix_level=1.4109") && chain.contains("aformat=channel_layouts=stereo") && chain.startsWith("lavfi=[volume=-6.0000dB"))
+    }
     @Test fun monoKeepsBothSidesAudibleWithoutDoublingThePeak() {
         val samples=floatArrayOf(.9f,-.3f)
         AudioDsp(48000,2,AudioEffects(channels="mono")).frame(samples)

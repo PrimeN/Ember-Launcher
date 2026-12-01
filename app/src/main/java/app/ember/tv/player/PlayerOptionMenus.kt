@@ -10,9 +10,6 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.launch
 import java.util.Locale
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleSpeed
 
 // PlayerActivity's quick and options menus: rows, labels and the picture/sound settings they change.
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
@@ -232,6 +229,9 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
                 onPick={changeAudioEffects(config.audioEffects.copy(bass=bassLevels[it]))}))
             add(OptionRow("Night listening",NightListening.choices.firstOrNull {it.first==config.audioEffects.compression}?.second ?: "Off",NightListening.choices.map {it.second},NightListening.choices.indexOfFirst {it.first==config.audioEffects.compression}.coerceAtLeast(0),
                 note="Quieter loud scenes, clearer dialogue. Decoded sound only; passthrough is unchanged.",onPick={index->changeAudioEffects(config.audioEffects.copy(compression=NightListening.choices[index].first))}))
+            val dialogueLevels=(0..AudioEffects.DIALOGUE_MAX_DB).toList()
+            add(OptionRow("Dialogue boost",if(config.audioEffects.dialogueDb==0)"Off" else "+${config.audioEffects.dialogueDb} dB",dialogueLevels.map {if(it==0)"Off" else "+$it dB"},config.audioEffects.dialogueDb,note=dialogueBoostNote(pass),
+                onPick={changeAudioEffects(config.audioEffects.copy(dialogue=dialogueLevels[it]))}))
             add(OptionRow("Audio channels",AudioEffects.channelChoices.firstOrNull {it.first==config.audioEffects.channels}?.second.orEmpty(),AudioEffects.channelChoices.map {it.second},AudioEffects.channelChoices.indexOfFirst {it.first==config.audioEffects.channels},note=effectNote,
                 onPick={changeAudioEffects(config.audioEffects.copy(channels=AudioEffects.channelChoices[it].first))}))
             val ms = (audioDelay.us / 1000).toInt()
@@ -344,3 +344,17 @@ internal fun PlayerActivity.switchVideoDecoder(ffmpeg: Boolean) {
     codecs.ffmpegVideo=ffmpeg
     if(playbackEngine?.compatibility!=null)playbackEngine?.compatibility?.softwareVideo(ffmpeg) else decoderManager.selectVideoDecoder(mode)
 }
+
+/** Whether Dialogue boost can act on the current sound, and if not, why (as in Nuvio Arc). */
+internal fun PlayerActivity.dialogueBoostNote(pass: Boolean): String {
+    val mpv=playbackEngine?.compatibility
+    if(pass || mpv?.audioEffectsAvailable==false) return "Passthrough is unchanged. Use decoded output to raise speech on this track."
+    val trackChannels=player?.currentTracks?.groups?.firstOrNull {it.type==C.TRACK_TYPE_AUDIO && it.isSelected}?.getTrackFormat(0)?.channelCount ?: 0
+    if(trackChannels in 1..2) return "This track is stereo, so there is no separate speech channel to raise."
+    if(mpv!=null) return if(mpv.outputChannels>2) "With compatibility playback this works when the sound is mixed to stereo, for example on TV speakers." else DIALOGUE_BOOST_HELP
+    val pcm=audioEffectState.pcmChannels
+    if(pcm in 1..2) return "The sound reaches the player already mixed to stereo, so the speech channel can't be raised."
+    return DIALOGUE_BOOST_HELP
+}
+
+private const val DIALOGUE_BOOST_HELP = "Raises the centre channel, where most speech is. Decoded 5.1 and 7.1 sound only."

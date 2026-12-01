@@ -21,73 +21,78 @@ import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SampleStream
 import androidx.media3.exoplayer.text.TextOutput
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegTextRenderer
 
 internal fun authoredAssEnabled(authoredStyles: Boolean, systemStyle: Boolean): Boolean =
     authoredStyles && !systemStyle
 
-@OptIn(UnstableApi::class)
-internal fun nativeAssAvailable(): Boolean = runCatching { FfmpegLibrary.isAvailable() }.getOrDefault(false)
+/** libass (NuvioTV's nuvio-libass) for the built-in engine; false if its native library is missing. */
+internal fun nativeAssAvailable(): Boolean = runCatching { com.nuvio.tv.libass.Ass().release(); true }.getOrDefault(false)
 
-/** Renders an external script from the video clock without replacing the video source. */
+/**
+ * Renders an external script from the video clock without replacing the video source
+ * (nuvio-libass's bitmap path): one full-frame picture cue per change.
+ */
 @OptIn(UnstableApi::class)
 internal class AssOverlay(context: Context, script: String, output: TextOutput, private val onFailure: () -> Unit) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("ember-ass").apply { start() }
     private val worker = Handler(thread.looper)
     private val frameToken = Any()
+    private val out = output
     @Volatile private var closed = false
-    private var renderer: FfmpegTextRenderer? = null
-    private var scriptStream: AssScriptStream? = null
-    private var previousUs = Long.MIN_VALUE
-    private var initializationPolls = 0
+    private var ass: com.nuvio.tv.libass.Ass? = null
+    private var track: com.nuvio.tv.libass.AssTrack? = null
+    private var render: com.nuvio.tv.libass.AssRender? = null
+    private var frameSize = Size.UNKNOWN
 
     init {
-        val app = context.applicationContext
+        NativePlayerFiles.prepare(context.applicationContext)
         worker.post {
             if (closed) return@post
             useRenderer {
-                val format = Format.Builder().setSampleMimeType(MimeTypes.TEXT_SSA).setSubsampleOffsetUs(0).build()
-                val stream = AssScriptStream(format, script.toByteArray(Charsets.UTF_8))
-                scriptStream = stream
-                val text = FfmpegTextRenderer(app, object : TextOutput {
-                    override fun onCues(cueGroup: CueGroup) {
-                        if (!closed) output.onCues(cueGroup)
-                    }
-                }, main.looper)
-                renderer = text
-                text.init(0, PlayerId.UNSET, Clock.DEFAULT)
-                text.enable(RendererConfiguration.DEFAULT, arrayOf(format), stream, 0, false, true,
-                    0, 0, MediaSource.MediaPeriodId(frameToken))
-                text.setCurrentStreamFinal()
-                text.start()
+                val library = com.nuvio.tv.libass.Ass()
+                val t = library.createTrack()
+                val bytes = script.toByteArray(Charsets.UTF_8)
+                t.readBuffer(bytes, 0, bytes.size)
+                val r = library.createRender()
+                r.setTrack(t)
+                ass = library; track = t; render = r
             }
         }
     }
 
     fun draw(timeUs: Long, width: Int, height: Int) {
-        if (closed) return
+        if (closed || width <= 0 || height <= 0) return
         worker.removeCallbacksAndMessages(frameToken)
         worker.postAtTime({ render(timeUs, Size(width, height)) }, frameToken, SystemClock.uptimeMillis())
     }
 
     private fun render(timeUs: Long, size: Size) {
         if (closed) return
-        val text = renderer ?: return
+        val r = render ?: return
         useRenderer {
-            if (timeUs < previousUs) {
-                scriptStream?.rewind()
-                text.resetPosition(timeUs, false)
-                initializationPolls = 0
+            val resized = size != frameSize
+            if (resized) {
+                frameSize = size
+                r.setStorageSize(size.width, size.height)
+                r.setFrameSize(size.width, size.height)
             }
-            previousUs = timeUs
-            text.handleMessage(Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION, size)
-            text.render(timeUs, SystemClock.elapsedRealtime() * 1000L)
-            // Allow asynchronous decoder initialization to finish while playback is paused.
-            if (initializationPolls++ < 20 && !text.isEnded) {
-                worker.postAtTime({ render(timeUs, size) }, frameToken, SystemClock.uptimeMillis() + 50)
-            }
+            // Drawn at most at 1080p height; the cue scales it to the screen.
+            val scale = minOf(1f, 1080f / size.height)
+            val bitmap = android.graphics.Bitmap.createBitmap((size.width * scale).toInt().coerceAtLeast(1),
+                (size.height * scale).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+            if (scale < 1f) r.setFrameSize(bitmap.width, bitmap.height)
+            val changed = r.renderFrameBitmap(timeUs / 1000L, bitmap)
+            if (changed == 0 && !resized) { bitmap.recycle(); return@useRenderer }
+            val cues = if (changed < 0) emptyList() else listOf(
+                androidx.media3.common.text.Cue.Builder()
+                    .setBitmap(bitmap)
+                    .setPosition(0f).setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_START)
+                    .setLine(0f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION).setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_START)
+                    .setSize(1f).setBitmapHeight(1f)
+                    .build()
+            )
+            main.post { if (!closed) out.onCues(CueGroup(cues, timeUs)) }
         }
     }
 
@@ -107,13 +112,9 @@ internal class AssOverlay(context: Context, script: String, output: TextOutput, 
         worker.removeCallbacksAndMessages(frameToken)
         worker.post {
             try {
-                renderer?.let {
-                    if (it.state == Renderer.STATE_STARTED) it.stop()
-                    if (it.state == Renderer.STATE_ENABLED) it.disable()
-                    it.release()
-                }
+                render?.release(); track?.release(); ass?.release()
             } finally {
-                renderer = null
+                render = null; track = null; ass = null
                 thread.quitSafely()
             }
         }

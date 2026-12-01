@@ -31,8 +31,20 @@
 -dontwarn org.jsoup.**
 -dontwarn com.google.re2j.**
 
-# Nextlib FFmpeg decoders: native methods and the classes they call back are looked up by name from the .so.
--keep class io.github.anilbeesetti.nextlib.** { *; }
+# Nuvio's engine: the FFmpeg and AV1 decoders and the fork's native allocator/sample queue are
+# reached by name from their .so files.
+-keep class androidx.media3.decoder.ffmpeg.** { *; }
+-keep class androidx.media3.decoder.av1.** { *; }
+-keep class androidx.media3.exoplayer.upstream.DefaultAllocatorNative {
+    native <methods>;
+}
+-keep class androidx.media3.exoplayer.source.SampleDataQueueNative {
+    native <methods>;
+}
+-keep class androidx.media3.exoplayer.upstream.Allocation {
+    <init>(java.nio.ByteBuffer, int, long);
+    public long nativeHandle;
+}
 # #493: PlaybackEngine dispatches these proxy methods by their Java names.
 -keepclassmembers,allowoptimization interface androidx.media3.common.Player {
     void addListener(...);
@@ -81,7 +93,11 @@
 -keep class app.ember.tv.screensaver.EmberDream { *; }
 
 # libmpv JNI observers are called by their original class/member names.
--keep class dev.jdtech.mpv.** { *; }
+-keep class is.xyz.mpv.** { *; }
+# libass (NuvioTV's nuvio-libass): its .so builds frames and calls back by name; Ember reads the
+# handler's frame listener by name. IAMF: the decoder's JNI.
+-keep class com.nuvio.tv.libass.** { *; }
+-keep class androidx.media3.decoder.iamf.** { *; }
 
 # SFTP selects crypto implementations by class name; SMB's provider registers algorithms reflectively.
 -keep class com.jcraft.jsch.** { *; }
@@ -103,3 +119,6 @@
 # System access (#408): libadb-android and its SPAKE2 pairing use JNI and Conscrypt by name.
 -keep class io.github.muntashirakon.** { *; }
 -keep class org.conscrypt.** { *; }
+
+# Nuvio's Dolby Vision bridge: JNI functions are bound by class and method name.
+-keep class app.ember.tv.player.nuvio.DoviBridge { native <methods>; }

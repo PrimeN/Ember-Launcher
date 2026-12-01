@@ -63,10 +63,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import java.util.Locale
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderManager
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.DecoderMode
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleDelayMilliseconds
-import io.github.anilbeesetti.nextlib.media3ext.renderer.subtitleSpeed
 
 /**
  * Full-screen player built on Media3 ExoPlayer.
@@ -136,11 +132,11 @@ class PlayerActivity : ComponentActivity() {
     // Debrid and addon links often redirect, sometimes from http to https. High-bitrate
     // sources can be slow to start, so the timeouts are generous.
     internal val httpFactory by lazy {
-        DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            // #309: Settings > Audio & video > Buffer sets these.
-            .setConnectTimeoutMs(prefs.playbackConfig.stream.normalized().connectSeconds*1000)
-            .setReadTimeoutMs(prefs.playbackConfig.stream.normalized().readSeconds*1000)
+        // Nuvio's playback HTTP (OkHttp, IPv4 first, cookies); #309: Settings > Audio & video > Buffer sets the limits.
+        app.ember.tv.player.nuvio.PlaybackHttp.factory(
+            prefs.playbackConfig.stream.normalized().connectSeconds,
+            prefs.playbackConfig.stream.normalized().readSeconds,
+        )
             .setUserAgent(app.ember.tv.data.Net.USER_AGENT)
             .setTransferListener(streamTransfer)
     }
@@ -267,6 +263,8 @@ class PlayerActivity : ComponentActivity() {
     internal lateinit var subs: SubtitleController
     internal val handler = Handler(Looper.getMainLooper())
     internal var nativeAssSubtitles = false
+    /** Embedded ASS through libass (ass-media, as in Nuvio) while [nativeAssSubtitles] is on. */
+    internal var assHandler: com.nuvio.tv.libass.media.AssHandler? = null
     internal var subtitleUpdatesStarted = false
     internal val subtitleTicker = SubtitleTicker(handler, { subtitleUpdatesStarted && player != null && !isFinishing }, {
         player?.isPlaying == true && (::subs.isInitialized && subs.engine.active || repeatRange.end != null)
@@ -329,6 +327,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(nuvioTicker)
+        // Nuvio's frame-rate matching: back to the display mode in use before playback.
+        if (isFinishing) runCatching { app.ember.tv.player.nuvio.FrameRateUtils.restoreOriginalDisplayModeAfterExit(this) }
         // A dialog still showing would leak its window when the player closes (#77).
         actionDialog?.dismiss(); actionDialog = null
         outputRoute?.close(); outputRoute=null
@@ -553,6 +554,17 @@ class PlayerActivity : ComponentActivity() {
     internal var userVideoMode: DecoderMode? = null
     internal var userAudioMode: DecoderMode? = null
     internal var recoveries = 0
+    /** Nuvio's recovery ladder and watchdogs for the built-in engine. */
+    internal val nuvioGuard = NuvioPlaybackGuard()
+    /** The built-in engine's load control (Nuvio Arc's start cushion is armed per stream). */
+    internal var loadControl: androidx.media3.exoplayer.LoadControl? = null
+    internal val nuvioTicker: Runnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            nuvioWatchdogTick()
+            handler.postDelayed(this, NuvioPlaybackGuard.TICK_MS)
+        }
+    }
     /** Network hiccups (a dropped connection, a link that stalls) are retried a couple of times. */
     internal var ioRetries = 0
     /** #414: when the same hardware decoder was last retried after another app took it (one retry per minute). */

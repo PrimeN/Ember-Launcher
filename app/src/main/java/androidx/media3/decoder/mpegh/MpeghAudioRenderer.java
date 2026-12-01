@@ -26,7 +26,6 @@ import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.util.TraceUtil;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.decoder.CryptoConfig;
-import androidx.media3.exoplayer.CodecParameters;
 import androidx.media3.exoplayer.DecoderReuseEvaluation;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.audio.AudioRendererEventListener;
@@ -163,23 +162,6 @@ public final class MpeghAudioRenderer extends DecoderAudioRenderer<MpeghDecoder>
   public void handleMessage(@MessageType int messageType, @Nullable Object message)
       throws ExoPlaybackException {
     switch (messageType) {
-      case MSG_SET_CODEC_PARAMETERS:
-        CodecParameters params = (CodecParameters) message;
-        if (params.get(CODEC_PARAM_MPEGH_UI_COMMAND) != null) {
-          uiHelper.addCommand((String) params.get(CODEC_PARAM_MPEGH_UI_COMMAND));
-        }
-        if (params.get(CODEC_PARAM_MPEGH_UI_FORCE_UPDATE) != null) {
-          uiHelper.setForceUiUpdate((Integer) params.get(CODEC_PARAM_MPEGH_UI_FORCE_UPDATE) != 0);
-        }
-        if (params.get(CODEC_PARAM_MPEGH_UI_PERSISTENCE_BUFFER) != null) {
-          ByteBuffer persistenceBuffer =
-              (ByteBuffer) params.get(CODEC_PARAM_MPEGH_UI_PERSISTENCE_BUFFER);
-          uiHelper.setPersistenceStorage(persistenceBuffer);
-        }
-        break;
-      case MSG_SET_SUBSCRIBED_CODEC_PARAMETER_KEYS:
-        uiHelper.setSubscribedCodecParameterKeys((Set<String>) checkNotNull(message));
-        break;
       default:
         super.handleMessage(messageType, message);
         break;

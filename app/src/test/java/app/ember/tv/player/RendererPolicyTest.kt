@@ -3,13 +3,13 @@ package app.ember.tv.player
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Compatibility playback starts on gpu-next and falls back to gpu at most once. */
+/** Compatibility playback starts on gpu (Nuvio); gpu-next is explicit and falls back to gpu at most once. */
 class RendererPolicyTest {
-    @Test fun gpuNextIsTheDefaultAndStableStaysExplicit() {
-        assertEquals("gpu-next", app.ember.tv.player.PlaybackConfig().compatibilityRenderer)
-        assertEquals("gpu-next", RendererPolicy.initial("auto"))
-        assertEquals("gpu-next", RendererPolicy.initial("future-or-invalid"))
-        assertEquals("gpu", RendererPolicy.initial("gpu"))
+    @Test fun gpuIsTheDefaultAndGpuNextStaysExplicit() {
+        assertEquals("gpu", app.ember.tv.player.PlaybackConfig().compatibilityRenderer)
+        assertEquals("gpu", RendererPolicy.initial("auto"))
+        assertEquals("gpu", RendererPolicy.initial("future-or-invalid"))
+        assertEquals("gpu-next", RendererPolicy.initial("gpu-next"))
     }
 
     @Test fun aRendererThatCannotStartRetriesOnceOnStable() {

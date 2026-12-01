@@ -259,6 +259,11 @@ private fun PlayerPart(vm: HomeViewModel, key: String) {
                 c.keepSurround, unavailable = if (c.ffmpeg == "off") "Needs FFmpeg sound decoding (Decoding)." else null) {
                 vm.playerSettings.updatePlaybackConfig { it.copy(keepSurround = !it.keepSurround) }
             }
+            // Nuvio Arc's surround engine: opt-in.
+            ToggleRow("Lossless surround engine (experimental)", "Ember packs TrueHD (Atmos), DTS-HD MA and DTS:X for HDMI itself, from Nuvio Arc. Try it when lossless sound doesn't reach your receiver.",
+                c.surroundEngine, unavailable = if (!c.passthrough) "Needs passthrough." else if (c.tunneling) "Not used with tunneled playback." else null) {
+                vm.playerSettings.updatePlaybackConfig { it.copy(surroundEngine = !it.surroundEngine) }
+            }
             // #422: formats whose passthrough kept failing on this TV.
             val context = androidx.compose.ui.platform.LocalContext.current
             var healthRev by remember { mutableIntStateOf(0) }

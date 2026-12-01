@@ -8,7 +8,11 @@ import java.nio.ByteBuffer
 import kotlin.math.*
 
 /** Shared immutable settings; only the audio thread owns filter history. */
-class AudioEffectState { @Volatile var value = AudioEffects() }
+class AudioEffectState {
+    @Volatile var value = AudioEffects()
+    /** Channels of the decoded sound the processor last saw, 0 when none. */
+    @Volatile var pcmChannels = 0
+}
 
 /** Five inexpensive peaking filters, with headroom reserved for boosts. */
 internal class AudioDsp(private val rate: Int, private val channels: Int, val effects: AudioEffects) {
@@ -24,10 +28,13 @@ internal class AudioDsp(private val rate: Int, private val channels: Int, val ef
             -2 * cos(w) / a0, (1 - alpha / a) / a0, DoubleArray(channels), DoubleArray(channels))
     }
     private val compressor = NightListening.preset(effects.compression)?.let { NightCompressor(rate, it) }
-    private val headroom = 10.0.pow(-effects.headroomDb() / 20.0)
+    private val centre = if (effects.dialogueDb > 0) AudioEffects.centreIndex(channels) else -1
+    private val centreGain = 10.0.pow(effects.dialogueDb / 20.0)
+    private val headroom = 10.0.pow(-effects.headroomDb(centre >= 0) / 20.0)
     fun frame(samples: FloatArray) {
         for (c in 0 until channels) {
             var x = (if (samples[c].isFinite()) samples[c] else 0f) * headroom
+            if (c == centre) x *= centreGain
             for (index in bands.indices) {
                 val b = bands[index]
                 val y = b.b0 * x + b.z1[c]
@@ -50,8 +57,10 @@ internal class AudioEffectProcessor(private val settings: AudioEffectState) : Ba
     private var dsp: AudioDsp? = null
     private var frame = FloatArray(0)
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        settings.pcmChannels = 0
         if (inputAudioFormat.channelCount !in 1..8 || inputAudioFormat.sampleRate <= 0) return AudioProcessor.AudioFormat.NOT_SET
         if (inputAudioFormat.encoding !in setOf(C.ENCODING_PCM_16BIT, C.ENCODING_PCM_FLOAT)) return AudioProcessor.AudioFormat.NOT_SET
+        settings.pcmChannels = inputAudioFormat.channelCount
         return inputAudioFormat
     }
     override fun onFlush() { dsp = null; frame = FloatArray(inputAudioFormat.channelCount.coerceAtLeast(0)) }

@@ -20,3 +20,4 @@ __pycache__/
 /docs/internal/
 /docs/reviews/
 .DS_Store
+app/.cxx/
