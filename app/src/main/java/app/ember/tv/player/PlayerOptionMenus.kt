@@ -118,23 +118,13 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
         onPick = { i -> speed = speeds[i]; p.setPlaybackSpeed(speed) },
     )
     return when (which) {
+        // The player's settings button: the engine, speed and stats here; everything else on the full page.
         "quick" -> buildList {
-            PlayerShortcuts.normalized(config.quickShortcuts).mapNotNull { id ->
-                when(id) {
-                    "audio" -> audioRow
-                    "subtitles" -> subRow
-                    "speed" -> speedRow
-                    "zoom" -> optionRows("video").firstOrNull {it.title==getString(R.string.pl_zoom)}
-                    "decoder" -> optionRows("video").firstOrNull {it.title==getString(R.string.pl_video_decoder)}
-                    "delay" -> optionRows("audio").firstOrNull {it.title==getString(R.string.pl_delay)}
-                    "effects" -> OptionRow("Audio effects",icon=MenuIcons.audio,action={openMenu("options","audio")})
-                    "chapters" -> optionRows("playback").firstOrNull {it.title==getString(R.string.pl_chapters)}
-                    "queue" -> fileQueue?.let {OptionRow("Queue",icon=MenuIcons.more,action={showFileQueue()})}
-                    else -> null
-                }
-            }.forEach(::add)
-            add(OptionRow("All player options",icon=MenuIcons.more,action={openMenu("options","playback")}))
-            add(OptionRow("Customize shortcuts",icon=MenuIcons.more,action={editPlayerShortcuts()}))
+            val video = optionRows("video")
+            video.firstOrNull { it.title == "Playback engine" }?.let(::add)
+            add(speedRow)
+            video.firstOrNull { it.title == getString(R.string.pl_playback_stats_hud) }?.let(::add)
+            add(OptionRow("Full settings", icon = MenuIcons.more, action = { openMenu("options", "playback") }))
         }
         "video" -> buildList {
             val engines=listOf("auto","standard","compatibility")
