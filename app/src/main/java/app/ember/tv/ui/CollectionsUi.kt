@@ -78,10 +78,11 @@ fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((Col
     var deleting by remember(c.id) { mutableStateOf<Pair<Boolean, CollectionFolder>?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(c.title, fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg, modifier = Modifier.padding(start = 4.dp))
-        // Sized like the other rows: wide folders 5¼ across, poster folders like poster cards.
+        // Sized like the other rows, following the card size setting: wide folders like wide cards, poster folders like posters.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val wide = CardSizes.width(maxWidth, CardSizes.WIDE, 16.dp, 4.dp)
-            val poster = CardSizes.width(maxWidth, CardSizes.POSTER, 16.dp, 4.dp)
+            val sizes = LocalRenderOptions.current
+            val wide = CardSizes.width(maxWidth, sizes.count(true), 16.dp, 4.dp)
+            val poster = CardSizes.width(maxWidth, sizes.count(false), 16.dp, 4.dp)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
