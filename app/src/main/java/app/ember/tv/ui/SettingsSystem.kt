@@ -132,146 +132,192 @@ internal fun PassphraseField(value: String, onChange: (String) -> Unit, restorin
             },
             color = Mute,
             fontSize = 13.sp,
-            modifier = Modifier.width(760.dp),
+            modifier = Modifier.widthIn(max = 760.dp),
         )
     }
 }
 
+/** A small heading over a group of rows on the Backup page. */
+@Composable
+private fun BackupGroupLabel(text: String) {
+    Text(text.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Mute, letterSpacing = 1.6.sp,
+        modifier = Modifier.padding(start = 6.dp, top = 10.dp))
+}
+
+/** Backup & restore: two groups of rows; each opens what it needs in a window. */
 @Composable
 internal fun BackupPage(vm: HomeViewModel) {
-    val context = LocalContext.current
+    var open by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.backup.refreshAutoBackups(); vm.backup.refreshBackupFiles() }
+    // A checked backup waits for confirmation in its own window.
+    LaunchedEffect(vm.backup.pendingRestore) { if (vm.backup.pendingRestore != null) open = null }
+    val autoMode = AutoBackup.choices.firstOrNull { it.first == vm.backup.autoBackupMode }?.second ?: "Off"
+    val lastAuto = vm.backup.autoBackups.firstOrNull()?.let { "last " + AutoBackup.label(it) } ?: "none yet"
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BackupStatus(vm)
+        BackupGroupLabel(stringResource(R.string.ui_back_up))
+        Column(Modifier.settingsAnchor("Back up"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingActionRow("Back up now", "Saves a backup file on this TV", chevron = true) { open = "save" }
+            SettingActionRow("Save a backup to your phone", "Scan a code, then download the file on your phone or computer", chevron = true) { open = "phone-save" }
+            SettingActionRow("Automatic backups", "$autoMode · $lastAuto", chevron = true) { open = "auto" }
+        }
+        BackupGroupLabel(stringResource(R.string.ui_restore))
+        Column(Modifier.settingsAnchor("Restore"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SettingActionRow("Restore from this TV", "Backup files and automatic backups saved here", chevron = true) { open = "tv" }
+            SettingActionRow("Restore from your phone", "Send a backup file from your phone or computer", chevron = true) { open = "phone-restore" }
+            SettingActionRow("Restore from a web link", "A direct link to a backup file, for a new TV or after a reset", chevron = true) { open = "link" }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp).background(Panel, RoundedCornerShape(TvTokens.Shape.Large.dp)).padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Shield, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Text(BACKUP_CONTENTS + " " + stringResource(R.string.ui_replaces_everything_on_this_tv_with), fontSize = 14.sp, lineHeight = 20.sp)
+        }
+    }
+    val close = { open = null }
+    when (open) {
+        "save" -> SaveBackupDialog(vm, close)
+        "phone-save" -> PhoneBackupDialog(vm, "Save a backup to your phone", "backup", "3. Enter a passphrase and download the file.", close)
+        "auto" -> AutoBackupDialog(vm, close)
+        "tv" -> RestoreFromTvDialog(vm, close)
+        "phone-restore" -> PhoneBackupDialog(vm, "Restore from your phone", "restore", "3. Choose the backup file and send it to the TV.", close)
+        "link" -> RestoreFromLinkDialog(vm, close)
+    }
+    vm.backup.pendingRestore?.let { (_, sum) -> RestoreConfirmDialog(vm, sum) }
+}
+
+@Composable
+private fun SaveBackupDialog(vm: HomeViewModel, close: () -> Unit) {
     var passphrase by remember { mutableStateOf("") }
     val createFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { vm.backup.saveBackupTo(it, passphrase) }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Section(stringResource(R.string.ui_back_up)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(BACKUP_CONTENTS, color = Mute, fontSize = 13.sp, modifier = Modifier.width(760.dp))
-                BackupStatus(vm)
-            }
+    TvDialog(close, width = 820.dp, height = 600.dp, resizeForKeyboard = true, scrollContent = true) {
+        DialogHeading("Back up now")
+        Text(BACKUP_CONTENTS, color = Mute, fontSize = 13.sp)
+        PassphraseField(passphrase, { passphrase = it }, restoring = false)
+        ButtonRow(spacing = 10.dp) {
+            Chip(stringResource(R.string.ui_save_to_downloads)) { vm.backup.saveBackupToDownloads(passphrase) }
+            if (vm.backup.backupPickerAvailable) Chip(stringResource(R.string.ui_choose_where_to_save)) { createFile.launch(Backup.fileName()) }
         }
-        // Automatic backups, kept privately on this TV.
-        LaunchedEffect(Unit) { vm.backup.refreshAutoBackups() }
-        Section("Automatic backups", "Kept on this TV, encrypted, newest ${AutoBackup.KEEP}. They restore on this TV only and are removed if Ember is uninstalled.", id = "auto-backup") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Choice(AutoBackup.choices, vm.backup.autoBackupMode, "Back up automatically") { vm.backup.chooseAutoBackupMode(it) }
-                val latest = vm.backup.autoBackups.firstOrNull()
-                Note(listOfNotNull(latest?.let { "Last: " + AutoBackup.label(it) } ?: "None yet.",
-                    vm.backup.autoBackupError?.let { "The last attempt failed: $it" }).joinToString(" "))
-                Chip("Back up now") { vm.backup.autoBackupNow() }
-            }
-        }
-        Section(stringResource(R.string.ui_passphrase)) { PassphraseField(passphrase, { passphrase = it }, restoring = false) }
-        Section(stringResource(R.string.ui_save)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ButtonRow(spacing = 10.dp) {
-                    Chip(stringResource(R.string.ui_save_to_downloads)) {
-                        // Android 10+ (the minimum) saves to Downloads through MediaStore without a permission.
-                        vm.backup.saveBackupToDownloads(passphrase)
-                    }
-                    if (vm.backup.backupPickerAvailable) Chip(stringResource(R.string.ui_choose_where_to_save)) { createFile.launch(Backup.fileName()) }
-                }
-                Text(
-                    stringResource(R.string.ui_saves_to_download_ember_on_this),
-                    color = Mute,
-                    fontSize = 12.sp,
-                    modifier = Modifier.width(760.dp),
-                )
-            }
-        }
+        Text(stringResource(R.string.ui_saves_to_download_ember_on_this), color = Mute, fontSize = 12.sp)
+        BackupStatus(vm)
     }
 }
 
 @Composable
-internal fun RestorePage(vm: HomeViewModel) {
+private fun AutoBackupDialog(vm: HomeViewModel, close: () -> Unit) {
+    TvDialog(close, width = 820.dp, scrollContent = true) {
+        DialogHeading("Automatic backups")
+        Text("Kept on this TV, encrypted, newest ${AutoBackup.KEEP}. They restore on this TV only and are removed if Ember is uninstalled.", color = Mute, fontSize = 13.sp)
+        Choice(AutoBackup.choices, vm.backup.autoBackupMode, "Back up automatically") { vm.backup.chooseAutoBackupMode(it) }
+        Text(listOfNotNull(vm.backup.autoBackups.firstOrNull()?.let { "Last: " + AutoBackup.label(it) } ?: "None yet.",
+            vm.backup.autoBackupError?.let { "The last attempt failed: $it" }).joinToString(" "), color = Mute, fontSize = 13.sp)
+        Chip("Back up now") { vm.backup.autoBackupNow() }
+        BackupStatus(vm)
+    }
+}
+
+@Composable
+private fun RestoreFromTvDialog(vm: HomeViewModel, close: () -> Unit) {
     var passphrase by remember { mutableStateOf("") }
-    var link by remember { mutableStateOf("") }
     val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { vm.backup.openBackup(it, passphrase) }
     }
-    LaunchedEffect(Unit) { vm.backup.refreshBackupFiles() }
-
-    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Section(stringResource(R.string.ui_restore), stringResource(R.string.ui_replaces_everything_on_this_tv_with)) {
-            BackupStatus(vm)
+    @Composable fun Saved(name: String, date: String?, restore: () -> Unit) {
+        Row(Modifier.fillMaxWidth().background(PanelHi, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            date?.let { Text(it, color = Mute, fontSize = 13.sp) }
+            Chip(stringResource(R.string.ui_restore)) { restore() }
         }
+    }
+    TvDialog(close, width = 820.dp, height = 620.dp, resizeForKeyboard = true, scrollContent = true) {
+        DialogHeading("Restore from this TV")
+        BackupStatus(vm)
+        if (vm.backup.autoBackups.isNotEmpty()) {
+            Text("Automatic backups · no passphrase needed", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            vm.backup.autoBackups.forEach { saved -> Saved(AutoBackup.label(saved), null) { vm.backup.openAutoBackup(saved) } }
+        }
+        Text("Backup files", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        PassphraseField(passphrase, { passphrase = it }, restoring = true)
+        if (vm.backup.backupFiles.isEmpty()) Text(stringResource(R.string.ui_no_backups_saved_on_this_tv), color = Mute, fontSize = 13.sp)
+        else vm.backup.backupFiles.take(8).forEach { f ->
+            Saved(f.name, app.ember.tv.data.DisplayDates.dateTime(f.modified)) { vm.backup.openBackup(f.uri, passphrase) }
+        }
+        if (vm.backup.backupPickerAvailable) Chip(stringResource(R.string.ui_choose_a_backup_file)) { openFile.launch(arrayOf("*/*")) }
+    }
+}
 
-        vm.backup.pendingRestore?.let { (_, sum) ->
-            Column(
-                modifier = Modifier.width(760.dp).background(PanelHi, RoundedCornerShape(12.dp)).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(stringResource(R.string.ui_restore_this_backup), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    listOfNotNull(
-                        sum.created?.let { "Made ${it.take(16).replace('T', ' ')}" },
-                        "${sum.addons} addon" + if (sum.addons == 1) "" else "s",
-                        "${sum.signIns} sign-in" + if (sum.signIns == 1) "" else "s",
-                        "${sum.keys} API key" + if (sum.keys == 1) "" else "s",
-                    ).joinToString(" · "),
-                    fontSize = 14.sp,
-                )
-                Text(stringResource(R.string.ui_everything_on_this_tv_is_replaced), color = Mute, fontSize = 13.sp)
-                EditorFooter(stringResource(R.string.ui_cancel), { vm.backup.cancelRestore() }, null) {
-                    PrimaryAction(stringResource(R.string.ui_restore_and_restart), danger = true) { vm.backup.confirmRestore() }
-                }
+@Composable
+private fun RestoreFromLinkDialog(vm: HomeViewModel, close: () -> Unit) {
+    var passphrase by remember { mutableStateOf("") }
+    var link by remember { mutableStateOf("") }
+    TvDialog(close, width = 820.dp, height = 600.dp, resizeForKeyboard = true, scrollContent = true) {
+        DialogHeading("Restore from a web link")
+        Text(stringResource(R.string.ui_put_the_backup_somewhere_the_tv), color = Mute, fontSize = 13.sp)
+        TextInput(link, { link = it }, "Direct link to a backup file", width = 700)
+        PassphraseField(passphrase, { passphrase = it }, restoring = true)
+        Chip(stringResource(R.string.ui_restore_from_link)) { vm.backup.openBackupLink(link, passphrase) }
+        BackupStatus(vm)
+    }
+}
+
+/** A short phone session that opens straight on the phone page's backup or restore section. */
+@Composable
+private fun PhoneBackupDialog(vm: HomeViewModel, title: String, section: String, lastStep: String, close: () -> Unit) {
+    val setup = remember { app.ember.tv.phone.PhoneSetup(vm::phoneHandler, phonePageAccent(vm.look.accent)) }
+    var link by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var seconds by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    androidx.compose.runtime.DisposableEffect(setup) {
+        link = runCatching { setup.start() }.getOrNull()
+        if (link == null) { setup.stop(); failed = true }
+        onDispose { setup.stop(); vm.clearPendingContent() }
+    }
+    LaunchedEffect(link) {
+        while (link != null) {
+            val remaining = setup.remainingMillis
+            if (remaining <= 0) { close(); break }
+            seconds = (remaining + 999) / 1000
+            delay(1000)
+        }
+    }
+    TvDialog(close, width = 760.dp) {
+        DialogHeading(title)
+        val l = link
+        if (l == null) Text(if (failed) stringResource(R.string.ui_this_tv_has_no_address_on) else stringResource(R.string.ui_working), color = Mute, fontSize = 14.sp)
+        else Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            val page = "$l&tab=backup&s=$section"
+            QrCode(page, 200.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.ui_1_connect_your_phone_to_the), fontSize = 15.sp)
+                Text(stringResource(R.string.ui_2_scan_the_code_with_the), fontSize = 15.sp)
+                Text(lastStep, fontSize = 15.sp)
+                Text(stringResource(R.string.ui_or_open_this_address), color = Mute, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(page, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.tx_turns_off_in_02d_02d, seconds / 60, seconds % 60), color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
             }
         }
+        BackupStatus(vm)
+    }
+}
 
-        // Automatic backups need no passphrase: they are tied to this TV.
-        LaunchedEffect(Unit) { vm.backup.refreshAutoBackups() }
-        if (vm.backup.autoBackups.isNotEmpty()) Section("Automatic backups", "Made on this TV; no passphrase needed.", id = "auto-restore") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                vm.backup.autoBackups.forEach { saved ->
-                    Row(
-                        modifier = Modifier.width(760.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(AutoBackup.label(saved), fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                        Chip(stringResource(R.string.ui_restore)) { vm.backup.openAutoBackup(saved) }
-                    }
-                }
-            }
-        }
-
-        Section(stringResource(R.string.ui_passphrase)) { PassphraseField(passphrase, { passphrase = it }, restoring = true) }
-
-        Section(stringResource(R.string.ui_from_this_tv)) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (vm.backup.backupPickerAvailable) Chip(stringResource(R.string.ui_choose_a_backup_file)) { openFile.launch(arrayOf("*/*")) }
-                if (vm.backup.backupFiles.isEmpty()) {
-                    Text(stringResource(R.string.ui_no_backups_saved_on_this_tv), color = Mute, fontSize = 13.sp)
-                } else {
-                    vm.backup.backupFiles.take(8).forEach { f ->
-                        Row(
-                            modifier = Modifier.width(760.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(f.name, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(app.ember.tv.data.DisplayDates.dateTime(f.modified), color = Mute, fontSize = 13.sp)
-                            Chip(stringResource(R.string.ui_restore)) { vm.backup.openBackup(f.uri, passphrase) }
-                        }
-                    }
-                }
-            }
-        }
-
-        Section(stringResource(R.string.ui_from_a_link), stringResource(R.string.ui_for_a_new_tv_or_after)) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextInput(link, { link = it }, "Direct link to a backup file")
-                    Chip(stringResource(R.string.ui_restore_from_link)) { vm.backup.openBackupLink(link, passphrase) }
-                }
-                Text(
-                    stringResource(R.string.ui_put_the_backup_somewhere_the_tv),
-                    color = Mute,
-                    fontSize = 12.sp,
-                    modifier = Modifier.width(760.dp),
-                )
-            }
+@Composable
+private fun RestoreConfirmDialog(vm: HomeViewModel, sum: Backup.Summary) {
+    TvDialog({ vm.backup.cancelRestore() }, width = 640.dp) {
+        DialogHeading(stringResource(R.string.ui_restore_this_backup))
+        Text(
+            listOfNotNull(
+                sum.created?.let { "Made ${it.take(16).replace('T', ' ')}" },
+                "${sum.addons} addon" + if (sum.addons == 1) "" else "s",
+                "${sum.signIns} sign-in" + if (sum.signIns == 1) "" else "s",
+                "${sum.keys} API key" + if (sum.keys == 1) "" else "s",
+            ).joinToString(" · "),
+            fontSize = 14.sp,
+        )
+        Text(stringResource(R.string.ui_everything_on_this_tv_is_replaced), color = Mute, fontSize = 13.sp)
+        EditorFooter(stringResource(R.string.ui_cancel), { vm.backup.cancelRestore() }, null) {
+            PrimaryAction(stringResource(R.string.ui_restore_and_restart), danger = true) { vm.backup.confirmRestore() }
         }
     }
 }

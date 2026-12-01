@@ -147,7 +147,9 @@ internal fun AdvancedOptionsDivider(count:Int,expanded:Boolean,modifier:Modifier
  * it so the d-pad always reaches it.
  */
 @Composable
-internal fun SettingActionRow(label: String, note: String? = null, modifier: Modifier = Modifier, unavailable: String? = null, onClick: () -> Unit) {
+internal fun SettingActionRow(label: String, note: String? = null, modifier: Modifier = Modifier, unavailable: String? = null,
+    /** An arrow at the end, for a row that opens a window or page. */
+    chevron: Boolean = false, onClick: () -> Unit) {
     RecordSettingOption(label)
     var focused by remember { mutableStateOf(false) }
     val floating = LocalFloating.current
@@ -166,6 +168,7 @@ internal fun SettingActionRow(label: String, note: String? = null, modifier: Mod
                 Text(label, fontSize = if (floating) TvTokens.Type.Label.sp else TvTokens.Type.SettingsLabel.sp)
                 (unavailable ?: note)?.let { Text(it, fontSize = TvTokens.Type.Caption.sp, color = if (focused) OnPillColor.copy(alpha = .75f) else Mute) }
             }
+            if (chevron) androidx.tv.material3.Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(24.dp))
         }
     }
 }

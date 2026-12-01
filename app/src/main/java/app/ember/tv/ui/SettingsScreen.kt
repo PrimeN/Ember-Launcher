@@ -297,7 +297,6 @@ fun SettingsScreen(vm: HomeViewModel) {
             SettingsTab.SCREENSAVER -> item(key = "screensaver") { ScreensaverSection(vm) }
             SettingsTab.BACKUP -> {
                 item(key = "backup") { BackupPage(vm) }
-                item(key = "restore") { RestorePage(vm) }
             }
             SettingsTab.ABOUT -> aboutPage(vm)
             SettingsTab.CACHE -> CACHE_KEYS.forEach { part -> item(key=part) { CacheManagementSettings(part) } }
