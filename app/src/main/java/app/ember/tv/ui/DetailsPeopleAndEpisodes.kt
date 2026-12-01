@@ -154,7 +154,7 @@ internal fun PersonCard(p: Person, onClick: () -> Unit) {
 }
 /** Small heading above each group of sources, with an optional status line. */
 @Composable
-internal fun GroupHeader(title: String, note: String?, noteIsWarning: Boolean = false,contentPadding:androidx.compose.ui.unit.Dp=48.dp) {
+internal fun GroupHeader(title: String, note: String?, noteIsWarning: Boolean = false,contentPadding:androidx.compose.ui.unit.Dp=TvTokens.Space.Page.dp) {
     Column(Modifier.padding(start = contentPadding, end = contentPadding, top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Mute, letterSpacing = 1.2.sp)
         note?.let {

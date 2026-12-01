@@ -211,7 +211,7 @@ fun DetailsScreen(
             // ---- sources: streaming services, then your media servers, then addons ----
             val sources = availability
             item(key = "sourcesHeader") {
-                Column(Modifier.padding(horizontal = if(split)0.dp else 48.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(horizontal = if(split)0.dp else TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.ui_sources) + if (sources.total > 0) " · ${sources.total} found" else "", fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.SemiBold,
                             modifier=Modifier.focusRequester(sourcesFocus).semantics {heading()}
@@ -257,10 +257,10 @@ fun DetailsScreen(
             // Sources in a fixed order: your servers, then streaming apps, then addon links.
             if (d.serverStreams.isNotEmpty()) {
                 item(key = "grp:servers") {
-                    GroupHeader("Your media", null, contentPadding=if(split)0.dp else 48.dp)
+                    GroupHeader("Your media", null, contentPadding=if(split)0.dp else TvTokens.Space.Page.dp)
                 }
                 itemsIndexed(d.serverStreams, key = { i, _ -> "srv:${serverKeys[i]}" }) { _, s ->
-                    Column(Modifier.padding(horizontal = if(split)0.dp else 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.padding(horizontal = if(split)0.dp else TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         SourceRow(s, formatSource(s), badgesFor(s), runtimeLabel, hiddenBadgeCategories, onClick = { onPlay(s) },
                             onLongClick = { if (s.serverPlayback != null) serverOptions = s else onPlayWith(s) })
                     }
@@ -269,9 +269,9 @@ fun DetailsScreen(
 
             // Only your own services: no section at all when none of them has the title.
             if (offers.isNotEmpty()) {
-                item(key = "grp:services") { GroupHeader("Streaming services", offersCredit, contentPadding=if(split)0.dp else 48.dp) }
+                item(key = "grp:services") { GroupHeader("Streaming services", offersCredit, contentPadding=if(split)0.dp else TvTokens.Space.Page.dp) }
                 items(offers, key = { "offer:${it.externalId ?: it.serviceId}" }) { o ->
-                    Box(Modifier.padding(horizontal = if(split)0.dp else 48.dp)) {
+                    Box(Modifier.padding(horizontal = if(split)0.dp else TvTokens.Space.Page.dp)) {
                         ServiceRow(o, installed = offerInstalled(o)) { onOpenOffer(o) }
                     }
                 }
@@ -280,20 +280,20 @@ fun DetailsScreen(
 
             if (d.streams.isNotEmpty()) {
                 item(key = "grp:addons") {
-                    GroupHeader("Addons", null, contentPadding=if(split)0.dp else 48.dp)
+                    GroupHeader("Addons", null, contentPadding=if(split)0.dp else TvTokens.Space.Page.dp)
                 }
                 itemsIndexed(d.streams, key = { i, _ -> "src:${sourceKeys[i]}" }) { _, s ->
-                    Box(Modifier.padding(horizontal = if(split)0.dp else 48.dp)) {
+                    Box(Modifier.padding(horizontal = if(split)0.dp else TvTokens.Space.Page.dp)) {
                         SourceRow(s, formatSource(s), badgesFor(s), runtimeLabel, hiddenBadgeCategories, onClick = { onPlay(s) }, onLongClick = { onPlayWith(s) })
                     }
                 }
             }
             if (showHidden && d.hiddenStreams.isNotEmpty()) {
                 item(key = "grp:hidden") {
-                    GroupHeader("Filtered out", "Your filters hide these. They still play if you pick one.", contentPadding=if(split)0.dp else 48.dp)
+                    GroupHeader("Filtered out", "Your filters hide these. They still play if you pick one.", contentPadding=if(split)0.dp else TvTokens.Space.Page.dp)
                 }
                 itemsIndexed(d.hiddenStreams, key = { i, _ -> "hid:${hiddenKeys[i]}" }) { _, s ->
-                    Column(Modifier.padding(horizontal = if(split)0.dp else 48.dp).graphicsLayer { alpha = .62f }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.padding(horizontal = if(split)0.dp else TvTokens.Space.Page.dp).graphicsLayer { alpha = .62f }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         hiddenReason(s)?.let { Text("Hidden: $it", color = Mute, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp)) }
                         SourceRow(s, formatSource(s), badgesFor(s), runtimeLabel, hiddenBadgeCategories, onClick = { onPlay(s) }, onLongClick = { onPlayWith(s) })
                     }
@@ -324,8 +324,8 @@ fun DetailsScreen(
             }
         }
         Row(Modifier.fillMaxSize()) {
-        // Rows sit in 48 dp page columns; they may draw out to the screen edge.
-        CompositionLocalProvider(LocalRowBleed provides 48.dp) {
+        // Rows sit in the page-margin columns; they may draw out to the screen edge.
+        CompositionLocalProvider(LocalRowBleed provides TvTokens.Space.Page.dp) {
         LazyColumn(
             state = listState,
             modifier = modifier.weight(1f).fillMaxSize().clipToBounds().focusGroup(),
@@ -406,11 +406,11 @@ fun DetailsScreen(
             if(!split) {
             // ---- seasons and episodes ----
             if (d.loadingEpisodes) {
-                item(key = "eploading") { Box(Modifier.padding(horizontal = 48.dp)) { LoadingCards(wide = true) } }
+                item(key = "eploading") { Box(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) { LoadingCards(wide = true) } }
             }
             if (d.seasons.size > 1) {
                 item(key = "seasons") {
-                    Column(Modifier.padding(horizontal = 48.dp)) {
+                    Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) {
                         Section(stringResource(R.string.ui_season)) {
                             LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
                                 items(d.seasons, key = { it }) { s ->
@@ -429,7 +429,7 @@ fun DetailsScreen(
                         val i = inSeason.indexOfFirst { it.id == d.episode?.id }
                         if (i > 0) state.scrollToItem(i)
                     }
-                    Column(Modifier.padding(horizontal = 48.dp)) {
+                    Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) {
                         Section(
                             stringResource(R.string.ui_episodes),
                             listOfNotNull(
@@ -481,7 +481,7 @@ fun DetailsScreen(
                 item(key = "people") {
                     // Crew as label/value lines (Director, Writers, Created by), then the cast as
                     // large round portraits with the character underneath.
-                    Column(Modifier.padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         CrewLines(people.filter { it.isCrew }) { person = it }
                         val cast = people.filterNot { it.isCrew }
                         if (cast.isNotEmpty()) {
@@ -633,7 +633,7 @@ private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:ap
     if(tabs.isEmpty())return
     var tab by remember(tabs.size) {mutableIntStateOf(0)}
     val shown=tabs[tab.coerceIn(0,tabs.lastIndex)]
-    Column(Modifier.padding(horizontal=48.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal=TvTokens.Space.Page.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             tabs.forEachIndexed {i,(label,_)->
                 if(i>0)Text("|",color=Mute,fontSize=TvTokens.Type.Section.sp)
@@ -663,7 +663,7 @@ private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:ap
 /** #424: "Parents guide" with a chip per category, coloured by IMDb's community severity. */
 @Composable
 private fun ParentsGuideRow(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>) {
-    Column(Modifier.padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Parents guide", fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             guide.forEach { e ->
