@@ -241,7 +241,7 @@ fun ModernHome(
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
         androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
-            LocalRowBleed provides (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp) {
+            LocalRowBleed provides ROW_BLEED) {
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize().clipToBounds(),

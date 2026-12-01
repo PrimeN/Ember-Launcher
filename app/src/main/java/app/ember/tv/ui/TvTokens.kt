@@ -4,7 +4,7 @@ package app.ember.tv.ui
 internal object TvTokens {
     object Space {
         const val XS=4;const val S=8;const val M=12;const val L=16;const val XL=20;const val XXL=24
-        const val Page=32;const val Row=10;const val ButtonX=18;const val ButtonY=8
+        const val Page=35;const val Row=10;const val ButtonX=18;const val ButtonY=8
     }
     /** Text sizes in sp. Nothing on screen goes below 12 sp, the TV minimum for secondary text (#37). */
     object Type {

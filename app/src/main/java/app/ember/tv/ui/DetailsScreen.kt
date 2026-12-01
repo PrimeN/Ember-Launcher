@@ -325,7 +325,7 @@ fun DetailsScreen(
         }
         Row(Modifier.fillMaxSize()) {
         // Rows sit in the page-margin columns; they may draw out to the screen edge.
-        CompositionLocalProvider(LocalRowBleed provides TvTokens.Space.Page.dp) {
+        CompositionLocalProvider(LocalRowBleed provides ROW_BLEED) {
         LazyColumn(
             state = listState,
             modifier = modifier.weight(1f).fillMaxSize().clipToBounds().focusGroup(),
@@ -337,7 +337,7 @@ fun DetailsScreen(
                 // The header grows with long titles and wrapped buttons inside the content viewport.
                 Box(Modifier.fillMaxWidth().heightIn(min = headerHeight).onSizeChanged { headerHeightPx = it.height }) {
                     Column(
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,end=(if(flix)24 else TvTokens.Space.Page).dp,top=4.dp,bottom=12.dp).fillMaxWidth(headerFraction),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,end=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,top=4.dp,bottom=12.dp).fillMaxWidth(headerFraction),
                         verticalArrangement = Arrangement.spacedBy(if(flix)4.dp else 6.dp),
                     ) {
                         // Oversized headers need a real focus stop above the actions so their

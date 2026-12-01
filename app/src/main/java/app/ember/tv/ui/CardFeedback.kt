@@ -38,12 +38,15 @@ internal val LocalTileLabelsOff=compositionLocalOf {emptySet<String>()}
         infiniteRepeatable(tween(1400,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="focusOutline")
 }
 
-/** The page margin a row may draw into, out to the screen edge (#521). 0 = none. */
+/** How far a row may draw into the page margin (#521): 0 = none. */
 internal val LocalRowBleed=compositionLocalOf {0.dp}
 
+/** Rows reach this far into the page margin: enough for a focused card's zoom and full glow, not to the screen edge. */
+internal val ROW_BLEED=16.dp
+
 /**
- * A row that reaches the screen edges: it is laid out [LocalRowBleed] wider on each side, so a card
- * scrolled to the edge, a focus zoom or a glow is not cut off at the page margin. Use with [bleedPadding].
+ * A row laid out [LocalRowBleed] wider on each side, so a focus zoom or glow is not cut off at the
+ * page margin. Use with [bleedPadding].
  */
 @Composable internal fun Modifier.screenBleed():Modifier {
     val bleed=LocalRowBleed.current

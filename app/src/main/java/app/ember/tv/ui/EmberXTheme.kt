@@ -24,7 +24,7 @@ internal val isEmberX:Boolean
 
 /** Layout ratios use available TV space rather than assuming a desktop pixel resolution. */
 internal object EmberXLayout {
-    const val Gutter=27
+    const val Gutter=35
     const val NavHeight=54
     const val Radius=8
     fun heroHeight(viewport:Float,fontScale:Float)=maxOf(viewport.coerceAtLeast(0f)*.73f,280f*fontScale.coerceAtLeast(1f))

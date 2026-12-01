@@ -168,7 +168,8 @@ internal fun DetailsActions(
     val others=(if(trailer)trailerWidth else 0.dp)+actionHeight*3
     val playWidth=measuredDetailsActionWidth(playback.label,playback.detail,true,
         if(maxWidth==Dp.Infinity)INLINE_ACTION_MAX else playActionCap(maxWidth,others,if(trailer)4 else 3))
-    Row(Modifier.horizontalScroll(rememberScrollState()).focusGroup(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+    // Reaches a little into the margin, so the first button's focus zoom isn't cut off on the left.
+    Row(Modifier.screenBleed().horizontalScroll(rememberScrollState()).padding(horizontal=LocalRowBleed.current).focusGroup(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
         DetailsActionButton(listOfNotNull(playback.label,playback.detail).joinToString(" · "),Icons.Outlined.PlayArrow,
             text=playback.label,detail=playback.detail,enabled=playback.enabled,width=playWidth,minHeight=actionHeight,inline=true,
             modifier=if(playback.enabled)Modifier.focusRequester(first) else Modifier,onClick=onPlay)
