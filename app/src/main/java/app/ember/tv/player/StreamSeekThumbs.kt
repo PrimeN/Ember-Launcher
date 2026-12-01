@@ -1,88 +1,41 @@
 package app.ember.tv.player
 
+import android.content.Context
 import android.graphics.Bitmap
-import android.media.MediaMetadataRetriever
-import androidx.compose.runtime.mutableStateMapOf
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicReference
+import androidx.media3.exoplayer.ExoPlayer
+import app.ember.tv.player.nuvio.SeekThumbnails
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * #420: seek thumbnails for streamed files (debrid, addon links), where no server made any.
- * One background reader opens the file once and takes a picture at a keyframe near each
- * requested time, smallest first; pictures snap to a 10-second grid and the most recent 60 are
- * kept. Only the newest request is worked on, so holding Left or Right never queues a backlog.
- * Android's frame reader prefers software decoders, so the player's own decoder is left alone.
+ * Nuvio's seek-thumbnail engine ([SeekThumbnails]) makes them in the background while the film
+ * plays, so they are ready before a seek: the file is opened during the first buffering, pictures
+ * are taken every 10 seconds (whole film first, then filled in), only while playback has enough
+ * buffered, and kept on disk for the next visit. The spot being previewed goes first.
  */
-class StreamSeekThumbs(private val url: String, private val headers: Map<String, String>) {
-    /** Pictures by grid time (ms); Compose reads this map. */
-    val frames = mutableStateMapOf<Long, Bitmap>()
-    @Volatile var failed = false; private set
-
-    private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "ember-seek-thumbs").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }
-    private val wanted = AtomicReference<List<Long>>(emptyList())
-    private val order = ArrayDeque<Long>()
-    private var retriever: MediaMetadataRetriever? = null
-    private var misses = 0
-    @Volatile private var closed = false
-    @Volatile private var busy = false
-
-    /** Asks for pictures at these times (already on the grid), the first most urgently. */
-    fun request(times: List<Long>) {
-        if (closed || failed) return
-        wanted.set(times.filter { it !in frames })
-        if (busy) return
-        busy = true
-        worker.execute { drain() }
+class StreamSeekThumbs(context: Context, url: String, headers: Map<String, String>, titleKey: String,
+    player: () -> ExoPlayer?, allowUhdHdr: Boolean) {
+    private val job = scope.launch {
+        SeekThumbnails.startWhenEligible(context, url, titleKey, player, headers, allowUhdHdr)
     }
+
+    /** The picture for a grid time: the nearest one made so far, or null. */
+    fun thumbFor(atMs: Long): Bitmap? = SeekThumbnails.thumbFor(atMs)
+
+    /** The spot being previewed is made next. */
+    fun request(times: List<Long>) { times.firstOrNull()?.let { SeekThumbnails.notePriority(it) } }
 
     fun close() {
-        closed = true
-        worker.execute {
-            runCatching { retriever?.release() }
-            retriever = null
-        }
-        worker.shutdown()
-    }
-
-    private fun drain() {
-        try {
-            while (!closed) {
-                val next = wanted.get().firstOrNull { it !in frames } ?: break
-                wanted.set(wanted.get().filter { it != next })
-                val frame = grab(next)
-                if (closed) break
-                if (frame == null) {
-                    // A file the reader can't open or decode at all: stop trying for this stream.
-                    if (++misses >= 3 && frames.isEmpty()) { failed = true; break }
-                    continue
-                }
-                frames[next] = frame
-                order.addLast(next)
-                // Old pictures are dropped, not recycled: one may still be on screen.
-                while (order.size > MAX_FRAMES) order.removeFirstOrNull()?.let { old -> frames.remove(old) }
-            }
-        } finally {
-            busy = false
-            if (!closed && !failed && wanted.get().any { it !in frames }) request(wanted.get())
-        }
-    }
-
-    private fun grab(atMs: Long): Bitmap? = runCatching {
-        val r = retriever ?: MediaMetadataRetriever().also { it.setDataSource(url, headers); retriever = it }
-        // #479: a reader that can't really decode the video (10-bit HEVC or Dolby Vision on many
-        // boxes) hands back black pictures; those count as misses, so the strip never shows them.
-        r.getScaledFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, WIDTH, HEIGHT)?.takeUnless { blank(it) }
-    }.getOrElse {
-        runCatching { retriever?.release() }
-        retriever = null
-        null
+        job.cancel()
+        SeekThumbnails.stopSession()
     }
 
     companion object {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         const val GRID_MS = 10_000L
-        private const val MAX_FRAMES = 60
-        private const val WIDTH = 320
-        private const val HEIGHT = 180
 
         /** True when a picture is all but black (or unreadable): sampled on an 8×8 grid. */
         fun blank(b: Bitmap): Boolean = runCatching {

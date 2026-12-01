@@ -161,6 +161,11 @@ private fun PlayerPart(vm: HomeViewModel, key: String) {
                 else "Off for streamed files; your media server's thumbnails still show.", c.seekThumbnails) {
                 vm.playerSettings.updatePlaybackConfig { it.copy(seekThumbnails = !it.seekThumbnails) }
             }
+            if (c.seekThumbnails) ToggleRow("Seek thumbnails for 4K and HDR",
+                if (c.seekThumbnailsUhdHdr) "On: 4K and HDR films get pictures too. For strong boxes; on others it can make playback stutter."
+                else "Off: pictures for films up to 1080p only, so 4K and HDR playback keeps the decoder to itself.", c.seekThumbnailsUhdHdr) {
+                vm.playerSettings.updatePlaybackConfig { it.copy(seekThumbnailsUhdHdr = !it.seekThumbnailsUhdHdr) }
+            }
         }
         "decoder-rules" -> Section("Decoder preferences", "Hints for choosing a decoder.", id="decoder-rules",
             info = paragraphs("Hints for automatic selection. Explicit in-player choices take priority.",

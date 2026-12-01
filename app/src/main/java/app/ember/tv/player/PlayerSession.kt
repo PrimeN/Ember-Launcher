@@ -77,7 +77,8 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
     // #420: seek thumbnails from the file itself, for streams no server made pictures for.
     controls.streamThumbs?.close()
     controls.streamThumbs = if (config.seekThumbnails && serverPlayback == null && StreamSeekThumbs.supported(url, live))
-        StreamSeekThumbs(url, sourceHeaders) else null
+        StreamSeekThumbs(this, url, sourceHeaders, resumeKey.ifBlank { url.substringBefore('?') }, { player },
+            config.seekThumbnailsUhdHdr) else null
     decoderLearned=false
     liveRetryJob?.cancel(); liveRetryJob = null
     handler.removeCallbacks(commitNumber); numberDigits = ""; numberToast?.cancel()

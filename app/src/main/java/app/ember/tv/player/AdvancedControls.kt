@@ -386,7 +386,7 @@ internal fun SheetRow(label: String, first: Boolean = false, onClick: () -> Unit
 internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
     if (s.seekPreview < 0f || s.duration <= 0) return
     val trick = s.trickplay?.takeIf { it.valid }
-    val stream = s.streamThumbs?.takeUnless { it.failed }
+    val stream = s.streamThumbs
     if (trick == null && stream == null && s.localUri == null) return
     // #479: pictures are asked for here, and the strip waits for the first real one: no black boxes.
     if (trick == null && stream != null) {
@@ -397,7 +397,9 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
             kotlinx.coroutines.delay(150)
             stream.request(listOf(center) + times.filter { it != center })
         }
-        if (s.localUri == null && times.none { it in stream.frames }) return
+        // Read so the strip redraws as pictures arrive.
+        app.ember.tv.player.nuvio.SeekThumbnails.tick.intValue
+        if (s.localUri == null && times.all { stream.thumbFor(it) == null }) return
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = if (s.localUri != null && trick == null) 240.dp else STRIP_WIDTH
@@ -423,7 +425,7 @@ private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickpla
                 Box(Modifier.size(w, w * 9f / 16f).clip(RoundedCornerShape(10.dp)).background(Color.Black)
                     .then(if (big) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier)) {
                     if (trick != null) TrickCell(trick, if (big) at else t, w)
-                    else stream?.frames?.get(t)?.let { frame ->
+                    else stream?.thumbFor(t)?.let { frame ->
                         androidx.compose.foundation.Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     }
                 }
