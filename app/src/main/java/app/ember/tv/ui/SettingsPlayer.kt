@@ -8,8 +8,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Close
 import app.ember.tv.R
 
@@ -103,7 +101,7 @@ import java.util.Locale
 /** #387: the switch between the everyday player options and all of them, first on both pages. */
 internal const val PLAYER_MODE_KEY = "player-mode"
 /** Settings > Player: which player and how it behaves. */
-internal val PLAYER_KEYS = listOf(PLAYER_MODE_KEY, "player-choice", "player_look", "player-shortcuts", "resume", "seek-mode", "leaving", "skip-intro", "next-episode", "trailers", "playback_info")
+internal val PLAYER_KEYS = listOf(PLAYER_MODE_KEY, "player-choice", "player_look", "resume", "seek-mode", "leaving", "skip-intro", "next-episode", "trailers", "playback_info")
 /** Settings > Audio & video: the built-in player's technical sound and picture options. */
 internal val AUDIO_VIDEO_KEYS = listOf(PLAYER_MODE_KEY, "audio-output", "audio-timing", "decoding", "decoder-rules", "audio-effects", "dolby_vision", "display", "buffer")
 /** Settings > Languages & subtitles starts with the preferred sound track. */
@@ -207,24 +205,6 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
             Choice(app.ember.tv.player.AudioEffects.channelChoices,c.audioEffects.channels,"Channels") {value -> vm.playerSettings.updatePlaybackConfig {it.copy(audioEffects=it.audioEffects.copy(channels=value))}}
             // #310
             Choice(app.ember.tv.player.NightListening.choices,c.audioEffects.compression,"Night listening") {value -> vm.playerSettings.updatePlaybackConfig {it.copy(audioEffects=it.audioEffects.copy(compression=value))}}
-        }
-        "player-shortcuts" -> Section("Player shortcuts", "Up to eight quick controls.", id="player-shortcuts",
-            info = "Choose up to eight quick controls for the player. Every option remains in the full menu.") {
-            val selected=app.ember.tv.player.PlayerShortcuts.normalized(c.quickShortcuts)
-            fun save(values:List<String>) {vm.playerSettings.updatePlaybackConfig {it.copy(quickShortcuts=values)}}
-            selected.forEachIndexed { index,id ->
-                val label=app.ember.tv.player.PlayerShortcuts.choices.first {it.first==id}.second
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text(label,modifier=Modifier.weight(1f),maxLines=1)
-                    if(index>0)ToolbarIcon("Move $label earlier",Icons.Outlined.ArrowUpward) {val list=selected.toMutableList();java.util.Collections.swap(list,index,index-1);save(list)}
-                    if(index<selected.lastIndex)ToolbarIcon("Move $label later",Icons.Outlined.ArrowDownward) {val list=selected.toMutableList();java.util.Collections.swap(list,index,index+1);save(list)}
-                    ToolbarIcon("Remove $label",Icons.Outlined.Close) {save(selected-id)}
-                }
-            }
-            if(selected.size<8)ButtonRow {
-                app.ember.tv.player.PlayerShortcuts.choices.filter {it.first !in selected}.forEach { (id,label) -> Chip("Add $label") {save(selected+id)} }
-            }
-            SettingActionRow("Reset shortcuts") {save(app.ember.tv.player.PlayerShortcuts.defaults);vm.showNotice("Player shortcuts reset.")}
         }
         "dolby_vision" -> Section(stringResource(R.string.ui_dolby_vision), "When to use Dolby Vision.", id = "dolby_vision", info = stringResource(R.string.ui_auto_plays_dolby_vision_only_when)) {
         Choice(

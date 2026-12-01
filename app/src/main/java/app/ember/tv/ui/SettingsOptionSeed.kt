@@ -142,8 +142,6 @@ internal object SettingsOptionSeed {
         E(SettingsTab.WEATHER, "Weather", "Weather", "Use fallback weather sources"),
         E(SettingsTab.PLAYER, "player-choice", "Player", "Player"),
         E(SettingsTab.PLAYER, "player_look", "Player interface", "Player interface"),
-        E(SettingsTab.PLAYER, "player-shortcuts", "Player shortcuts", "Player shortcuts"),
-        E(SettingsTab.PLAYER, "player-shortcuts", "Player shortcuts", "Reset shortcuts"),
         E(SettingsTab.PLAYER, "resume", "Resume", "Resume"),
         E(SettingsTab.PLAYER, "seek-mode", "Seeking", "Seeking"),
         E(SettingsTab.PLAYER, "seek-mode", "Seeking", "Precise"),
