@@ -170,7 +170,6 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
             }
             SeekStripPlaced(s,Modifier.align(Alignment.BottomCenter).padding(start=inset,end=inset,bottom=dockHeight+30.dp))
             when(s.sheet) {
-                SOUND_SHEET,SUBTITLE_SHEET,"episodes"->PlaybackChoices(s,a)
                 "info"->s.details?.let {details->
                     Box(Modifier.fillMaxSize().focusProperties {onExit={cancelFocusChange()}}.focusGroup().background(Coal.copy(alpha=.92f))) {
                         InfoPanel(details)
@@ -231,66 +230,3 @@ private fun PlaybackEndTime(s:ControlsState) {
     }
 }
 
-/** Short, bounded lists. Focus and selection have separate visual cues. */
-@Composable
-private fun PlaybackChoices(s:ControlsState,a:ControlsActions) {
-    val kind=s.sheet
-    val audio=kind==SOUND_SHEET
-    val episodes=kind=="episodes"
-    val title=stringResource(if(episodes)R.string.player_episodes else if(audio)R.string.player_audio else R.string.settings_subtitles)
-    val choices=if(episodes)s.nextEpisodes.map {"S${it.season} · E${it.episode}  ${it.title}" to false}
-        else if(audio)s.audioTracks else s.subtitleOptions
-    val more=if(episodes)null else stringResource(if(audio)R.string.player_more_audio else R.string.player_more_subtitles)
-    val chosen=choices.indexOfFirst {it.second}.coerceAtLeast(0)
-    val measure=rememberTextMeasurer()
-    val density=LocalDensity.current
-    val width=remember(choices,title,more,density) {
-        with(density){(choices.map {it.first}+listOfNotNull(title,more)).maxOf {measure.measure(AnnotatedString(it),TextStyle(fontSize=13.sp),maxLines=1).size.width}.toDp()}+56.dp
-    }
-    BoxWithConstraints(Modifier.fillMaxSize().guardOpeningPress().focusProperties {onExit={cancelFocusChange()}}.focusGroup(),contentAlignment=Alignment.CenterEnd) {
-        val subtitles=!audio && !episodes
-        // #479: subtitles at two thirds of the old 420 dp; every list uses the same 13 sp rows.
-        val panelWidth=if(subtitles)minOf(290.dp,maxWidth*.8f) else width.coerceIn(minOf(200.dp,maxWidth*.8f),minOf(320.dp,maxWidth*.8f))
-        Column(Modifier.padding(18.dp).width(panelWidth).heightIn(max=maxHeight*(if(subtitles).80f else .68f)).clip(RoundedCornerShape(TvTokens.Shape.Panel.dp))
-            .background(Color(0xF01B1E23)).border(.7.dp,Color.White.copy(alpha=.14f),RoundedCornerShape(TvTokens.Shape.Panel.dp)).padding(8.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(title,color=Ivory,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).padding(horizontal=8.dp,vertical=4.dp))
-                val close=remember {FocusRequester()}
-                if(choices.isEmpty() && more==null)LaunchedEffect(Unit){close.requestFocus()}
-                PlaybackControl(Icons.AutoMirrored.Outlined.ArrowBack,stringResource(R.string.player_back),false,Modifier.focusRequester(close)){s.sheet=null}
-            }
-            // #474: subtitles get the style pill on top and two-line rows.
-            val subRows=s.subtitleRows.takeIf {subtitles && it.size==choices.size}
-            if(subRows!=null)LazyColumn(state=rememberLazyListState(initialFirstVisibleItemIndex=(chosen-2).coerceAtLeast(0))) {
-                item("style") {SubtitleStylePill {s.sheet=null;a.openMenu("options","subtitles")}}
-                itemsIndexed(choices,key={i,_->i}) {index,(_,selected)->
-                    SubtitleChoiceRow(subRows[index],selected,index==chosen) {s.sheet=null;if(!selected)a.pickSubtitle(index)}
-                }
-            } else {
-                LazyColumn(state=rememberLazyListState(initialFirstVisibleItemIndex=(chosen-2).coerceAtLeast(0))) {
-                    itemsIndexed(choices,key={i,_->i}) {index,(label,selected)->
-                        PlaybackChoice(label,selected,index==chosen) {
-                            s.sheet=null
-                            if(episodes)a.playEpisode(index) else if(!selected){if(audio)a.pickAudio(index) else a.pickSubtitle(index)}
-                        }
-                    }
-                    if(more!=null)item("more") {PlaybackChoice(more,false,choices.isEmpty()) {s.sheet=null;a.openMenu("options",if(audio)"audio" else "subtitles")}}
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaybackChoice(label:String,selected:Boolean,first:Boolean,onClick:()->Unit) {
-    val focus=remember {FocusRequester()}
-    var focused by remember {mutableStateOf(false)}
-    if(first)LaunchedEffect(Unit) {focus.requestFocus()}
-    Focusable(onClick,Modifier.focusRequester(focus).fillMaxWidth().onFocusChanged {focused=it.isFocused}.semantics {this.selected=selected},radius=TvTokens.Shape.Card,
-        container=Color.Transparent,focusedContainer=Ivory,focusedContent=Coal,outline=false,focusedScale=TvTokens.Focus.None) {
-        Row(Modifier.padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text(label,color=if(focused)Coal else Ivory,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
-            if(selected)Box(Modifier.size(6.dp).clip(CircleShape).background(if(focused)Coal else LocalPlayerAccent.current))
-        }
-    }
-}

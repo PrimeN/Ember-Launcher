@@ -97,9 +97,6 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
             }
 
             if (s.sheet == "info") d?.let { InfoPanel(it) }
-            if (s.sheet == "episodes") SideSheet("Episodes") {
-                itemsIndexed(s.nextEpisodes) { index, episode -> SheetRow("S${episode.season} · E${episode.episode}  ${episode.title}", first = index == 0) { s.sheet = null; a.playEpisode(index) } }
-            }
 
             // Bottom: play, elapsed, progress, total; then the choices and menus.
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 56.dp, end = 56.dp, bottom = 34.dp)) {
@@ -125,7 +122,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                     verticalAlignment = Alignment.CenterVertically) {
                     if (s.audioTracks.isNotEmpty()) {
                         val current = s.audioTracks.firstOrNull { it.second }?.first ?: "Default"
-                        DropUp("Sound", current, s.sheet == SOUND, soundButton, onToggle = { s.sheet = if (s.sheet == SOUND) null else SOUND },
+                        DropUp("Sound", current, false, soundButton, onToggle = { s.sheet = if (s.sheet == SOUND) null else SOUND },
                             options = s.audioTracks, onPick = { i -> s.sheet = null; if (!s.audioTracks[i].second) a.pickAudio(i) },
                             onClose = { s.sheet = null })
                     }
@@ -133,7 +130,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                         val on = s.subtitleOptions.indexOfFirst { it.second }
                         val current = if (on <= 0) "Off" else s.subtitleOptions[on].first
                         val options = s.subtitleOptions.mapIndexed { i, t -> (if (i == 0) "Off" else t.first) to t.second }
-                        DropUp("Subtitles", current, s.sheet == SUBTITLES, subtitleButton, onToggle = { s.sheet = if (s.sheet == SUBTITLES) null else SUBTITLES },
+                        DropUp("Subtitles", current, false, subtitleButton, onToggle = { s.sheet = if (s.sheet == SUBTITLES) null else SUBTITLES },
                             options = options, onPick = { i -> s.sheet = null; if (!s.subtitleOptions[i].second) a.pickSubtitle(i) },
                             onClose = { s.sheet = null }, more = "Subtitle settings" to { s.sheet = null; a.openMenu("options", "subtitles") })
                     }

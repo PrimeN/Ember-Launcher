@@ -56,6 +56,7 @@ import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -184,7 +185,13 @@ fun AdvancedControls(s: ControlsState, a: ControlsActions) {
         StatsHud(s)
         // Hidden under a menu, which sits in the same corner.
         if (s.menu == null && s.sheet == null) SkipPill(s, a)
-        if(isEmberX)EmberXControls(s,a) else if(s.design==PlayerInterfaces.STREAMING)StreamingControls(s,a) else PlaybackOverlay(s,a)
+        // #529: Sound, Subtitles and Episodes open from the corner like the settings menu; the controls fade out under them.
+        val corner = s.sheet in CORNER_SHEETS
+        val controlsAlpha by androidx.compose.animation.core.animateFloatAsState(if (corner) 0f else 1f, label = "controls")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha }) {
+            if(isEmberX)EmberXControls(s,a) else if(s.design==PlayerInterfaces.STREAMING)StreamingControls(s,a) else PlaybackOverlay(s,a)
+        }
+        if (corner) CornerSheet(s, a)
         when (s.menu) {
             "quick" -> QuickMenu(s, a)
             "options" -> OptionsPage(s, a)
@@ -504,10 +511,6 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
                 }
             }
             if(s.sheet=="info")s.details?.let {InfoPanel(it)}
-            if(s.sheet=="episodes")SideSheet("Episodes") {
-                itemsIndexed(s.nextEpisodes){index,episode->SheetRow("S${episode.season} · E${episode.episode}  ${episode.title}",first=index==0){s.sheet=null;a.playEpisode(index)}}
-            }
-            TrackSheet(s,a)
         }
     }
 }
@@ -534,34 +537,3 @@ private fun TrackButtons(s: ControlsState) {
     IconButton(Icons.AutoMirrored.Outlined.VolumeUp, "Sound", modifier = Modifier.focusRequester(sound)) { s.sheet = if (s.sheet == SOUND_SHEET) null else SOUND_SHEET }
 }
 
-@Composable
-private fun TrackSheet(s: ControlsState, a: ControlsActions) {
-    when (s.sheet) {
-        SOUND_SHEET -> {
-            val tracks = s.audioTracks
-            val on = tracks.indexOfFirst { it.second }.coerceAtLeast(0)
-            SideSheet("Sound", start = on) {
-                if (tracks.isEmpty()) item("none") { SheetRow("No other sound tracks", first = true) { s.sheet = null } }
-                itemsIndexed(tracks, key = { i, t -> "a$i:${t.first}" }) { i, (label, chosen) ->
-                    SheetRow(tick(label, chosen), first = i == on) { s.sheet = null; if (!chosen) a.pickAudio(i) }
-                }
-                item("more") { SheetRow("Sound settings…") { s.sheet = null; a.openMenu("options", "audio") } }
-            }
-        }
-        SUBTITLE_SHEET -> {
-            val options = s.subtitleOptions
-            val rows = s.subtitleRows.takeIf { it.size == options.size }
-            val on = options.indexOfFirst { it.second }.coerceAtLeast(0)
-            // #474: the style pill on top, then two-line rows: name and tags, format or release, and where it's from.
-            SideSheet("SUBTITLES", start = on + 1, wide = true) {
-                item("style") { SubtitleStylePill(first = options.isEmpty()) { s.sheet = null; a.openMenu("options", "subtitles") } }
-                itemsIndexed(options, key = { i, t -> "s$i:${t.first}" }) { i, (label, chosen) ->
-                    val row = rows?.get(i) ?: SubtitleRow(if (i == 0) "None" else label)
-                    SubtitleChoiceRow(row, chosen, first = i == on) { s.sheet = null; if (!chosen) a.pickSubtitle(i) }
-                }
-            }
-        }
-    }
-}
-
-private fun tick(label: String, chosen: Boolean) = if (chosen) "✓  $label" else "     $label"
