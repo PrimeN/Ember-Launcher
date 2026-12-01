@@ -8,7 +8,7 @@ import app.ember.tv.DetailsUi
 import app.ember.tv.data.StreamOption
 
 /** Settings > Subtitles, Player and Play button, and how sources are listed. Split out of HomeViewModel. */
-class PlayerSettingsState(private val prefs: Prefs) {
+class PlayerSettingsState(private val prefs: Prefs, private val context: android.content.Context? = null) {
     // ---- subtitles (Settings > Subtitles) ----
     var subtitleConfig by mutableStateOf(prefs.subtitleConfig); private set
 
@@ -38,7 +38,15 @@ class PlayerSettingsState(private val prefs: Prefs) {
 
     /** The source the title screen's Play button plays (Settings > Play button), or null. */
     fun bestSource(d: DetailsUi): StreamOption? =
-        if (!playRules.enabled) null else app.ember.tv.data.PlayPicker.pick(d.streams, d.serverStreams, playRules)
+        if (!playRules.enabled) null else app.ember.tv.data.PlayPicker.pick(d.streams, d.serverStreams, rulesFor(d))
+
+    /** The rules for a title: as set, or with Best for this TV, from this TV, its connection and the title's length. */
+    fun rulesFor(d: DetailsUi): app.ember.tv.data.PlayRules {
+        val c = context
+        if (!playRules.forThisTv || c == null) return playRules
+        return app.ember.tv.data.TvProfile.rules(playRules, app.ember.tv.data.TvProfile.caps(c),
+            app.ember.tv.data.ConnectionSpeed.mbps(c), d.meta.runtimeMinutes)
+    }
 
     fun updatePlaybackConfig(change: (app.ember.tv.player.PlaybackConfig) -> app.ember.tv.player.PlaybackConfig) {
         playbackConfig = change(playbackConfig)

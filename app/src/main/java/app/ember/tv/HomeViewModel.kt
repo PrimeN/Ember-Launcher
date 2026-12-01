@@ -690,7 +690,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- player, metadata and source settings (state/PlayerSettingsState.kt, MetaSettingsState.kt, SourceFormatState.kt) ----
-    val playerSettings = PlayerSettingsState(prefs)
+    val playerSettings = PlayerSettingsState(prefs, getApplication<android.app.Application>())
     val metadata = MetaSettingsState(prefs)
     /** Collections: Home rows of folders (state/CollectionsState.kt). */
     val collections = CollectionsState(

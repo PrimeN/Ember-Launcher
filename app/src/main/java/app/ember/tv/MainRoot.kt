@@ -388,7 +388,7 @@ private fun RootContent(
                         onPlay = { s -> vm.playRequest(s)?.let(onPlay) },
                         playButton = vm.playerSettings.playRules.enabled,
                         onPlayBest = {
-                            val pick = app.ember.tv.data.PlayPicker.pick(d.streams, d.serverStreams, vm.playerSettings.playRules)
+                            val pick = app.ember.tv.data.PlayPicker.pick(d.streams, d.serverStreams, vm.playerSettings.rulesFor(d))
                             if (pick != null) vm.playRequest(pick)?.let(onPlay)
                             else vm.showNotice("No source meets your Play button rules yet. Pick one from the list, or change the rules in ${SettingsTab.PLAY_BUTTON.path}.")
                         },
@@ -399,7 +399,7 @@ private fun RootContent(
                         onRetrySources = vm.title::retrySources,
                         best = remember(d.streams,d.serverStreams,vm.playerSettings.playRules) {vm.playerSettings.bestSource(d)},
                         bestReason = remember(d.streams,d.serverStreams,d.loadingStreams,vm.playerSettings.playRules) {
-                            if (d.loadingStreams) null else app.ember.tv.data.PlayPicker.reason(d.streams, d.serverStreams, vm.playerSettings.playRules)
+                            if (d.loadingStreams) null else app.ember.tv.data.PlayPicker.reason(d.streams, d.serverStreams, vm.playerSettings.rulesFor(d))
                         },
                         onPlayWith = { s ->
                             val req = vm.playRequest(s) ?: return@DetailsScreen

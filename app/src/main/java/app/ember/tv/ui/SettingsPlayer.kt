@@ -480,6 +480,13 @@ internal fun PlayButtonPage(vm: HomeViewModel) {
         // #485: Hide sources has its own page now.
         SettingActionRow("Hide sources", "Leave out sources you never want, everywhere a stream is chosen.") { vm.openSettingsPage(SettingsTab.HIDE_SOURCES.name) }
         if (r.enabled) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val caps = remember { app.ember.tv.data.TvProfile.caps(context) }
+            ToggleRow("Best for this TV",
+                if (r.forThisTv) "Picks what this TV and connection play best: " + app.ember.tv.data.TvProfile.describe(caps, app.ember.tv.data.ConnectionSpeed.mbps(context))
+                else "Off: the Play button follows the choices below.", r.forThisTv) { vm.playerSettings.updatePlayRules { it.copy(forThisTv = !it.forThisTv) } }
+        }
+        if (r.enabled && !r.forThisTv) {
             Section(stringResource(R.string.ui_highest_picture), stringResource(R.string.ui_pick_no_higher_than_your_screen)) {
                 Choice(listOf("4K" to "4K", "FHD" to "1080p", "HD" to "720p"), r.maxQuality) { q -> vm.playerSettings.updatePlayRules { it.copy(maxQuality = q) } }
             }
@@ -503,8 +510,10 @@ internal fun PlayButtonPage(vm: HomeViewModel) {
                     vm.playerSettings.updatePlayRules { it.copy(maxSizeGb = v.toInt()) }
                 }
             }
+            ToggleRow(stringResource(R.string.ui_best_sound_first), stringResource(R.string.ui_atmos_and_dts_x_then_truehd), r.bestAudio) { vm.playerSettings.updatePlayRules { it.copy(bestAudio = !it.bestAudio) } }
+        }
+        if (r.enabled) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleRow(stringResource(R.string.ui_best_sound_first), stringResource(R.string.ui_atmos_and_dts_x_then_truehd), r.bestAudio) { vm.playerSettings.updatePlayRules { it.copy(bestAudio = !it.bestAudio) } }
                 ToggleRow(stringResource(R.string.ui_only_sources_that_start_at_once), stringResource(R.string.ui_your_servers_cached_debrid_and_direct), r.readyOnly) { vm.playerSettings.updatePlayRules { it.copy(readyOnly = !it.readyOnly) } }
                 ToggleRow(stringResource(R.string.ui_your_own_server_first), stringResource(R.string.ui_a_copy_on_your_plex_jellyfin), r.serverFirst) { vm.playerSettings.updatePlayRules { it.copy(serverFirst = !it.serverFirst) } }
             }

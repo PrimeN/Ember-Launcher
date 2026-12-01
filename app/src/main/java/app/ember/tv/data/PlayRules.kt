@@ -24,6 +24,8 @@ data class PlayRules(
     val maxSizeGb: Int = 0,
     /** A copy on your own Plex, Jellyfin or Emby server wins when it meets the rules. */
     val serverFirst: Boolean = true,
+    /** Best for this TV: picture, codecs, sound and size follow this TV and its connection ([TvProfile]). */
+    val forThisTv: Boolean = false,
 ) {
     companion object {
         val CODECS = listOf("AV1", "HEVC", "VP9", "H.264")
