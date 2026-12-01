@@ -14,6 +14,19 @@ object About {
     /** Newest first. */
     val CHANGELOG = listOf(
         Release(
+            "1.5.0", "A new playback engine",
+            listOf(
+                "A new playback engine built on Nuvio's: steadier starts, smarter buffering for big 4K remuxes, and automatic recovery that retries, falls back or moves to the next source by itself.",
+                "Dolby Vision profile 7 converted for Dolby Vision screens, and a clean HDR10 picture everywhere else; styled ASS subtitles drawn as authored; IAMF immersive audio.",
+                "Older and unusual files play: large AVI files, WMV, RealMedia, OGM and other formats move to compatibility playback by themselves.",
+                "Dialogue boost raises the speech channel of 5.1 and 7.1 sound, and an experimental lossless surround engine sends TrueHD and DTS-HD to your receiver.",
+                "Move mode: pick up apps and rows and move them in place. TV inputs as a Home widget, and AIOMetadata collections on Home and in Discover.",
+                "Hide sources by kind, picture, codec, release, size, words or addon, and hide finished titles while browsing.",
+                "Settings in seven task-based groups, with full-width rows and sliders; small corner icons for saved and watched titles.",
+                "Make it lighter in System access: free memory, keep apps from running in the background and trim animations on slower boxes, plus Fire TV's Home button.",
+            ),
+        ),
+        Release(
             "1.4.1", "Squished bugs, plus a safety net",
             listOf(
                 "Squished a batch of bugs for a smoother, steadier start.",
