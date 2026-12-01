@@ -315,8 +315,9 @@ object Playback {
                         .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs).setEnableDecoderFallback(true)
                         .setEventHandler(eventHandler).setEventListener(eventListener).setMaxDroppedFramesToNotify(50)) {
                     override fun getDecoderInfos(selector: MediaCodecSelector, format: Format, secure: Boolean): List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> {
+                        // A file without colour labels (common in DV MKV) leaves it to the HEVC decoder, which reads them from the stream.
                         val list = if(codecs.dvAsHevc && format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) {
-                            if(!DolbyVisionPolicy.hdr10Base(format.codecs,format.colorInfo?.let { it.hdrStaticInfo!=null && it.colorTransfer==C.COLOR_TRANSFER_ST2084 && it.colorSpace==C.COLOR_SPACE_BT2020 }==true)) emptyList()
+                            if(!DolbyVisionPolicy.hdr10Base(format.codecs,format.colorInfo?.let { it.hdrStaticInfo!=null && it.colorTransfer==C.COLOR_TRANSFER_ST2084 && it.colorSpace==C.COLOR_SPACE_BT2020 } ?: true)) emptyList()
                             else selector.getDecoderInfos(MimeTypes.VIDEO_H265,secure,false)
                         } else super.getDecoderInfos(selector,format,secure)
                         val preference = if (codecs.manualVideo) "inherit" else c.decoderRules.preference(codecs.sourceUrl, format.sampleMimeType, codecs.sourceFilename)
