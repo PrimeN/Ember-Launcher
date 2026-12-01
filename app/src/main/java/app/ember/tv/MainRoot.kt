@@ -222,6 +222,7 @@ internal fun Root(
             actions = app.ember.tv.ui.profileMenuActions(vm.profiles.profile, NavTabs.LIBRARY in vm.visibleTabs),
             onOpenChanged = { vm.profiles.showProfileMenu = it },
             onSwitch = vm.profiles::switchProfile,
+            onPicker = { vm.profiles.showProfilePicker = true },
             onAction = { action ->
                 action.settings?.let(vm::openSettingsPage)
                 action.page?.let { page ->

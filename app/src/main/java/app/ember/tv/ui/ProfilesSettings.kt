@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ChildCare
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,7 +78,7 @@ internal fun ProfilesPage(vm: HomeViewModel) {
 
 /** A full-screen page over Settings, with the accent glowing softly behind it. */
 @Composable
-private fun FullScreenPage(close: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+internal fun FullScreenPage(close: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         DialogMotion()
         androidx.compose.runtime.CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides Fg) {
@@ -90,7 +90,7 @@ private fun FullScreenPage(close: () -> Unit, content: @Composable BoxScope.() -
 }
 
 @Composable
-private fun Breadcrumb(vararg parts: String) {
+internal fun Breadcrumb(vararg parts: String) {
     Text(parts.joinToString("  ›  "), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Fg.copy(alpha = .85f), maxLines = 1)
 }
 
@@ -98,7 +98,7 @@ private fun Breadcrumb(vararg parts: String) {
 @Composable
 private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
     var editing by remember { mutableStateOf<String?>(null) }
-    var newKids by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     FullScreenPage(close) {
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp)) {
@@ -122,8 +122,7 @@ private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
                             }
                         }
                     }
-                    AddCircle(stringResource(R.string.ui_add_profile), Icons.Outlined.Add) { editing = vm.profiles.addProfile(kids = false) }
-                    AddCircle(stringResource(R.string.ui_add_kids_profile), Icons.Outlined.ChildCare) { newKids = true }
+                    AddCircle(stringResource(R.string.ui_add_profile), Icons.Outlined.Add) { adding = true }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -133,12 +132,12 @@ private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
-    if (newKids) KidsSetupDialog(vm, null, close = { newKids = false }, onReady = { editing = it })
+    if (adding) ProfileEditorScreen(vm, null) { adding = false }
     editing?.let { id -> ProfileEditorScreen(vm, id) { editing = null } }
 }
 
 @Composable
-private fun AddCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+internal fun AddCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Focusable(onClick = onClick, modifier = Modifier.size(112.dp).border(2.dp, Fg.copy(alpha = .6f), CircleShape).semantics { contentDescription = label },
             radius = TvTokens.Shape.Pill, container = Color.Transparent, focusedContainer = PillColor, focusedContent = OnPillColor,
@@ -152,44 +151,62 @@ private fun AddCircle(label: String, icon: androidx.compose.ui.graphics.vector.I
 }
 
 /**
- * One profile's editor: its avatar and name on the left with what it can reach, the avatar choices
- * on the right. Changes apply as they are made; Done (or Back) saves the name.
+ * One profile's editor, for a new profile ([id] null) or an existing one. It works on a copy:
+ * nothing is saved until Save (or Create); Cancel and Back leave the profile as it was.
+ * Turning Kids on finishes in the guided kids setup after Save.
  */
 @Composable
-private fun ProfileEditorScreen(vm: HomeViewModel, id: String, close: () -> Unit) {
-    val p = vm.profiles.all.firstOrNull { it.id == id } ?: run { close(); return }
-    var name by remember(id) { mutableStateOf(p.name) }
+internal fun ProfileEditorScreen(vm: HomeViewModel, id: String?, close: () -> Unit) {
+    val original = id?.let { i -> vm.profiles.all.firstOrNull { it.id == i } }
+    if (id != null && original == null) { LaunchedEffect(Unit) { close() }; return }
+    var draft by remember(id) { mutableStateOf(original ?: Profile(java.util.UUID.randomUUID().toString().take(8), "",
+        color = vm.profiles.all.size % Profile.COLORS.size, activityMode = app.ember.tv.data.LocalActivity.LOCAL)) }
     var sheet by remember { mutableStateOf<String?>(null) }
     var kidsSetup by remember { mutableStateOf<Profile?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var settingPin by remember { mutableStateOf(false) }
-    var pendingLockChange by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val update: ((Profile) -> Profile) -> Unit = { change -> vm.profiles.updateProfile(id, change) }
-    val done = { update { it.copy(name = name.trim().take(24).ifBlank { it.name }) }; close() }
-    FullScreenPage(done) {
+    val p = draft
+    val update: ((Profile) -> Profile) -> Unit = { change -> draft = change(draft) }
+    val title = p.name.trim().ifBlank { original?.name ?: "New profile" }
+    fun save() {
+        val ready = draft.copy(name = draft.name.trim().take(24).ifBlank { original?.name ?: "Profile ${vm.profiles.all.size + 1}" })
+        if (KidsContentPolicy.restricted(ready) && !vm.pin.pinSet) { settingPin = true; return }
+        // A profile turning into a Kids profile goes through the guided setup, which saves it.
+        if (ready.kids && (original?.kids != true || ready.kidsSetupRequired) && !ready.kidsSetupComplete) { kidsSetup = ready; return }
+        if (original == null) {
+            val newId = vm.profiles.addProfile(kids = false)
+            vm.profiles.updateProfile(newId) { ready.copy(id = newId) }
+        } else vm.profiles.updateProfile(original.id) { ready }
+        close()
+    }
+    FullScreenPage(close) {
         Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Breadcrumb("Profiles", name.ifBlank { p.name }) }
-                if (p.id != vm.profiles.profileId) Chip(stringResource(R.string.ui_use_this_profile)) { done(); vm.profiles.switchProfile(p.id) }
-                if (vm.profiles.all.size > 1) Chip(stringResource(R.string.ui_delete)) { deleting = true }
-                Chip("Done", selected = true) { done() }
+                Box(Modifier.weight(1f)) { Breadcrumb("Profiles", if (original == null) "New profile" else title) }
+                if (original != null && original.id != vm.profiles.profileId) Chip(stringResource(R.string.ui_use_this_profile)) { vm.profiles.switchProfile(original.id); close() }
+                if (original != null && vm.profiles.all.size > 1) Chip(stringResource(R.string.ui_delete)) { deleting = true }
+                Chip(stringResource(R.string.ui_cancel)) { close() }
+                Chip(if (original == null) "Create" else "Save", selected = true) { save() }
             }
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 // ---- left: who it is and what it can reach
                 Column(Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProfileFace(p, 104.dp)
-                        Text(name.ifBlank { "Profile name" }, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(p.name.ifBlank { "Profile name" }, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     GroupLabel("Name")
-                    TextInput(name, { name = it.take(24) }, "Profile name", width = 352)
+                    TextInput(p.name, { v -> update { it.copy(name = v.take(24)) } }, "Profile name", width = 352)
                     GroupLabel("Access")
                     ToggleRow(stringResource(R.string.ui_kids_profile), stringResource(R.string.ui_asks_for_the_pin_to_open), p.kids) {
-                        if (!p.kids) kidsSetup = p.copy(kids = true, personal = false, kidsSetupRequired = true)
-                        else update { it.copy(kids = false) }
+                        update {
+                            if (it.kids) it.copy(kids = false)
+                            // Kids starting points: family-sounding catalogs, apps that don't change the TV or open the web.
+                            else it.copy(kids = true, personal = false, live = false, kidsSetupRequired = true,
+                                catalogs = vm.allCatalogs.filter { c -> Profile.KIDS_WORDS.containsMatchIn(c.label) }.map { c -> c.key }.toSet(),
+                                apps = vm.apps.filterNot { a -> Profile.KIDS_BLOCKED.containsMatchIn(a.pkg) }.map { a -> a.pkg }.toSet())
+                        }
                     }
-                    if (p.kids) SettingActionRow(if (p.kidsSetupComplete) stringResource(R.string.st_review_parent_setup) else stringResource(R.string.st_complete_parent_setup),
-                        null, chevron = true) { kidsSetup = p }
                     if (!p.kids) ToggleRow(stringResource(R.string.ui_personal_rows), stringResource(R.string.ui_continue_watching_up_next_your_watchlist), p.personal) {
                         update { it.copy(personal = !it.personal) }
                     }
@@ -198,8 +215,8 @@ private fun ProfileEditorScreen(vm: HomeViewModel, id: String, close: () -> Unit
                     SettingActionRow("Apps", "Which apps it can open", value = p.apps?.let { "${it.size} on" } ?: "All", chevron = true) { sheet = "apps" }
                     if (p.kids) SettingActionRow("Content locks", "Rating limit and blocked genres", chevron = true) { sheet = "locks" }
                     SettingActionRow(stringResource(R.string.st_local_activity), stringResource(R.string.st_local_history_resume_positions_and_remembered),
-                        value = if (p.activityMode == "shared") "Shared household" else "This profile", chevron = true) {
-                        update { it.copy(activityMode = app.ember.tv.data.LocalActivity.mode(if (it.activityMode == "shared") "local" else "shared")) }
+                        value = if (p.activityMode == app.ember.tv.data.LocalActivity.SHARED) "Shared household" else "This profile", chevron = true) {
+                        update { it.copy(activityMode = if (it.activityMode == app.ember.tv.data.LocalActivity.SHARED) app.ember.tv.data.LocalActivity.LOCAL else app.ember.tv.data.LocalActivity.SHARED) }
                     }
                 }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(Mute.copy(alpha = .35f)))
@@ -209,50 +226,119 @@ private fun ProfileEditorScreen(vm: HomeViewModel, id: String, close: () -> Unit
         }
     }
     when (sheet) {
-        "catalogs" -> TvDialog({ sheet = null }, width = 720.dp, scrollContent = true) {
-            DialogHeading("Catalogs")
-            ToggleRow(stringResource(R.string.ui_all_catalogs), stringResource(R.string.ui_off_only_the_catalogs_ticked_below), p.catalogs == null) {
-                update { it.copy(catalogs = if (it.catalogs == null) emptySet() else null) }
-            }
-            p.catalogs?.let { allowed ->
-                if (vm.allCatalogs.isEmpty()) Text(stringResource(R.string.ui_catalogs_appear_here_once_the_addons), color = Mute, fontSize = 13.sp)
-                vm.allCatalogs.filter { it.homeable || it.browsable }.forEach { c ->
-                    ToggleRow(c.label, c.addon.name, c.key in allowed) {
-                        update { it.copy(catalogs = (it.catalogs ?: emptySet()).let { set -> if (c.key in set) set - c.key else set + c.key }) }
-                    }
-                }
-            }
-        }
-        "apps" -> TvDialog({ sheet = null }, width = 720.dp, scrollContent = true) {
-            DialogHeading("Apps")
-            ToggleRow(stringResource(R.string.ui_all_apps), stringResource(R.string.ui_off_only_the_apps_ticked_below), p.apps == null) {
-                update { it.copy(apps = if (it.apps == null) emptySet() else null) }
-            }
-            p.apps?.let { allowed ->
-                vm.apps.forEach { a ->
-                    ToggleRow(a.label, null, a.pkg in allowed) {
-                        update { it.copy(apps = (it.apps ?: emptySet()).let { set -> if (a.pkg in set) set - a.pkg else set + a.pkg }) }
-                    }
-                }
-            }
-        }
+        "catalogs" -> CatalogPicker(vm, p.catalogs, { sheet = null }) { value -> update { it.copy(catalogs = value) } }
+        "apps" -> AppPicker(vm, p.apps, { sheet = null }) { value -> update { it.copy(apps = value) } }
         "locks" -> TvDialog({ sheet = null }, width = 760.dp, scrollContent = true) {
             DialogHeading("Content locks")
-            KidsContentSettings(p) { change ->
-                val save = { update(change) }
-                if (vm.pin.pinSet || !KidsContentPolicy.restricted(change(p))) save() else { pendingLockChange = save; settingPin = true }
+            KidsContentSettings(p) { change -> update(change) }
+        }
+    }
+    kidsSetup?.let { ready -> KidsSetupDialog(vm, ready, close = { kidsSetup = null; if (vm.profiles.all.any { it.id == ready.id && it.kids }) close() }) }
+    if (deleting && original != null) ConfirmDestructive("Delete ${original.name}?", "This removes the profile. It does not delete history on connected tracker accounts.", { deleting = false }) {
+        deleting = false
+        close()
+        vm.profiles.deleteProfile(original.id)
+    }
+    if (settingPin) PinPad("Choose a new PIN", onDone = { pin -> vm.pin.setPin(pin); settingPin = false; save(); true }, onCancel = { settingPin = false })
+}
+
+/**
+ * Which catalogs a profile sees: All, or picked from cards sorted by addon, kind or name, filtered
+ * by addon and kind, with on and off for everything shown.
+ */
+@Composable
+private fun CatalogPicker(vm: HomeViewModel, selected: Set<String>?, close: () -> Unit, onChange: (Set<String>?) -> Unit) {
+    val all = remember(vm.allCatalogs) { vm.allCatalogs.filter { it.homeable || it.browsable } }
+    var kind by remember { mutableIntStateOf(0) }
+    var addon by remember { mutableStateOf<String?>(null) }
+    var sort by remember { mutableIntStateOf(0) }
+    val sorts = listOf("By addon", "A to Z", "On first")
+    fun kindOf(type: String) = when (type) { "movie" -> 1; "series", "anime", "tv" -> 2; else -> 3 }
+    val shown = remember(all, kind, addon, sort, selected) {
+        all.filter { (kind == 0 || kindOf(it.type) == kind) && (addon == null || it.addon.name == addon) }.let { list ->
+            when (sort) {
+                1 -> list.sortedBy { it.label.lowercase() }
+                2 -> list.sortedWith(compareBy({ selected != null && it.key !in selected }, { it.label.lowercase() }))
+                else -> list.sortedWith(compareBy({ it.addon.name.lowercase() }, { it.label.lowercase() }))
             }
         }
     }
-    kidsSetup?.let { KidsSetupDialog(vm, it, close = { kidsSetup = null }) }
-    if (deleting) ConfirmDestructive("Delete ${p.name}?", "This removes the profile. It does not delete history on connected tracker accounts.", { deleting = false }) {
-        deleting = false
-        close()
-        vm.profiles.deleteProfile(id)
+    TvDialog(close, width = 1000.dp, height = 640.dp) {
+        DialogHeading("Catalogs")
+        ToggleRow(stringResource(R.string.ui_all_catalogs), if (selected == null) "Every catalog, including new ones" else "${selected.size} of ${all.size} on",
+            selected == null) { onChange(if (selected == null) all.map { it.key }.toSet() else null) }
+        if (selected != null) {
+            if (all.isEmpty()) Text(stringResource(R.string.ui_catalogs_appear_here_once_the_addons), color = Mute, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Segments(listOf("All", "Movies", "Shows", "Other"), kind) { kind = it }
+                Chip(sorts[sort]) { sort = (sort + 1) % sorts.size }
+                Chip("Turn on shown") { onChange(selected + shown.map { it.key }) }
+                Chip("Turn off shown") { onChange(selected - shown.map { it.key }.toSet()) }
+            }
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(6.dp)) {
+                item { Chip("All addons", selected = addon == null) { addon = null } }
+                items(all.map { it.addon.name }.distinct().size) { i ->
+                    val name = all.map { it.addon.name }.distinct()[i]
+                    Chip(name, selected = addon == name) { addon = name }
+                }
+            }
+            LazyVerticalGrid(GridCells.Adaptive(220.dp), Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(8.dp)) {
+                items(shown, key = { it.key }) { c ->
+                    val on = c.key in selected
+                    Focusable(onClick = { onChange(if (on) selected - c.key else selected + c.key) },
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = c.label; this.selected = on },
+                        radius = TvTokens.Shape.Control, container = if (on) MaterialTheme.colorScheme.primary.copy(alpha = .3f) else Wash,
+                        focusedContainer = PillColor, focusedContent = OnPillColor, outline = false, focusedScale = TvTokens.Focus.Control) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(c.addon.name + " · " + listOf("", "Movies", "Shows", "Other")[kindOf(c.type)], fontSize = 12.sp,
+                                    color = androidx.tv.material3.LocalContentColor.current.copy(alpha = .7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (on) androidx.tv.material3.Icon(Icons.Outlined.Check, null, Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
     }
-    if (settingPin) PinPad("Choose a new PIN", onDone = { pin ->
-        vm.pin.setPin(pin); pendingLockChange?.invoke(); pendingLockChange = null; settingPin = false; true
-    }, onCancel = { settingPin = false; pendingLockChange = null })
+}
+
+/** Which apps a profile can open: All, or picked from a grid of the apps' own pictures. */
+@Composable
+private fun AppPicker(vm: HomeViewModel, selected: Set<String>?, close: () -> Unit, onChange: (Set<String>?) -> Unit) {
+    val apps = vm.apps
+    TvDialog(close, width = 1000.dp, height = 640.dp) {
+        DialogHeading("Apps")
+        ToggleRow(stringResource(R.string.ui_all_apps), if (selected == null) "Every app, including new ones" else "${selected.size} of ${apps.size} on",
+            selected == null) { onChange(if (selected == null) apps.map { it.pkg }.toSet() else null) }
+        if (selected != null) {
+            ButtonRow(spacing = 10.dp) {
+                Chip("Turn all on") { onChange(apps.map { it.pkg }.toSet()) }
+                Chip("Turn all off") { onChange(emptySet()) }
+            }
+            Text("Dimmed apps are off. OK turns one on or off.", color = Mute, fontSize = 13.sp)
+            LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(14.dp)) {
+                items(apps, key = { it.pkg }) { a ->
+                    val on = a.pkg in selected
+                    val toggle = { onChange(if (on) selected - a.pkg else selected + a.pkg) }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box {
+                            AppTile(a, dim = !on, onClick = toggle, onLongClick = toggle, width = 150.dp)
+                            if (on) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center) {
+                                androidx.tv.material3.Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                            }
+                        }
+                        Text(a.label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (on) Fg else Mute)
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** The avatar: ready-made avatars, a letter on a colour, or a photo. Focusing an avatar shows its name. */

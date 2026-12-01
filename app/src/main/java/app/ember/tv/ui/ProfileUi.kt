@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -42,32 +47,52 @@ import androidx.tv.material3.Text
 import app.ember.tv.HomeViewModel
 import kotlinx.coroutines.delay
 
-/** "Who's watching?": the profiles as round avatars; Manage opens Settings > Profiles. */
+/**
+ * "Who's watching?": a full page of large round avatars, as on Manage profiles. OK on one switches
+ * to it; Add profile creates one here; Manage profiles opens Settings > Profiles.
+ */
 @Composable
 fun ProfilePicker(vm: HomeViewModel, onManage: () -> Unit) {
     val first = remember { FocusRequester() }
-    TvDialog({vm.profiles.showProfilePicker=false},scrollContent=true,horizontalAlignment=Alignment.CenterHorizontally) {
-        DialogHeading(stringResource(R.string.ui_who_s_watching))
-        ButtonRow(spacing = 22.dp) {
-            vm.profiles.all.forEach { p ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(if (p.id == vm.profiles.profileId) Modifier.focusRequester(first) else Modifier) {
-                        ProfileAvatar(p, 84.dp) { vm.profiles.switchProfile(p.id) }
+    var adding by remember { mutableStateOf(false) }
+    FullScreenPage({ vm.profiles.showProfilePicker = false }) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Text(stringResource(R.string.ui_who_s_watching), fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
+                Text("Choose a profile", fontSize = 15.sp, color = Fg.copy(alpha = .8f), modifier = Modifier.padding(top = 8.dp, bottom = 30.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.Top) {
+                    vm.profiles.all.forEach { p ->
+                        val current = p.id == vm.profiles.profileId
+                        Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box {
+                                ProfileAvatar(p, 112.dp, if (current) Modifier.focusRequester(first) else Modifier) {
+                                    if (current) vm.profiles.showProfilePicker = false else vm.profiles.switchProfile(p.id)
+                                }
+                                if (p.kids) Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(Ink).border(2.dp, Fg, CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = Fg)
+                                }
+                            }
+                            Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            (if (current) "IN USE" else if (p.kids) "KIDS" else null)?.let {
+                                Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
-                    Text(p.name + if (p.kids) " · Kids" else "", fontSize = 15.sp, fontWeight = if (p.id == vm.profiles.profileId) FontWeight.SemiBold else FontWeight.Normal)
+                    AddCircle(stringResource(R.string.ui_add_profile), androidx.compose.material.icons.Icons.Outlined.Add) { adding = true }
                 }
             }
+            Chip(stringResource(R.string.ui_manage_profiles)) {
+                vm.profiles.showProfilePicker = false
+                onManage()
+            }
         }
-        Chip(stringResource(R.string.ui_manage_profiles)) {
-            vm.profiles.showProfilePicker = false
-            onManage()
-        }
-
     }
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { first.requestFocus() }
     }
+    if (adding) ProfileEditorScreen(vm, null) { adding = false }
 }
 
 /**

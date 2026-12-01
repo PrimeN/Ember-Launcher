@@ -43,6 +43,8 @@ internal class ProfileMenuConfig(
     val onOpenChanged: (Boolean) -> Unit,
     val onSwitch: (String) -> Unit,
     val onAction: (ProfileMenuAction) -> Unit,
+    /** Opens the full-page "Who's watching?" instead of the drop-down menu. */
+    val onPicker: (() -> Unit)? = null,
 )
 
 internal val LocalProfileMenu = compositionLocalOf<ProfileMenuConfig?> { null }
@@ -110,7 +112,8 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
             stateDescription = if (open) "Expanded" else "Collapsed"
         }
         val show = {
-            if (menu == null) onFallback() else {
+            if (menu?.onPicker != null) menu.onPicker.invoke()
+            else if (menu == null) onFallback() else {
                 open = true
                 menu.onOpenChanged(true)
                 onOpenChanged(true)
