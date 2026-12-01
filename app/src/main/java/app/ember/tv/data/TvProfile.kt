@@ -15,6 +15,7 @@ object TvProfile {
 
     fun caps(context: Context): Caps = cached ?: read(context.applicationContext).also { cached = it }
 
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun read(context: Context): Caps {
         val display = runCatching {
             context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
