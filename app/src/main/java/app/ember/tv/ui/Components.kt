@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import androidx.compose.ui.zIndex
+
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.drawText
 import app.ember.tv.data.TileLabels
@@ -140,7 +142,7 @@ fun Focusable(
         enabled = enabled,
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = focusModifier.onFocusChanged {cardFocused=it.isFocused}
+        modifier = focusModifier.zIndex(if (appTint != null) 1f else 0f).onFocusChanged {cardFocused=it.isFocused}
             .onSizeChanged { if (it.width != widthPx) widthPx = it.width }.semantics(mergeDescendants = true) {
             this.role = role
             if (onLongClick != null) onLongClick("Options") { onLongClick(); true }
@@ -169,9 +171,9 @@ fun Focusable(
         // #417: with Title colours, every animated style also gets a faint halo in the title's colour.
         glow = if(card && outline && motion && style==app.ember.tv.data.CardFocusStyle.GLOW) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=ring.copy(alpha=.22f),elevation=4.dp))
-        } else if(card && outline && !reduced && appTint!=null) {
-            // App glow: a soft halo in the app's own colour, like the TV's own app rows.
-            ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=appTint.copy(alpha=.42f),elevation=10.dp))
+        } else if(card && appTint!=null) {
+            // App glow: a halo in the app's own colour, as Nuvio KE's cards (its alpha .55, raised above the neighbours).
+            ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=appTint.copy(alpha=.55f),elevation=APP_GLOW_ELEVATION))
         } else if(card && outline && motion && titleTint!=null) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=titleTint.copy(alpha=.16f),elevation=3.dp))
         } else ClickableSurfaceDefaults.glow(),
@@ -417,6 +419,9 @@ fun SeeAllCard(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.u
         }
     }
 }
+
+/** How far an app's glow reaches; app rows keep this much room above and below so it isn't cut off. */
+internal val APP_GLOW_ELEVATION = 14.dp
 
 /** How many cards fit across a row or grid, so rows show enough titles on any screen. */
 object CardSizes {

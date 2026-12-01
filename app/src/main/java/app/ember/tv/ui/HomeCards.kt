@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import androidx.compose.ui.zIndex
+
 import app.ember.tv.data.TileLabels
 
 import app.ember.tv.isSaved
@@ -252,7 +254,7 @@ fun AppCircle(app: AppEntry, onClick: () -> Unit, onLongClick: () -> Unit, onFoc
     val bitmap=rememberAppArtwork(app,circle=true)
     val backdrop = rememberAppFocus(app, bitmap, kind = "circle")
     var focused by remember { mutableStateOf(false) }
-    Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.width(width).zIndex(if (focused) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Focusable(
             onClick = onClick,
             onLongClick = onLongClick,
@@ -381,7 +383,8 @@ fun AppsGrid(
                 androidx.compose.foundation.lazy.LazyRow(
                     state = row,
                     horizontalArrangement = Arrangement.spacedBy(gap),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                    // Room for App glow above and below, so the row doesn't cut it off.
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = if (LocalAppFocusGlow.current) APP_GLOW_ELEVATION else 6.dp),
                 ) {
                     items(line, key = { it.pkg }) { app ->
                         when {

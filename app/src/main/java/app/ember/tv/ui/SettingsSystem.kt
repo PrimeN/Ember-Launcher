@@ -56,7 +56,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.compose.ui.graphics.toArgb
@@ -168,11 +167,6 @@ internal fun BackupPage(vm: HomeViewModel) {
             SettingActionRow("Restore from this TV", "Backup files and automatic backups saved here", chevron = true) { open = "tv" }
             SettingActionRow("Restore from your phone", "Send a backup file from your phone or computer", chevron = true) { open = "phone-restore" }
             SettingActionRow("Restore from a web link", "A direct link to a backup file, for a new TV or after a reset", chevron = true) { open = "link" }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp).background(Panel, RoundedCornerShape(TvTokens.Shape.Large.dp)).padding(horizontal = 20.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
-            Text(BACKUP_CONTENTS + " " + stringResource(R.string.ui_replaces_everything_on_this_tv_with), fontSize = 14.sp, lineHeight = 20.sp)
         }
     }
     val close = { open = null }
