@@ -55,6 +55,8 @@ import kotlinx.coroutines.delay
 fun ProfilePicker(vm: HomeViewModel, onManage: () -> Unit) {
     val first = remember { FocusRequester() }
     var adding by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf<app.ember.tv.data.Profile?>(null) }
+    var editing by remember { mutableStateOf<String?>(null) }
     FullScreenPage({ vm.profiles.showProfilePicker = false }) {
         Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -65,7 +67,7 @@ fun ProfilePicker(vm: HomeViewModel, onManage: () -> Unit) {
                         val current = p.id == vm.profiles.profileId
                         Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box {
-                                ProfileAvatar(p, 112.dp, if (current) Modifier.focusRequester(first) else Modifier) {
+                                ProfileAvatar(p, 112.dp, if (current) Modifier.focusRequester(first) else Modifier, onLongClick = { options = p }) {
                                     if (current) vm.profiles.showProfilePicker = false else vm.profiles.switchProfile(p.id)
                                 }
                                 if (p.kids) Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(Ink).border(2.dp, Fg, CircleShape),
@@ -93,6 +95,14 @@ fun ProfilePicker(vm: HomeViewModel, onManage: () -> Unit) {
         runCatching { first.requestFocus() }
     }
     if (adding) ProfileEditorScreen(vm, null) { adding = false }
+    // Holding OK on a profile: its settings (behind the PIN from a Kids profile, as Settings is).
+    options?.let { p ->
+        OptionMenu(p.name, listOf(MenuOption("Profile settings") {
+            options = null
+            if (vm.profiles.profile.kids && vm.pin.pinSet) vm.pin.withPin("Enter the PIN") { editing = p.id } else editing = p.id
+        }), { options = null })
+    }
+    editing?.let { id -> ProfileEditorScreen(vm, id) { editing = null } }
 }
 
 /**

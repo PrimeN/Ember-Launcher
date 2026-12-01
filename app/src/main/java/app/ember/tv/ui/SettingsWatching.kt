@@ -136,37 +136,56 @@ internal fun UpdateProgressBar(stage: String, progress: Float) {
 /** Settings > System > Updates: new versions from the GitHub repository; Ember installs them and restarts. */
 @Composable
 internal fun UpdatesSection(vm: HomeViewModel) {
-    Section(stringResource(R.string.ui_updates), stringResource(R.string.st_ember_build, app.ember.tv.BuildConfig.VERSION_NAME, app.ember.tv.BuildConfig.VERSION_CODE),id="updates") {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // What is installed now, next to what the check finds.
-            Text(stringResource(R.string.tx_installed_version_build, app.ember.tv.BuildConfig.VERSION_NAME, app.ember.tv.BuildConfig.VERSION_CODE) +
-                (if (vm.updates.updateBeta) " · beta channel" else " · stable channel"), fontSize = 15.sp, color = Fg)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip(stringResource(R.string.ui_check_now)) { vm.updates.checkForUpdate(manual = true) }
-                vm.updates.update?.let { u ->
-                    if (vm.updates.updateProgress == null && vm.updates.installProgress == null) Chip(stringResource(R.string.st_install, u.name), selected = true) { vm.updates.installUpdate() }
-                    if (vm.updates.updateProgress != null) Chip(stringResource(R.string.ui_cancel)) { vm.updates.cancelUpdate() }
-                }
+    var changelog by remember { mutableStateOf(false) }
+    val u = vm.updates
+    val version = "Version ${app.ember.tv.BuildConfig.VERSION_NAME} (${app.ember.tv.BuildConfig.VERSION_CODE})"
+    Column(Modifier.settingsAnchor("updates"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 1. One row: checks, or installs what the check found; the bar shows while it downloads and installs.
+        val ready = u.update
+        val busy = u.updateProgress != null || u.installProgress != null
+        val status = when {
+            u.updateProgress != null -> "Downloading ${ready?.name.orEmpty()}… OK cancels"
+            u.installProgress != null -> "Installing ${ready?.name.orEmpty()}…"
+            ready != null -> "${ready.name} is ready · OK installs it"
+            u.updateMessage != null -> u.updateMessage!!
+            u.checkedAt > 0 -> "Up to date · checked " + app.ember.tv.data.DisplayDates.dateTime(u.checkedAt)
+            else -> "OK checks now"
+        }
+        SettingActionRow("Check for updates", status, value = version) {
+            when {
+                u.updateProgress != null -> u.cancelUpdate()
+                busy -> Unit
+                ready != null -> u.installUpdate()
+                else -> u.checkForUpdate(manual = true)
             }
-            // #212: one bar through downloading and installing.
-            vm.updates.updateProgress?.let { UpdateProgressBar("Downloading", it) }
-            vm.updates.installProgress?.let { UpdateProgressBar("Installing", it) }
-            vm.updates.updateMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp) }
-            vm.updates.update?.notes?.takeIf { it.isNotBlank() }?.let { Note(it.take(600)) }
-            ToggleRow(
-                stringResource(R.string.st_beta_updates),
-                if (vm.updates.updateBeta) stringResource(R.string.st_published_beta_builds_from_the_public)
-                else stringResource(R.string.st_published_releases_from_the_public_ember),
-                vm.updates.updateBeta,
-            ) { vm.updates.toggleUpdateBeta() }
-            if (vm.updates.updateBeta) {
-                Choice(listOf("releases" to "Releases", "actions" to "Actions APK"), vm.updates.updateBetaSource, stringResource(R.string.tx_beta_update_source)) { vm.updates.updateBetaSource(it) }
-                Note(if (vm.updates.updateBetaSource == "actions")
-                    stringResource(R.string.st_latest_successful_signed_public_beta_build)
-                    else stringResource(R.string.st_only_explicitly_published_public_beta_release))
-            }
-            ToggleRow(stringResource(R.string.ui_check_once_a_day), stringResource(R.string.ui_when_ember_starts_a_message_appears), vm.updates.updateAutoCheck) { vm.updates.toggleUpdateAutoCheck() }
-            Note(stringResource(R.string.st_stable_updates_use_published_releases_actions))
+        }
+        u.updateProgress?.let { UpdateProgressBar("Downloading", it) }
+        u.installProgress?.let { UpdateProgressBar("Installing", it) }
+        // 2.
+        ToggleRow("Check automatically", "Once a day, from Ember's releases on GitHub", u.updateAutoCheck) { u.toggleUpdateAutoCheck() }
+        // 3.
+        ToggleRow("Get test releases", "Also offer releases still being tested, before they reach everyone. They may have bugs.", u.updateBeta) { u.toggleUpdateBeta() }
+        // 4.
+        SettingActionRow(stringResource(R.string.ui_changelog), "What's new in each release", chevron = true) { changelog = true }
+    }
+    if (changelog) ChangelogDialog { changelog = false }
+}
+
+/** Every release, newest first; OK opens one with its full list of changes. */
+@Composable
+private fun ChangelogDialog(close: () -> Unit) {
+    var open by remember { mutableStateOf<app.ember.tv.data.About.Release?>(null) }
+    TvDialog(close, width = 820.dp, scrollContent = true) {
+        DialogHeading(stringResource(R.string.ui_changelog))
+        app.ember.tv.data.About.CHANGELOG.forEach { r ->
+            SettingActionRow(r.version + "  ·  " + r.title,
+                if (r.version == app.ember.tv.BuildConfig.VERSION_NAME) "Installed now" else null, chevron = true) { open = r }
+        }
+    }
+    open?.let { r ->
+        TvDialog({ open = null }, width = 820.dp, scrollContent = true) {
+            DialogHeading("${r.version} · ${r.title}")
+            r.changes.forEach { c -> Text("•  $c", fontSize = 15.sp, lineHeight = 22.sp, color = Fg) }
         }
     }
 }

@@ -121,7 +121,7 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             .padding(bottom = 20.dp),
                     ) {
                         // ---- header: date and time on the left; Ember's and the TV's settings on the
-                        // right (#59). No profile button (#206): the Profile section below switches. ----
+                        // right (#59). No profile button (#206): profiles switch from the navbar's profile button. ----
                         Row(
                             Modifier.fillMaxWidth().background(FloatingPanelStyle.header).padding(start = 26.dp, end = 22.dp, top = 24.dp, bottom = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -204,13 +204,6 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             modifier = Modifier.padding(start = 28.dp, bottom = 4.dp),
                         )
 
-                        // ---- Ember: profile ----
-                        if (vm.profiles.all.size > 1) {
-                            Heading(stringResource(R.string.ui_profile), accent)
-                            ButtonRow(Modifier.padding(start = 22.dp, end = 22.dp, top = 4.dp, bottom = 6.dp), spacing = 8.dp) {
-                                vm.profiles.all.forEach { p -> Chip(p.name, selected = p.id == vm.profiles.profileId, maxLines = 1) { vm.profiles.switchProfile(p.id) } }
-                            }
-                        }
                         // #462: Interface and Theme live in Settings › Appearance only.
 
                         // ---- this TV right now ----

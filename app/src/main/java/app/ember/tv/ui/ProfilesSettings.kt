@@ -201,7 +201,7 @@ internal fun ProfileEditorScreen(vm: HomeViewModel, id: String?, close: () -> Un
                     TextInput(p.name, { v -> update { it.copy(name = v.take(24)) } }, "Profile name", width = 352)
                     GroupLabel("Profile type")
                     val type = when { p.admin -> 2; p.kids -> 1; else -> 0 }
-                    Segments(listOf("Standard", "Kids", "Admin"), type) { chosen ->
+                    Segments(listOf("Standard", "Kids", "Admin"), type, fill = true) { chosen ->
                         if (chosen != type) update {
                             when (chosen) {
                                 // Kids starting points: family-sounding catalogs, apps that don't change the TV or open the web.

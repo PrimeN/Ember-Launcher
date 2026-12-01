@@ -177,15 +177,16 @@ private fun PictureTile(label: String, note: String?, icon: ImageVector, tint: C
 
 /** A row of choices where one is filled, like the title type switch. */
 @Composable
-internal fun Segments(options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+internal fun Segments(options: List<String>, selected: Int, fill: Boolean = false, onPick: (Int) -> Unit) {
     // Room for a focused option to grow (FocusEdge.CONTROL on each side) without covering its neighbours.
-    Row(Modifier.background(Wash, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // [fill]: as wide as the rows around it, the options sharing the width.
+    Row((if (fill) Modifier.fillMaxWidth() else Modifier).background(Wash, RoundedCornerShape(50)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         options.forEachIndexed { i, label ->
             val on = i == selected
-            Focusable(onClick = { if (!on) onPick(i) }, modifier = Modifier.semantics { this.selected = on }, radius = TvTokens.Shape.Pill,
+            Focusable(onClick = { if (!on) onPick(i) }, modifier = (if (fill) Modifier.weight(1f) else Modifier).semantics { this.selected = on }, radius = TvTokens.Shape.Pill,
                 container = if (on) MaterialTheme.colorScheme.primary else Wash, focusedContainer = PillColor, focusedContent = OnPillColor,
                 outline = false, focusedScale = TvTokens.Focus.Control) {
-                Text(label, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), fontSize = 15.sp,
+                Text(label, (if (fill) Modifier.fillMaxWidth() else Modifier).padding(horizontal = 18.dp, vertical = 8.dp), fontSize = 15.sp, textAlign = if (fill) androidx.compose.ui.text.style.TextAlign.Center else null,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (on) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current)
             }

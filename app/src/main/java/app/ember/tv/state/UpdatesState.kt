@@ -38,6 +38,8 @@ class UpdatesState(
     /** What a check reads: "beta" while beta updates are on, else the stable channel. */
     val activeChannel get() = if (updateBeta) if (updateBetaSource == "actions") "beta-actions" else "beta" else updateChannel
     var updateAutoCheck by mutableStateOf(prefs.updateAutoCheck); private set
+    /** When the last check ran (0 = never). */
+    val checkedAt: Long get() = prefs.updateCheckedAt
     var update by mutableStateOf<Updater.Release?>(null); private set
     var updateMessage by mutableStateOf<String?>(null); private set
     /** 0..1 while downloading, null otherwise. */
