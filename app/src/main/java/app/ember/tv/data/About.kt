@@ -4,9 +4,15 @@ package app.ember.tv.data
 object About {
     const val AUTHOR = "Arash N"
 
+    /** The name on About's last line. */
+    const val MADE_BY = "Arash"
+
     val WHY = listOf(
-        "Ember is an ad-free home screen for Google TV and Android TV. Your apps, your watchlist, your own media servers and your Stremio addons live together on one Home you arrange yourself, with no sponsored rows and no promotions.",
-        "I built Ember for a home cinema: a big screen and a proper sound system. It finds the best source for a title, plays it with lossless audio straight to the receiver at the film's own frame rate, and keeps Trakt and your other trackers up to date along the way.",
+        "Ember is an ad-free home screen for Google TV and Android TV. No sponsored rows, no promotions: your apps, your watchlist and your shows on one Home you arrange yourself, in the look you choose.",
+        "It brings everything you watch together. Stremio and Nuvio addons with their collections, your Plex, Jellyfin and Emby servers, streaming services, Live TV with a full guide, and Trakt, Simkl, AniList, MyAnimeList and WeTrakr keeping your progress in step everywhere.",
+        "It plays it properly. A full player for a home cinema: Dolby Vision and HDR, lossless surround straight to the receiver, the film's own frame rate, subtitles drawn as authored, and recovery that finds another source by itself when one fails.",
+        "It fits the whole household. Profiles with their own avatars, Kids profiles with content locks and a PIN, setup and a remote from your phone, backups, a screensaver, quick settings and widgets for the TV itself.",
+        "I built Ember for my own home cinema, and I keep building it so every evening in front of the big screen starts with what you want to watch.",
     )
 
     data class Release(val version: String, val title: String, val changes: List<String>)

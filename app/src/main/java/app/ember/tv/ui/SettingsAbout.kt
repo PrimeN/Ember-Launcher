@@ -93,52 +93,38 @@ import java.util.Locale
 // ---------------------------------------------------------------- About
 
 internal fun LazyListScope.aboutPage(vm: HomeViewModel) {
+    // 1. The logo and version. Ten presses ask for the password of the private set (when the build has one).
     item(key = "abouthead") {
-        Column(
-            modifier = Modifier.width(860.dp).background(Panel, RoundedCornerShape(20.dp)).padding(vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            EmberAppIcon(96.dp)
-            Text(Legal.APP, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.ui_version_line, app.ember.tv.BuildConfig.VERSION_NAME, app.ember.tv.BuildConfig.VERSION_CODE), color = Mute, fontSize = 14.sp)
+        var taps by remember { mutableIntStateOf(0) }
+        var asking by remember { mutableStateOf(false) }
+        if (asking) PrivateUnlockDialog(vm) { asking = false }
+        Focusable(onClick = { taps++; if (taps >= 10) { taps = 0; asking = true } }, modifier = Modifier.width(860.dp),
+            radius = TvTokens.Shape.Large, container = Panel, outline = false) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The flame and the EMBER wordmark, as in the menu bar.
+                EmberLogo(64.dp, Fg)
+                Text(stringResource(R.string.ui_version_line, app.ember.tv.BuildConfig.VERSION_NAME, app.ember.tv.BuildConfig.VERSION_CODE), color = Mute, fontSize = 14.sp)
+            }
         }
     }
+    // 2. Why Ember.
     item(key = "aboutwhy") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.ui_why_app, Legal.APP), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Mute)
             Column(Modifier.width(860.dp).background(Panel, RoundedCornerShape(16.dp)).padding(vertical = 6.dp)) {
                 About.WHY.forEach { p ->
                     Focusable(onClick = {}, modifier = Modifier.fillMaxWidth(), radius = TvTokens.Shape.Card, container = Panel) {
-                        Text(p, fontSize = 14.sp, lineHeight = 21.sp, color = Fg, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                        Text(p, fontSize = 15.sp, lineHeight = 22.sp, color = Fg, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     }
                 }
             }
         }
     }
-    item(key = "aboutlogtitle") { Text(stringResource(R.string.ui_changelog), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Mute) }
-    items(About.CHANGELOG, key = { "rel:${it.version}" }) { r ->
-        val first = r.version == About.CHANGELOG.last().version
-        var taps by remember { mutableIntStateOf(0) }
-        var asking by remember { mutableStateOf(false) }
-        if (asking) PrivateUnlockDialog(vm) { asking = false }
-        // The first release: ten presses ask for the password of the private set (when the build has one).
-        Focusable(onClick = { if (first) { taps++; if (taps >= 10) { taps = 0; asking = true } } }, modifier = Modifier.width(860.dp), radius = TvTokens.Shape.Large, container = Panel) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(r.version, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text(r.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    if (r.version == About.CHANGELOG.first().version) Text(stringResource(R.string.ui_current), color = Mute, fontSize = 12.sp)
-                }
-                r.changes.forEach { c ->
-                    Text("•  $c", fontSize = 13.sp, lineHeight = 19.sp, color = Fg)
-                }
-            }
-        }
-    }
+    // 3. Who made it.
     item(key = "aboutmade") {
         Box(Modifier.width(860.dp).background(Panel, RoundedCornerShape(16.dp)).padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.ui_made_by, About.AUTHOR), color = Mute, fontSize = 14.sp)
+            Text(stringResource(R.string.ui_made_by, About.MADE_BY), color = Fg, fontSize = 16.sp)
         }
     }
 }
