@@ -258,7 +258,7 @@ private fun NavigationAction(label: String, icon: androidx.compose.ui.graphics.v
 /** Quick settings, shown as your profile's avatar when there are profiles (the panel lists them at the top). */
 @Composable
 internal fun QuickButton(profile: app.ember.tv.data.Profile?, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
-    if (profile != null) ProfileAvatar(profile, size, modifier, onClick)
+    if (profile != null) ProfileAvatar(profile, size, modifier, onClick = onClick)
     // #333: a spoken name, since the button shows only an icon.
     else {
         val label = stringResource(R.string.ui_quick_settings)

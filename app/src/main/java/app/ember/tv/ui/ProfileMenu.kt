@@ -132,7 +132,7 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
                         color = androidx.tv.material3.LocalContentColor.current.copy(alpha = .7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-        } else ProfileAvatar(profile, size, anchor, show)
+        } else ProfileAvatar(profile, size, anchor, onClick = show)
         if (open && menu != null) {
             Popup(popupPositionProvider = position, onDismissRequest = { close(true) },
                 properties = PopupProperties(focusable = true)) {
