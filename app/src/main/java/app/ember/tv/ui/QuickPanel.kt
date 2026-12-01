@@ -191,12 +191,11 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             Tiles(inputs.map { input -> Tile(input.label, input.connected?.let { stringResource(if (it) R.string.device_connected else R.string.device_disconnected) }, IcInput) { onClose(); vm.openSettingsGuarded { QuickActions.openInput(context, input.id) } } })
                         }
 
-                        // ---- sleep timer ----
-                        Heading(stringResource(R.string.ui_sleep_timer), accent)
+                        // ---- sleep timer: its name inside the slider, left of the value ----
                         // #213: a slider instead of five buttons.
                         StepSlider(stringResource(R.string.ui_sleep_timer), listOf(0, 15, 30, 45, 60, 90, 120), vm.sleep.sleepMinutes, { m -> if (m == 0) "Off" else "$m min" },
                             // #479: the tiles' own colour and width, so it sits in line with them.
-                            Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp), width = androidx.compose.ui.unit.Dp.Unspecified, showName = false,
+                            Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp), width = androidx.compose.ui.unit.Dp.Unspecified,
                             container = quickTileFill(FloatingPanelStyle.background)) { vm.sleep.setSleepTimer(it) }
                         Text(
                             vm.sleep.sleepLeftText ?: "Minutes. Stops what is playing and starts the screensaver.",
