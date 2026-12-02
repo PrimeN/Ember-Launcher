@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.MaterialTheme
@@ -62,26 +63,36 @@ fun ProfilePicker(vm: HomeViewModel, onManage: () -> Unit) {
             Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Text(stringResource(R.string.ui_who_s_watching), fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
                 Text("Choose a profile", fontSize = 15.sp, color = Fg.copy(alpha = .8f), modifier = Modifier.padding(top = 8.dp, bottom = 30.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.Top) {
+                // #539: every profile fits on one line; with many, the avatars get smaller.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val count = vm.profiles.all.size + 1
+                val gap = if (count > 6) 16.dp else 26.dp
+                val avatar = ((maxWidth - gap * (count - 1)) / count - 16.dp).coerceIn(56.dp, 112.dp)
+                val small = avatar < 96.dp
+                Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
                     vm.profiles.all.forEach { p ->
                         val current = p.id == vm.profiles.profileId
-                        Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.width(avatar + 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box {
-                                ProfileAvatar(p, 112.dp, if (current) Modifier.focusRequester(first) else Modifier, onLongClick = { options = p }) {
+                                ProfileAvatar(p, avatar, if (current) Modifier.focusRequester(first) else Modifier, onLongClick = { options = p }) {
                                     if (current) vm.profiles.showProfilePicker = false else vm.profiles.switchProfile(p.id)
                                 }
-                                if (p.kids) Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(CircleShape).background(Ink).border(2.dp, Fg, CircleShape),
+                                if (p.kids) Box(Modifier.align(Alignment.BottomEnd).size(if (small) 24.dp else 30.dp).clip(CircleShape).background(Ink).border(2.dp, Fg, CircleShape),
                                     contentAlignment = Alignment.Center) {
                                     androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Lock, null, Modifier.size(16.dp), tint = Fg)
                                 }
                             }
-                            Text(p.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(p.name, fontSize = if (small) 14.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             (if (current) "IN USE" else if (p.kids) "KIDS" else if (p.admin) "ADMIN" else null)?.let {
                                 Text(it, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
-                    AddCircle(stringResource(R.string.ui_add_profile), androidx.compose.material.icons.Icons.Outlined.Add) { adding = true }
+                    AddCircle(stringResource(R.string.ui_add_profile), androidx.compose.material.icons.Icons.Outlined.Add, avatar) {
+                        // #534: from a Kids profile, a new profile needs the PIN, as its settings do.
+                        if (vm.profiles.profile.kids && vm.pin.pinSet) vm.pin.withPin("Enter the PIN") { adding = true } else adding = true
+                    }
+                }
                 }
             }
             Chip(stringResource(R.string.ui_manage_profiles)) {

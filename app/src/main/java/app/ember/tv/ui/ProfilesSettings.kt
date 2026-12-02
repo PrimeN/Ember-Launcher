@@ -139,16 +139,16 @@ private fun ManageProfilesScreen(vm: HomeViewModel, close: () -> Unit) {
 }
 
 @Composable
-internal fun AddCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Column(Modifier.width(128.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Focusable(onClick = onClick, modifier = Modifier.size(112.dp).border(2.dp, Fg.copy(alpha = .6f), CircleShape).semantics { contentDescription = label },
+internal fun AddCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, avatar: androidx.compose.ui.unit.Dp = 112.dp, onClick: () -> Unit) {
+    Column(Modifier.width(avatar + 16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Focusable(onClick = onClick, modifier = Modifier.size(avatar).border(2.dp, Fg.copy(alpha = .6f), CircleShape).semantics { contentDescription = label },
             radius = TvTokens.Shape.Pill, container = Color.Transparent, focusedContainer = PillColor, focusedContent = OnPillColor,
             focusedScale = TvTokens.Focus.Round) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 androidx.tv.material3.Icon(icon, null, Modifier.size(36.dp), tint = androidx.tv.material3.LocalContentColor.current)
             }
         }
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center)
+        Text(label, fontSize = if (avatar < 96.dp) 14.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 
