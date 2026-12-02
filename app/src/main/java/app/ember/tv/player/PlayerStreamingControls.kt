@@ -122,17 +122,12 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                     verticalAlignment = Alignment.CenterVertically) {
                     if (s.audioTracks.isNotEmpty()) {
                         val current = s.audioTracks.firstOrNull { it.second }?.first ?: "Default"
-                        DropUp("Sound", current, false, soundButton, onToggle = { s.sheet = if (s.sheet == SOUND) null else SOUND },
-                            options = s.audioTracks, onPick = { i -> s.sheet = null; if (!s.audioTracks[i].second) a.pickAudio(i) },
-                            onClose = { s.sheet = null })
+                        SheetChip("Sound", current, soundButton) { s.sheet = if (s.sheet == SOUND) null else SOUND }
                     }
                     if (s.subtitleOptions.isNotEmpty()) {
                         val on = s.subtitleOptions.indexOfFirst { it.second }
                         val current = if (on <= 0) "Off" else s.subtitleOptions[on].first
-                        val options = s.subtitleOptions.mapIndexed { i, t -> (if (i == 0) "Off" else t.first) to t.second }
-                        DropUp("Subtitles", current, false, subtitleButton, onToggle = { s.sheet = if (s.sheet == SUBTITLES) null else SUBTITLES },
-                            options = options, onPick = { i -> s.sheet = null; if (!s.subtitleOptions[i].second) a.pickSubtitle(i) },
-                            onClose = { s.sheet = null }, more = "Subtitle settings" to { s.sheet = null; a.openMenu("options", "subtitles") })
+                        SheetChip("Subtitles", current, subtitleButton) { s.sheet = if (s.sheet == SUBTITLES) null else SUBTITLES }
                     }
                     if (s.nextEpisodes.isNotEmpty()) StreamingSquare(Icons.AutoMirrored.Outlined.FormatListBulleted, "Episodes") { s.sheet = if (s.sheet == "episodes") null else "episodes" }
                     if (s.fileQueueLabel != null) StreamingSquare(Icons.AutoMirrored.Outlined.FormatListBulleted, "Queue", a.queue)
@@ -149,68 +144,10 @@ private const val SCALE = .75f
 private const val SOUND = SOUND_SHEET
 private const val SUBTITLES = SUBTITLE_SHEET
 
-/**
- * "Sound: English ▴": OK opens the choices in a list that rises above the button without moving
- * anything else. The current choice is ticked and focused; Left and Right stay inside the list and
- * Down from the last entry closes it.
- */
+/** "Sound: English ▴": OK opens its menu from the corner. */
 @Composable
-private fun DropUp(name: String, current: String, open: Boolean, button: FocusRequester, onToggle: () -> Unit,
-    options: List<Pair<String, Boolean>>, onPick: (Int) -> Unit, onClose: () -> Unit, more: Pair<String, () -> Unit>? = null) {
-    Box {
-        StreamingChip("$name: $current", arrow = if (open) "▾" else "▴", modifier = Modifier.focusRequester(button), onClick = onToggle)
-        if (open) {
-            val count = options.size + if (more != null) 1 else 0
-            val selected = options.indexOfFirst { it.second }.coerceAtLeast(0)
-            val first = remember { FocusRequester() }
-            var focusedRow by remember { mutableIntStateOf(selected) }
-            val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selected - 2).coerceAtLeast(0))
-            LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-            val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
-            val maxW = with(androidx.compose.ui.platform.LocalDensity.current) { 460.dp.roundToPx() }
-            val maxH = with(androidx.compose.ui.platform.LocalDensity.current) { 420.dp.roundToPx() }
-            Box(Modifier.align(Alignment.TopStart)
-                .layout { m, _ ->
-                    // Zero size in the row: the list is drawn above the button and does not push anything.
-                    val p = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = maxW, maxHeight = maxH))
-                    layout(0, 0) { p.place(0, -p.height - gap) }
-                }
-                .onPreviewKeyEvent { e ->
-                    if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (e.key) {
-                        androidx.compose.ui.input.key.Key.DirectionLeft, androidx.compose.ui.input.key.Key.DirectionRight -> true
-                        androidx.compose.ui.input.key.Key.DirectionUp -> focusedRow == 0
-                        androidx.compose.ui.input.key.Key.DirectionDown -> if (focusedRow == count - 1) { onClose(); true } else false
-                        else -> false
-                    }
-                }
-                .widthIn(min = 220.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xF2181818)).padding(vertical = 8.dp)) {
-                androidx.compose.foundation.lazy.LazyColumn(state = list) {
-                    itemsIndexed(options, key = { i, t -> "$i:${t.first}" }) { i, (label, on) ->
-                        DropRow(label, on, { if (it) focusedRow = i }, if (i == selected) Modifier.focusRequester(first) else Modifier) { onPick(i) }
-                    }
-                    if (more != null) item("more") {
-                        DropRow(more.first, false, { if (it) focusedRow = options.size }, dim = true, onClick = more.second)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DropRow(text: String, selected: Boolean, onFocus: (Boolean) -> Unit, modifier: Modifier = Modifier, dim: Boolean = false, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Focusable(onClick = onClick, modifier = modifier.fillMaxWidth().padding(horizontal = 8.dp).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) },
-        radius = TvTokens.Shape.Tight, container = Color.Transparent, focusedContainer = Color.White, focusedContent = Color.Black, outline = false, focusedScale = TvTokens.Focus.None) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(18.dp)) {
-                if (selected) Image(Icons.Outlined.Check, null, colorFilter = ColorFilter.tint(if (focused) Color.Black else Color.White), modifier = Modifier.fillMaxSize())
-            }
-            Text(text, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (focused) Color.Black else Color.White.copy(alpha = if (dim) .7f else 1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
+private fun SheetChip(name: String, current: String, button: FocusRequester, onClick: () -> Unit) {
+    StreamingChip("$name: $current", arrow = "▴", modifier = Modifier.focusRequester(button), onClick = onClick)
 }
 
 /** A plain icon: no circle until focused, then a soft white disc behind it. */

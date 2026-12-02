@@ -60,7 +60,7 @@ class OutputRouteMonitorTest {
         val context=RuntimeEnvironment.getApplication()
         val config=app.ember.tv.player.PlaybackConfig(
             decoderRules=app.ember.tv.player.DecoderRules(network="software"),bluetoothDelayMs=350,
-            seekMode="fast",audioEffects=app.ember.tv.player.AudioEffects("warm",2,"swap"),quickShortcuts=listOf("delay","effects"))
+            seekMode="fast",audioEffects=app.ember.tv.player.AudioEffects("warm",2,"swap"))
         app.ember.tv.data.Prefs(context).playbackConfig=config
         assertEquals(config,app.ember.tv.data.Prefs(context).playbackConfig)
     }

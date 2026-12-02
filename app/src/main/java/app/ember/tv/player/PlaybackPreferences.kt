@@ -77,12 +77,6 @@ data class AudioEffects(val preset: String = "off", val bass: Int = 0, val chann
     }
 }
 
-object PlayerShortcuts {
-    val defaults = listOf("audio", "subtitles", "speed", "zoom")
-    val choices = listOf("audio" to "Audio track", "subtitles" to "Subtitles", "speed" to "Playback speed", "zoom" to "Picture fit", "delay" to "Lip sync", "decoder" to "Video decoder", "effects" to "Audio effects", "chapters" to "Chapters", "queue" to "Queue")
-    fun normalized(values: List<String>) = values.filter { value -> choices.any { it.first == value } }.distinct().take(8)
-}
-
 internal object SeekPreference {
     fun fast(value: String) = value == "fast"
     fun flags(value: String, precise: Boolean) = if (!precise && fast(value)) "absolute+keyframes" else "absolute+exact"

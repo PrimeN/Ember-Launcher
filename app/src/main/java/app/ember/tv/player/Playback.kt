@@ -108,7 +108,6 @@ data class PlaybackConfig(
     /** Seek thumbnails for 4K and HDR streamed files too, for boxes strong enough to decode them while playing. */
     val seekThumbnailsUhdHdr: Boolean = false,
     val audioEffects: AudioEffects = AudioEffects(),
-    val quickShortcuts: List<String> = PlayerShortcuts.defaults,
     /** #311: Compatibility playback's video decoding. */
     val compatibilityDecoder: String = "auto",
     /** Compatibility playback's renderer: "gpu" (default, as Nuvio) or "gpu-next". */

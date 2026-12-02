@@ -13,10 +13,9 @@ class PlaybackPreferencesTest {
         assertFalse(config.audioEffects.active)
         assertEquals("inherit",config.decoderRules.preference("https://host/movie.mkv"))
         assertNull(config.bluetoothDelayMs)
-        assertEquals(PlayerShortcuts.defaults,config.quickShortcuts)
     }
     @Test fun allNewPreferencesSurviveSerialization() {
-        val config=PlaybackConfig(decoderRules=DecoderRules("hardware","software",mapOf("video/hevc" to "auto"),mapOf("avi" to "software")),bluetoothDelayMs=-200,seekMode="fast",audioEffects=AudioEffects("dialogue",4,"mono"),quickShortcuts=listOf("delay","audio","effects"))
+        val config=PlaybackConfig(decoderRules=DecoderRules("hardware","software",mapOf("video/hevc" to "auto"),mapOf("avi" to "software")),bluetoothDelayMs=-200,seekMode="fast",audioEffects=AudioEffects("dialogue",4,"mono"))
         assertEquals(config,Json.decodeFromString<PlaybackConfig>(Json.encodeToString(config)))
     }
     @Test fun codecRulesTakePriorityOverExtensionAndSourceDefaults() {
@@ -43,11 +42,6 @@ class PlaybackPreferencesTest {
         assertEquals("absolute+keyframes",SeekPreference.flags("fast",false))
         assertEquals("absolute+exact",SeekPreference.flags("fast",true))
         assertEquals("absolute+exact",SeekPreference.flags("future",false))
-    }
-    @Test fun shortcutsPreserveTheUsersOrderAndDiscardUnknownOrRepeatedEntries() {
-        assertEquals(listOf("delay","speed","audio"),PlayerShortcuts.normalized(listOf("delay","future","speed","delay","audio")))
-        assertEquals(emptyList<String>(),PlayerShortcuts.normalized(emptyList()))
-        assertEquals(8,PlayerShortcuts.normalized(PlayerShortcuts.choices.map {it.first}).size)
     }
     @Test fun channelFiltersKeepSurroundChannelsAndUnknownEffectsAreNeutral() {
         assertEquals("lavfi=[pan=6c|c0=c1|c1=c0|c2=c2|c3=c3|c4=c4|c5=c5]",AudioEffects(channels="swap").nativeFilters(6))
