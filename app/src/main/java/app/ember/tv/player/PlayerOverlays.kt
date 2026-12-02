@@ -149,7 +149,7 @@ internal fun PlayerActivity.shiftSound(deltaMs: Int?) {
 internal fun PlayerActivity.keepSound() {
     val ms = (audioDelay.us / 1000).toInt()
     config = if (bluetoothOutput) config.copy(bluetoothDelayMs = ms) else config.copy(audioDelayMs = ms)
-    prefs.playbackConfig = config
+    saveConfig()
     Toast.makeText(this, if(bluetoothOutput) "Bluetooth timing saved" else getString(R.string.pl_sound_timing_saved_for_all_videos), Toast.LENGTH_SHORT).show()
     updateSoundLabel()
 }

@@ -245,6 +245,8 @@ class PlayerActivity : ComponentActivity() {
 
     // Playback engine (Settings > Player)
     internal lateinit var config: PlaybackConfig
+    /** #533: what the player's settings menu changed for this video only. */
+    internal val videoOnly = VideoOnly()
     internal var audioPicked = false
     internal var modeApplied = false
     /** #431: the file length was checked for this source. */

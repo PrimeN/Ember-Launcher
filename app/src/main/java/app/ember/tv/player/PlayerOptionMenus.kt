@@ -121,28 +121,29 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
         // The player's settings button: the engine, speed and stats here; everything else on the full page.
         "quick" -> buildList {
             val video = optionRows("video")
-            video.firstOrNull { it.title == "Playback engine" }?.let(::add)
+            // #533: these change this video only; Settings sets them for every video.
+            video.firstOrNull { it.title == "Playback engine" }?.let { add(forThisVideo(it)) }
             add(speedRow)
-            video.firstOrNull { it.title == getString(R.string.pl_playback_stats_hud) }?.let(::add)
+            video.firstOrNull { it.title == getString(R.string.pl_playback_stats_hud) }?.let { add(forThisVideo(it)) }
             add(OptionRow("Full settings", icon = MenuIcons.more, action = { openMenu("options", "playback") }))
         }
         "video" -> buildList {
             val engines=listOf("auto","standard","compatibility")
-            add(OptionRow("Playback engine",if(playbackEngine?.compatibility!=null)"Compatibility" else "Standard",listOf("Automatic","Standard","Compatibility"),engines.indexOf(config.engine),onPick={i -> config=config.copy(engine=engines[i]);prefs.playbackConfig=config;playbackEngine?.mode(engines[i])}))
+            add(OptionRow("Playback engine",if(playbackEngine?.compatibility!=null)"Compatibility" else "Standard",listOf("Automatic","Standard","Compatibility"),engines.indexOf(config.engine),onPick={i -> config=config.copy(engine=engines[i]);videoOnly.engine=null;saveConfig();playbackEngine?.mode(engines[i])}))
             playbackEngine?.compatibility?.let { native ->
                 fun picture(){native.picture(config.deband,config.interpolation,config.scaler,config.deinterlacing)}
                 val deinterlaceModes=listOf("off","auto","always")
                 add(OptionRow("Deinterlacing",listOf("Off","Automatic","Always")[deinterlaceModes.indexOf(config.deinterlacing).coerceAtLeast(0)],listOf("Off","Automatic","Always"),deinterlaceModes.indexOf(config.deinterlacing).coerceAtLeast(0),
                     note="Automatic handles interlaced video. Always is for streams detected incorrectly. Uses more processing; leave Off for progressive video.",
-                    onPick={config=config.copy(deinterlacing=deinterlaceModes[it]);prefs.playbackConfig=config;picture()}))
+                    onPick={config=config.copy(deinterlacing=deinterlaceModes[it]);saveConfig();picture()}))
                 // On/off settings are switches that flip on OK (#105).
-                add(OptionRow("Debanding",toggle=config.deband,action={config=config.copy(deband=!config.deband);prefs.playbackConfig=config;picture()}))
-                add(OptionRow("Frame smoothing",toggle=config.interpolation,note="Uses more graphics processing. Turn off if playback slows.",action={config=config.copy(interpolation=!config.interpolation);prefs.playbackConfig=config;picture()}))
+                add(OptionRow("Debanding",toggle=config.deband,action={config=config.copy(deband=!config.deband);saveConfig();picture()}))
+                add(OptionRow("Frame smoothing",toggle=config.interpolation,note="Uses more graphics processing. Turn off if playback slows.",action={config=config.copy(interpolation=!config.interpolation);saveConfig();picture()}))
                 val scales=listOf("bilinear","bicubic","lanczos")
-                add(OptionRow("Upscaling",config.scaler,scales,scales.indexOf(config.scaler).coerceAtLeast(0),onPick={config=config.copy(scaler=scales[it]);prefs.playbackConfig=config;picture()}))
+                add(OptionRow("Upscaling",config.scaler,scales,scales.indexOf(config.scaler).coerceAtLeast(0),onPick={config=config.copy(scaler=scales[it]);saveConfig();picture()}))
             }
             val z = zooms.indexOfFirst { it.first == config.zoom }.coerceAtLeast(0)
-            add(OptionRow(getString(R.string.pl_zoom), zooms[z].second, zooms.map { it.second }, z, onPick = { i -> config = config.copy(zoom = zooms[i].first); prefs.playbackConfig = config; applyZoom() }))
+            add(OptionRow(getString(R.string.pl_zoom), zooms[z].second, zooms.map { it.second }, z, onPick = { i -> config = config.copy(zoom = zooms[i].first); saveConfig(); applyZoom() }))
             add(OptionRow(getString(R.string.pl_aspect_ratio), aspects[aspect].first, aspects.map { it.first }, aspect, onPick = { i -> aspect = i; applyAspect() }))
             val ff = playbackEngine?.compatibility?.softwareVideo ?: codecs.ffmpegVideo
             add(
@@ -157,11 +158,11 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
                 add(OptionRow("Compatibility decoding",native.decoderProfileLabel,NativeDecoderProfile.choices.map {it.second},
                     NativeDecoderProfile.choices.indexOfFirst {it.first==NativeDecoderProfile.normalized(config.compatibilityDecoder)},
                     note="Lighter software decoding skips some deblocking to reduce processor work.",
-                    onPick={index->config=config.copy(compatibilityDecoder=NativeDecoderProfile.choices[index].first);prefs.playbackConfig=config;native.decoderProfile(config.compatibilityDecoder,config.hi10pFallback);changed()}))
+                    onPick={index->config=config.copy(compatibilityDecoder=NativeDecoderProfile.choices[index].first);saveConfig();native.decoderProfile(config.compatibilityDecoder,config.hi10pFallback);changed()}))
                 add(OptionRow("Compatibility renderer",native.rendererLabel,RendererPolicy.choices.map {it.second},
                     RendererPolicy.choices.indexOfFirst {it.first==RendererPolicy.initial(config.compatibilityRenderer)},
                     note="Advanced gives better scaling and HDR tone mapping; if it fails, Ember retries once on Stable.",
-                    onPick={index->config=config.copy(compatibilityRenderer=RendererPolicy.choices[index].first);prefs.playbackConfig=config;native.renderer(config.compatibilityRenderer);changed()}))
+                    onPick={index->config=config.copy(compatibilityRenderer=RendererPolicy.choices[index].first);saveConfig();native.renderer(config.compatibilityRenderer);changed()}))
                 add(OptionRow("Save mpv diagnostics", note = "Store this playback snapshot in the device’s Crash log.", action = {
                     val at = System.currentTimeMillis()
                     val details = native.diagnostics().entries.joinToString("\n") { (label, value) -> "$label · $value" }
@@ -178,7 +179,8 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
             add(
                 OptionRow(getString(R.string.pl_playback_stats_hud), huds[h].second, huds.map { it.second }, h, onPick = { i ->
                     config = config.copy(hud = huds[i].first)
-                    prefs.playbackConfig = config
+                    videoOnly.hud = null
+                    saveConfig()
                     handler.removeCallbacks(statsTicker)
                     handler.post(statsTicker)
                 }),
@@ -192,7 +194,7 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
             }
             add(speedRow)
             add(OptionRow("Seeking",if(SeekPreference.fast(config.seekMode))"Fast / nearby keyframe" else "Precise",listOf("Precise","Fast / nearby keyframe"),if(SeekPreference.fast(config.seekMode))1 else 0,
-                note="Resume positions and chapter/intro jumps stay precise.",onPick={config=config.copy(seekMode=if(it==1)"fast" else "precise");prefs.playbackConfig=config}))
+                note="Resume positions and chapter/intro jumps stay precise.",onPick={config=config.copy(seekMode=if(it==1)"fast" else "precise");saveConfig()}))
             if(!live) {
                 if(!trailer)add(OptionRow("Bookmarks",action={showBookmarks()}))
                 val modes=listOf("off","one","all");val mode=fileQueue?.repeat ?: if(p.repeatMode==Player.REPEAT_MODE_ONE)"one" else "off"
