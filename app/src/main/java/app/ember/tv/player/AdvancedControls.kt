@@ -113,6 +113,8 @@ class ControlsState {
     var nextEpisodes by mutableStateOf<List<Episode>>(emptyList())
     /** Which side sheet is open: null, "info", "audio", "episodes". */
     var sheet by mutableStateOf<String?>(null)
+    /** #541: set while a sheet shows one setting's choices; Back runs it to return to the sheet's list. */
+    var sheetBack: (() -> Unit)? = null
     var audioTracks by mutableStateOf<List<Pair<String, Boolean>>>(emptyList())
     /** Changes whenever the controls are shown again, so focus returns to Play. */
     var shownAt by mutableLongStateOf(0L)

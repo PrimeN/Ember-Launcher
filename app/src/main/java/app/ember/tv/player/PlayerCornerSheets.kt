@@ -64,6 +64,7 @@ import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -183,6 +184,10 @@ private fun SoundSheet(s: ControlsState, a: ControlsActions) {
     var open by remember { mutableStateOf<String?>(null) }
     var back by remember { mutableStateOf<String?>(null) }
     val row = listOfNotNull(dialogue, night).firstOrNull { it.title == open }
+    DisposableEffect(row) {
+        s.sheetBack = row?.let { r -> { open = null; back = r.title } }
+        onDispose { s.sheetBack = null }
+    }
     if (row != null) {
         SheetChoices(row) { open = null; back = row.title; s.optionsTick++ }
         return

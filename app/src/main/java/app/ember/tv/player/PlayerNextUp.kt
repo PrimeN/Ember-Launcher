@@ -39,6 +39,7 @@ internal fun PlayerActivity.playFile(media:QueueMedia) {
     closeMenu();controls.sheet=null;controls.details=null
     controls.localUri=media.uri.takeIf {it.startsWith("content://")}
     if(subsInitialized)subs.config=subConfigFor(prefs.subtitleConfig)
+    endVideoOnly()
     start(media.uri,media.title,emptyList(),media.title);refreshControlsTitle()
     platformSession?.nextAvailable(fileQueue?.let {it.index<it.items.lastIndex||it.repeat=="all"}==true)
 }
@@ -164,6 +165,7 @@ internal fun PlayerActivity.playNext() {
         controls.details = controls.details?.copy(episodeTitle = next.title.takeIf { it.isNotBlank() }, synopsis = null)
         refreshControlsTitle()
         nextEpisodeJob = null
+        endVideoOnly()
         start(stream.url!!, title, stream.subtitles, stream.info?.filename ?: stream.title.lineSequence().firstOrNull())
         val startedVisit = playbackVisit
         supplementarySubtitles = lifecycleScope.launch {

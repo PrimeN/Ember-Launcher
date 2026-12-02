@@ -43,3 +43,12 @@ internal fun PlayerActivity.forThisVideo(row: OptionRow): OptionRow = OptionRow(
     },
     action = row.action, toggle = row.toggle,
 )
+
+/** #540: the next video starts with the saved engine, stats HUD and normal speed again. */
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun PlayerActivity.endVideoOnly() {
+    videoOnly.engine?.let { saved -> if (saved != config.engine) { config = config.copy(engine = saved); playbackEngine?.mode(saved) } }
+    videoOnly.hud?.let { saved -> if (saved != config.hud) { config = config.copy(hud = saved); handler.removeCallbacks(statsTicker); handler.post(statsTicker) } }
+    videoOnly.engine = null; videoOnly.hud = null
+    if (speed != 1f) { speed = 1f; player?.setPlaybackSpeed(1f) }
+}

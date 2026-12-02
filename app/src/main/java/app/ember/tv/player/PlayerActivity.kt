@@ -537,7 +537,9 @@ class PlayerActivity : ComponentActivity() {
         }
         if (e.keyCode == KeyEvent.KEYCODE_BACK) {
             if (up) {
-                if (controls.sheet != null) controls.sheet = null else controls.visible = false
+                // #541: a sheet showing a setting's choices goes back to its list first.
+                val inner = controls.sheetBack
+                if (inner != null) inner() else if (controls.sheet != null) controls.sheet = null else controls.visible = false
             }
             return true
         }
