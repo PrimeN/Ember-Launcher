@@ -46,7 +46,12 @@ object TvProfile {
         avoidCodecs = buildSet { if (!caps.av1) add("AV1"); if (!caps.hevc) add("HEVC") },
         bestAudio = caps.lossless,
         maxSizeGb = maxSizeGb(speedMbps, runtimeMin),
+        language = tvLanguage(),
     )
+
+    /** #532: the TV's language (the app follows it), by its English name; English when it can't be named. */
+    fun tvLanguage(locale: java.util.Locale = java.util.Locale.getDefault()): String =
+        locale.getDisplayLanguage(java.util.Locale.ENGLISH).substringBefore(" ").takeIf { it.isNotBlank() && it != locale.language } ?: "English"
 
     /** The largest file that streams at 70% of [speedMbps] for [runtimeMin]; 0 (no limit) when either is unknown. */
     fun maxSizeGb(speedMbps: Double?, runtimeMin: Int?): Int {

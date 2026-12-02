@@ -26,6 +26,8 @@ data class PlayRules(
     val serverFirst: Boolean = true,
     /** Best for this TV: picture, codecs, sound and size follow this TV and its connection ([TvProfile]). */
     val forThisTv: Boolean = false,
+    /** #532: the language to play in, by English name ("French"); English is always accepted too. Null for no rule. */
+    val language: String? = null,
 ) {
     companion object {
         val CODECS = listOf("AV1", "HEVC", "VP9", "H.264")
@@ -34,6 +36,24 @@ data class PlayRules(
 }
 
 object PlayPicker {
+    private val notLanguages = setOf("Multi", "Dual Audio", "Dubbed")
+
+    /**
+     * #532: 3 in [language], 2 in English or several languages, 1 untagged (usually the original),
+     * 0 only in other languages. Always 1 without a language rule.
+     */
+    internal fun languageScore(s: StreamOption, language: String?): Int {
+        if (language == null) return 1
+        val tags = s.info?.languages.orEmpty()
+        val spoken = tags.filter { it !in notLanguages }.map { if (it == "Latino") "Spanish" else it }
+        return when {
+            language in spoken -> 3
+            "English" in spoken || "Multi" in tags || "Dual Audio" in tags -> 2
+            spoken.isEmpty() -> 1
+            else -> 0
+        }
+    }
+
     /** The source the Play button plays, or null when none meets the rules. */
     fun pick(addonSources: List<StreamOption>, serverSources: List<StreamOption>, r: PlayRules): StreamOption? {
         val maxRank = Quality.rank(r.maxQuality).takeIf { it > 0 } ?: 4
@@ -45,6 +65,7 @@ object PlayPicker {
             if (excludedCodecs.isNotEmpty() && s.codec.isNotBlank() && codecKey(s.codec) in excludedCodecs) return false
             if (r.maxSizeGb > 0 && (s.sizeGb ?: 0.0) > r.maxSizeGb) return false
             if (r.readyOnly && s.kind == SourceKind.UNCACHED) return false
+            if (languageScore(s, r.language) == 0) return false
             return true
         }
         fun hdrScore(s: StreamOption): Int {
@@ -65,7 +86,10 @@ object PlayPicker {
             "DD", "DD 5.1" -> 1
             else -> 0
         }
+        // A TV in another language plays its own language first; English and untagged copies after.
+        val ownFirst = r.language != null && r.language != "English"
         val order = compareByDescending<StreamOption> { if (r.serverFirst && it.serverRef != null) 1 else 0 }
+            .thenByDescending { if (ownFirst && languageScore(it, r.language) == 3) 1 else 0 }
             .thenByDescending { it.qualityRank }
             .thenByDescending { hdrScore(it) }
             .thenByDescending { audioScore(it) }
@@ -92,6 +116,7 @@ object PlayPicker {
                 excludedCodecs.isNotEmpty() && s.codec.isNotBlank() && codecKey(s.codec) in excludedCodecs -> "all use codecs you skip"
                 r.maxSizeGb > 0 && (s.sizeGb ?: 0.0) > r.maxSizeGb -> "all over ${r.maxSizeGb} GB"
                 r.readyOnly && s.kind == SourceKind.UNCACHED -> "none ready to play at once"
+                languageScore(s, r.language) == 0 -> "none in ${r.language ?: "English"}"
                 else -> "none matches your rules"
             }
         }.eachCount()
