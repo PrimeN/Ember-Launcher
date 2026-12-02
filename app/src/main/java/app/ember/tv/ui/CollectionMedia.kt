@@ -33,10 +33,11 @@ internal fun collectionMotionActive(): Boolean {
 @Composable
 internal fun CollectionImage(url: String, description: String?, modifier: Modifier = Modifier,
     animate: Boolean = false, alpha: Float = 1f, contentScale: ContentScale = ContentScale.Crop,
-    onSuccess: () -> Unit = {}, onError: () -> Unit = {}, onDrawable: (Drawable) -> Unit = {}) {
+    onSuccess: () -> Unit = {}, onError: () -> Unit = {}, onDrawable: (Drawable) -> Unit = {}, tile: Boolean = false) {
     val context = LocalContext.current
     val low = LocalRenderOptions.current.lowPower
-    val bound = CollectionMotion.imageBound(low)
+    // #543: tiles decode at tile size, so many more covers stay in memory while scrolling.
+    val bound = if (tile) CollectionMotion.tileBound(low) else CollectionMotion.imageBound(low)
     val allowed = animate && collectionMotionActive() && !LocalReduceMotion.current
     var settled by remember(url, allowed) { mutableStateOf(false) }
     var animationFailed by remember(url, allowed, bound) { mutableStateOf(false) }

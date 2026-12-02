@@ -17,6 +17,8 @@ object CollectionMotion {
     }
     fun kind(url: String?, videoHint: Boolean) = knownKind(url) ?: if (videoHint) CollectionMediaKind.VIDEO else CollectionMediaKind.IMAGE
     fun imageBound(lowPower: Boolean) = if (lowPower) 512 else 960
+    /** #543: covers on tiles, which are never wider than about 600 pixels even when focused. */
+    fun tileBound(lowPower: Boolean) = if (lowPower) 384 else 640
     fun imageCacheKey(animate: Boolean, lowPower: Boolean) = "${if (animate) "motion" else "still"}:${imageBound(lowPower)}"
     fun nextAttempt(url: String, attempt: Int) = if (knownKind(url) == null && attempt == 0) 1 else 2
 }

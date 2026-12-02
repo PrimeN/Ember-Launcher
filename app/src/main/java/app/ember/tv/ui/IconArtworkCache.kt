@@ -79,7 +79,8 @@ internal object IconArtworkCache {
 
     @Synchronized fun loader(context: Context): ImageLoader = images ?: context.imageLoader.newBuilder()
         .diskCache { disk }
-        .memoryCache { coil.memory.MemoryCache.Builder(context).maxSizePercent(.05).build() }
+        // #543: room for a few screens of covers, so scrolling back doesn't decode them again.
+        .memoryCache { coil.memory.MemoryCache.Builder(context).maxSizePercent(.12).build() }
         .respectCacheHeaders(true)
         .components { add(VersionInterceptor()) }
         .build().also { images = it }

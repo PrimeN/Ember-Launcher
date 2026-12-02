@@ -145,7 +145,7 @@ private fun FolderTile(f: CollectionFolder, size: Pair<Dp, Dp>, glow: Boolean, a
                 var coverFailed by remember(cover, animations) { mutableStateOf(false) }
                 when {
                     cover != null && !coverFailed && CollectionMotion.knownKind(cover) != CollectionMediaKind.VIDEO ->
-                        CollectionImage(cover, f.title, Modifier.fillMaxSize(), animate = motion && f.focusGifEnabled != false && animated == null, onError = { coverFailed = true }, onDrawable = { focusBackground.loaded(it, cover) })
+                        CollectionImage(cover, f.title, Modifier.fillMaxSize(), animate = motion && f.focusGifEnabled != false && animated == null, onError = { coverFailed = true }, onDrawable = { focusBackground.loaded(it, cover) }, tile = true)
                     !f.coverEmoji.isNullOrBlank() -> Text(f.coverEmoji, fontSize = 48.sp)
                     else -> Text(f.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
                 }

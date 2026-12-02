@@ -68,7 +68,7 @@ internal fun FolderPreview(f: CollectionFolder, height: Dp, modifier: Modifier =
     val cover = CollectionPreviews.folderCover(f)
     Box(modifier.height(height).width(height * CollectionPreviews.aspect(f)).clip(RoundedCornerShape(8.dp)).background(WashHi).alpha(if (dimmed) .45f else 1f),
         contentAlignment = Alignment.Center) {
-        if (cover != null) CollectionImage(cover, f.title, Modifier.fillMaxSize())
+        if (cover != null) CollectionImage(cover, f.title, Modifier.fillMaxSize(), tile = true)
         else Text(CollectionPreviews.mark(f.title, f.coverEmoji), color = Fg, fontSize = if (height < 70.dp) 16.sp else 26.sp, fontWeight = FontWeight.SemiBold)
         if (showTitle && !f.hideTitle && f.title.isNotBlank() && cover != null) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f)))).padding(horizontal = 5.dp, vertical = 3.dp)) {
@@ -92,7 +92,7 @@ internal fun CollectionPreviewCard(vm: HomeViewModel, c: MediaCollection, query:
             }
         }) {
         val cover = CollectionPreviews.cover(c)
-        if (cover != null) CollectionImage(cover, c.title, Modifier.fillMaxSize())
+        if (cover != null) CollectionImage(cover, c.title, Modifier.fillMaxSize(), tile = true)
         else Text(CollectionPreviews.mark(c.title, null), color = Fg, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -110,7 +110,7 @@ internal fun CollectionContentDialog(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(192.dp).height(108.dp).clip(RoundedCornerShape(10.dp)).background(WashHi), contentAlignment = Alignment.Center) {
                 val cover = CollectionPreviews.cover(c)
-                if (cover != null) CollectionImage(cover, c.title, Modifier.fillMaxSize())
+                if (cover != null) CollectionImage(cover, c.title, Modifier.fillMaxSize(), tile = true)
                 else Text(CollectionPreviews.mark(c.title, null), color = Fg, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
