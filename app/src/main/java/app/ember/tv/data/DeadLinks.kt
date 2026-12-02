@@ -40,6 +40,8 @@ object DeadLinks {
         val ordered = if (at < 0) streams else streams.drop(at + 1) + streams.take(at)
         val left = ordered.filter { ready(it) && it.url != failed && it.url !in dead }
         if (left.isEmpty()) return null
-        return rules?.takeIf { it.enabled }?.let { PlayPicker.pick(left, emptyList(), it) } ?: left.first()
+        // #535: with Best for this TV, never a source only in another language.
+        return rules?.takeIf { it.enabled }?.let { PlayPicker.pick(left, emptyList(), it) }
+            ?: left.firstOrNull { PlayPicker.languageScore(it, rules?.takeIf { r -> r.enabled }?.language) > 0 }
     }
 }

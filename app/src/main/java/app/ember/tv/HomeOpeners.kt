@@ -260,7 +260,7 @@ internal fun HomeViewModel.nextAfterDeadLink(): PlayRequest? {
     if (!playing.skipDeadLinks && !report.force) return null
     val d = details ?: return null
     if (d.meta.playbackKey(d.episode) != report.resumeKey || d.streams.none { it.url == report.url }) return null
-    val s = app.ember.tv.data.DeadLinks.next(d.streams, report.url, app.ember.tv.data.DeadLinks.deadFor(report.resumeKey), playerSettings.playRules)
+    val s = app.ember.tv.data.DeadLinks.next(d.streams, report.url, app.ember.tv.data.DeadLinks.deadFor(report.resumeKey), playerSettings.rulesFor(d))
     if (s == null) { showNotice("That source didn't work, and there's no other ready source to try."); return null }
     val req = playRequest(s) ?: return null
     showNotice("That source didn't work. Playing the next one: ${s.addonName} · ${s.qualityLabel}.")
