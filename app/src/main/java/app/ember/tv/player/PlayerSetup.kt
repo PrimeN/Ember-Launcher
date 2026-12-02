@@ -267,7 +267,9 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
 
         override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
             bandwidth = bitrateEstimate
-            app.ember.tv.data.ConnectionSpeed.record(applicationContext, bitrateEstimate)
+            // #537: only internet sources say how fast the connection is; your own servers and local files don't.
+            if (serverPlayback == null && serverRef == null && app.ember.tv.data.ConnectionSpeed.internet(currentUrl))
+                app.ember.tv.data.ConnectionSpeed.record(applicationContext, bitrateEstimate)
             if (totalLoadTimeMs > 0) loadSpeed = totalBytesLoaded * 8_000 / totalLoadTimeMs
         }
 
