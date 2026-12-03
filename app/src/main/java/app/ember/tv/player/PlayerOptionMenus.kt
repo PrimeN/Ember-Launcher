@@ -87,6 +87,14 @@ internal fun PlayerActivity.clock(ms: Long) = PlaybackErrors.clock(ms)
 /** The rows of a menu: "quick", "video", "audio" or "subtitles". */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
+    val rows = allOptionRows(which)
+    if (!live) return rows
+    // #546: live TV can't change speed or seek, and a whole-title soundtrack or subtitle file doesn't fit a channel.
+    val skip = setOf(getString(R.string.pl_playback_speed), "Seeking", "Load audio file", "Load subtitle file", "Subtitle speed", getString(R.string.pl_get_more))
+    return rows.filterNot { it.title in skip }
+}
+
+private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
     val p = player ?: return emptyList()
     val tracks = controls.audioTracks.ifEmpty { audioTracks() }
     val audioIdx = tracks.indexOfFirst { it.second }

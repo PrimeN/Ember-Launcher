@@ -87,7 +87,7 @@ class EmberXInterfaceTest {
             return app.ember.tv.player.PlayerInterfaces.customControls(style,live,trailer)
         }
         assertTrue(custom(InterfaceStyles.EMBER_X,"simple",false,false))
-        assertFalse(custom(InterfaceStyles.EMBER_X,"simple",true,false))
+        assertTrue(custom(InterfaceStyles.EMBER_X,"simple",true,false))
         assertFalse(custom(InterfaceStyles.EMBER_X,"simple",false,true))
         assertTrue(custom(InterfaceStyles.MODERN,"simple",false,false))
         assertTrue(custom(InterfaceStyles.MODERN,"advanced",false,false))

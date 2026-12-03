@@ -21,7 +21,7 @@ class PlayerInterfaceChoiceTest {
             assertTrue(PlayerInterfaces.customControls(style, false, false))
             assertEquals(if (style == PlayerInterfaces.EMBER_X) InterfaceStyles.EMBER_X else InterfaceStyles.MODERN,
                 PlayerInterfaces.layoutStyle(style))
-            assertFalse(PlayerInterfaces.customControls(style, true, false))
+            assertTrue(PlayerInterfaces.customControls(style, true, false))
             assertFalse(PlayerInterfaces.customControls(style, false, true))
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,7 +56,7 @@ import java.util.Date
 
 private val Ivory=Color(0xFFF8F3ED)
 private val Coal=Color(0xFF101012)
-private val ControlIds=listOf("back","rewind","play","forward","next","audio","subtitles","episodes","queue","settings","info")
+private val ControlIds=listOf("back","rewind","play","forward","next","audio","subtitles","episodes","guide","queue","settings","info")
 
 /** Saved Basic/Modern choices share transport behavior; only their presentation differs. */
 @Composable
@@ -122,16 +123,16 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                         }
                     })
                 Row(Modifier.fillMaxWidth()) {
-                    Text(time(if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position),color=Soft,fontSize=12.sp)
+                    Text(positionLabel(s,if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position),color=Soft,fontSize=12.sp)
                     Spacer(Modifier.weight(1f))
-                    Text(if(s.duration>0)time(s.duration) else "—:—",color=Soft,fontSize=12.sp)
+                    Text(endLabel(s),color=Soft,fontSize=12.sp)
                 }
                 @Composable fun transport() {
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                        control("rewind",Icons.Outlined.Replay10,stringResource(R.string.player_back_ten),enabled=s.duration>0){a.seekBy(-10_000)}
+                        if(!s.live)control("rewind",Icons.Outlined.Replay10,stringResource(R.string.player_back_ten),enabled=s.duration>0){a.seekBy(-10_000)}
                         control("play",if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                             stringResource(if(s.playing)R.string.player_pause else R.string.player_play),large=true,action=a.playPause)
-                        control("forward",Icons.Outlined.Forward30,stringResource(R.string.player_forward_thirty),enabled=s.duration>0){a.seekBy(30_000)}
+                        if(!s.live)control("forward",Icons.Outlined.Forward30,stringResource(R.string.player_forward_thirty),enabled=s.duration>0){a.seekBy(30_000)}
                         if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)control("next",Icons.Outlined.SkipNext,
                             stringResource(if(s.fileQueueLabel!=null)R.string.player_next_file else R.string.ui_next_episode),action=a.next)
                     }
@@ -145,6 +146,7 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                             rememberOrigin("subtitles");s.sheet=SUBTITLE_SHEET
                         }
                         if(s.fileQueueLabel!=null)control("queue",Icons.AutoMirrored.Outlined.FormatListBulleted,stringResource(R.string.player_queue),action=a.queue)
+                        else if(s.live)control("guide",Icons.Outlined.LiveTv,"Guide") { rememberOrigin("guide");a.guide() }
                         else if(s.nextEpisodes.isNotEmpty())control("episodes",Icons.AutoMirrored.Outlined.FormatListBulleted,stringResource(R.string.player_episodes)) {
                             rememberOrigin("episodes");s.sheet="episodes"
                         }

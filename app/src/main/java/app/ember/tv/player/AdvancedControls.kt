@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import app.ember.tv.R
 import app.ember.tv.ui.isEmberX
 import app.ember.tv.ui.EmberXColors
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -153,7 +154,22 @@ class ControlsState {
     var trickplay by mutableStateOf<app.ember.tv.mediaserver.Trickplay?>(null)
     /** #420: pictures read from a streamed file, when no server made thumbnails. */
     var streamThumbs by mutableStateOf<StreamSeekThumbs?>(null)
+    /** #546: live TV. The bar is the programme on now (from [liveStart]) and can't be moved. */
+    var live by mutableStateOf(false)
+    var liveStart by mutableLongStateOf(0L)
 }
+
+/** #546: the left time: elapsed, or on live TV the clock. */
+internal fun positionLabel(s: ControlsState, ms: Long): String = if (s.live) clock(s.liveStart + ms) else time(ms)
+
+/** #546: the right time: the length, or on live TV when the programme ends ("LIVE" without a guide). */
+internal fun endLabel(s: ControlsState, none: String = "—:—"): String = when {
+    s.live -> if (s.duration > 0) clock(s.liveStart + s.duration) else "LIVE"
+    s.duration > 0 -> time(s.duration)
+    else -> none
+}
+
+private fun clock(at: Long): String = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
 
 /** What the buttons do; PlayerActivity provides them. */
 class ControlsActions(
@@ -173,6 +189,8 @@ class ControlsActions(
     /** Quick choices outside the menus: an index into [ControlsState.audioTracks] / [ControlsState.subtitleOptions]. */
     val pickAudio: (Int) -> Unit = {},
     val pickSubtitle: (Int) -> Unit = {},
+    /** #546: live TV's guide. */
+    val guide: () -> Unit = {},
 )
 
 private val Scrim = Color(0xCC000000)
@@ -268,6 +286,8 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
             }
             .onKeyEvent { e ->
                 if(cinematic && s.duration<=0)return@onKeyEvent false
+                // #546: live TV can't be moved through.
+                if (s.live) return@onKeyEvent false
                 if (e.type != KeyEventType.KeyDown) {
                     if (e.type == KeyEventType.KeyUp && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.nativeKeyEvent.isCanceled && s.seekPreview >= 0f) {
                         a.seekBy((s.seekPreview * dur).toLong() - s.position)
@@ -490,23 +510,24 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
                     val episode=listOfNotNull(s.seasonEpisode,s.details?.episodeTitle).joinToString(" · ")
                     if(episode.isNotBlank())Text(episode,color=EmberXColors.Secondary,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
-                IconButton(Icons.Outlined.Info,"Details"){s.sheet=if(s.sheet=="info")null else "info"}
+                if(!s.live)IconButton(Icons.Outlined.Info,"Details"){s.sheet=if(s.sheet=="info")null else "info"}
             }
             Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(Icons.Outlined.Replay10,"Back 10 seconds"){a.seekBy(-10_000)}
+                if(!s.live)IconButton(Icons.Outlined.Replay10,"Back 10 seconds"){a.seekBy(-10_000)}
                 IconButton(if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,if(s.playing)"Pause" else "Play",big=true,
                     modifier=Modifier.focusRequester(play),onClick=a.playPause)
-                IconButton(Icons.Outlined.Forward10,"Forward 10 seconds"){a.seekBy(10_000)}
+                if(!s.live)IconButton(Icons.Outlined.Forward10,"Forward 10 seconds"){a.seekBy(10_000)}
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=32.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 SeekStripPlaced(s)
                 SeekBar(s,a)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text(time(if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position)+"  ·  "+time(s.duration),
+                    Text(positionLabel(s,if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position)+"  ·  "+endLabel(s,time(0)),
                         fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)IconButton(Icons.Outlined.SkipNext,if(s.fileQueueLabel!=null)"Next file" else "Next episode",onClick=a.next)
                     if(s.nextEpisodes.isNotEmpty())IconButton(Icons.AutoMirrored.Outlined.FormatListBulleted,"Episodes"){s.sheet=if(s.sheet=="episodes")null else "episodes"}
+                    if(s.live)IconButton(Icons.Outlined.LiveTv,"Guide",onClick=a.guide)
                     if(s.fileQueueLabel!=null)IconButton(Icons.AutoMirrored.Outlined.FormatListBulleted,"Queue",onClick=a.queue)
                     TrackButtons(s)
                     IconButton(Icons.Outlined.Settings,"Player settings"){a.openMenu("quick",null)}

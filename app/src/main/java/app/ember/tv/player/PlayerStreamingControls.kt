@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Pause
@@ -73,7 +74,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
             Column(Modifier.padding(start = 56.dp, top = 40.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     StreamingIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", { label = it }, onClick = a.close)
-                    StreamingIcon(Icons.Outlined.Replay, "Start over", { label = it }) { a.seekBy(-s.position) }
+                    if (!s.live) StreamingIcon(Icons.Outlined.Replay, "Start over", { label = it }) { a.seekBy(-s.position) }
                     if (s.nextEpisodes.isNotEmpty() || s.fileQueueNext)
                         StreamingIcon(Icons.Outlined.SkipNext, if (s.fileQueueLabel != null) "Next file" else "Next episode", { label = it }, onClick = a.next)
                 }
@@ -104,9 +105,9 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     StreamingIcon(if (s.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (s.playing) "Pause" else "Play", null,
                         Modifier.focusRequester(play), size = 52.dp, onClick = a.playPause)
-                    Text(time(if (s.seekPreview >= 0f) (s.seekPreview * s.duration).toLong() else s.position), fontSize = 17.sp, color = Color.White)
+                    Text(positionLabel(s, if (s.seekPreview >= 0f) (s.seekPreview * s.duration).toLong() else s.position), fontSize = 17.sp, color = Color.White)
                     Box(Modifier.weight(1f)) { SeekBar(s, a) }
-                    Text(if (s.duration > 0) time(s.duration) else "", fontSize = 17.sp, color = Color.White)
+                    Text(endLabel(s, ""), fontSize = 17.sp, color = Color.White)
                 }
                 // Sound and Subtitles are drop-ups: OK opens a short list above the button, and picking an
                 // entry applies it straight away. Back closes the list and returns to its button.
@@ -129,6 +130,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                         val current = if (on <= 0) "Off" else s.subtitleOptions[on].first
                         SheetChip("Subtitles", current, subtitleButton) { s.sheet = if (s.sheet == SUBTITLES) null else SUBTITLES }
                     }
+                    if (s.live) StreamingSquare(Icons.Outlined.LiveTv, "Guide", a.guide)
                     if (s.nextEpisodes.isNotEmpty()) StreamingSquare(Icons.AutoMirrored.Outlined.FormatListBulleted, "Episodes") { s.sheet = if (s.sheet == "episodes") null else "episodes" }
                     if (s.fileQueueLabel != null) StreamingSquare(Icons.AutoMirrored.Outlined.FormatListBulleted, "Queue", a.queue)
                     if (d != null) StreamingSquare(Icons.Outlined.Info, "Details") { s.sheet = if (s.sheet == "info") null else "info" }

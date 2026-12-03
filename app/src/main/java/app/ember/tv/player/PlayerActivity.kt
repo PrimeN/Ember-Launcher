@@ -365,7 +365,7 @@ class PlayerActivity : ComponentActivity() {
     internal var advanced = false
     internal var playerInterface = PlayerInterfaces.MODERN
     internal val playerLayoutStyle: String
-        get() = if (live || trailer) prefs.uiStyle else PlayerInterfaces.layoutStyle(playerInterface)
+        get() = if (trailer) prefs.uiStyle else PlayerInterfaces.layoutStyle(playerInterface)
     internal val hideControls = Runnable {
         // Paused, or with a list open, the controls stay.
         if (player?.isPlaying == true && controls.sheet == null) controls.visible = false else scheduleHide()
@@ -399,9 +399,28 @@ class PlayerActivity : ComponentActivity() {
         controls.playing = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)
         controls.buffering = p.playbackState == Player.STATE_BUFFERING
         controls.playbackSpeed = p.playbackParameters.speed
+        if (live) { updateLiveControls(); return }
         controls.position = p.currentPosition
         controls.duration = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         controls.buffered = p.bufferedPosition
+    }
+
+    /** #546: on live TV the bar is the programme on now, the title the channel, and the line under it now and next. */
+    private fun updateLiveControls() {
+        val now = System.currentTimeMillis()
+        val info = liveSession?.information(now)
+        val on = info?.now?.takeIf { it.stop > it.start && now in it.start until it.stop }
+        controls.live = true
+        if (on != null) {
+            controls.liveStart = on.start
+            controls.duration = on.stop - on.start
+            controls.position = now - on.start
+        } else {
+            controls.liveStart = now; controls.duration = 0L; controls.position = 0L
+        }
+        controls.buffered = controls.position
+        info?.channel?.name?.let { controls.title = it }
+        controls.seasonEpisode = listOfNotNull(on?.title, info?.next?.title?.let { "Next: $it" }).joinToString("  ·  ").ifBlank { null }
     }
 
     internal fun refreshControlsTitle() {
@@ -415,7 +434,7 @@ class PlayerActivity : ComponentActivity() {
     internal val controlActions by lazy {
         ControlsActions(
             playPause = { player?.let { it.playWhenReady = !it.playWhenReady }; showControls() },
-            seekBy = { d -> player?.let { p -> navigateSeek((p.currentPosition + d).coerceIn(0L, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))) }; showControls() },
+            seekBy = { d -> if (!live) player?.let { p -> navigateSeek((p.currentPosition + d).coerceIn(0L, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))) }; showControls() },
             skip = { doSkip() },
             openMenu = { which, tab -> openMenu(which, tab) },
             options = { which -> optionRows(which) },
@@ -439,6 +458,7 @@ class PlayerActivity : ComponentActivity() {
                 handler.postDelayed({ controls.audioTracks = audioTracks(); changed() }, 400)
                 showControls()
             },
+            guide = { controls.visible = false; openLiveGuide() },
             pickSubtitle = { i ->
                 subtitleActions.getOrNull(i)?.let { subsTouched = true; it() }
                 updateSubtitleSheet()
@@ -640,6 +660,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     internal val panelVisible: Boolean get() = ::panel.isInitialized && panel.isVisible
+    /** The controls (and any menu) are on screen, so the arrows move between them rather than change channel. */
+    private fun controlsShowing() = if (advanced) controls.visible || controls.menu != null || controls.sheet != null else view.isControllerFullyVisible
 
     /** What each row of the advanced Subtitles sheet does, in order. */
     internal var subtitleActions: List<() -> Unit> = emptyList()
@@ -654,8 +676,7 @@ class PlayerActivity : ComponentActivity() {
             if(event.action==KeyEvent.ACTION_UP)(if(event.keyCode==KeyEvent.KEYCODE_MEDIA_NEXT)fileQueue?.next() else fileQueue?.previous())?.let { playFile(it) }
             return true
         }
-        val unobstructed = !(::panel.isInitialized && panel.isVisible) &&
-            !(if (advanced) controls.visible else ::view.isInitialized && view.isControllerFullyVisible)
+        val unobstructed = !(::panel.isInitialized && panel.isVisible) && !controlsShowing()
         // #434: while the guide is open it has the remote.
         if (live && liveGuide.value != null && handleLiveGuideKey(event)) return true
         if (live && liveSession != null && unobstructed) {
@@ -695,9 +716,9 @@ class PlayerActivity : ComponentActivity() {
         // Live TV: channel up and down (and Up/Down while the controls are hidden) change channel.
         if (live && zapUrls.size > 1 && !(::panel.isInitialized && panel.isVisible)) {
             val up = event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP || event.keyCode == KeyEvent.KEYCODE_PAGE_UP ||
-                (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && !view.isControllerFullyVisible)
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && !controlsShowing())
             val down = event.keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN || event.keyCode == KeyEvent.KEYCODE_PAGE_DOWN ||
-                (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !view.isControllerFullyVisible)
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && !controlsShowing())
             if (up || down) {
                 if (event.action == KeyEvent.ACTION_UP) zap(if (up) 1 else -1)
                 return true
