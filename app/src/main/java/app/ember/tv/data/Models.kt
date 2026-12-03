@@ -51,6 +51,10 @@ data class Meta(
     val watched: Boolean? = null,
     /** Age certification, never the community/IMDb review score. */
     val ageRating: String? = null,
+    /** #569: the addon's IMDb rating ("7.8"), as Stremio catalogs give it. */
+    val imdbRating: String? = null,
+    /** #569: TMDB's audience score out of 10, for titles from TMDB (Discover, Explore). */
+    val tmdbScore: Double? = null,
     val adult: Boolean? = null,
     /** Optional normalized composition point for this exact background image, not a face-recognition result. */
     val backgroundFocusX: Float? = null,

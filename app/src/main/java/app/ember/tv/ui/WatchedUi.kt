@@ -24,6 +24,8 @@ internal data class WatchedUi(val showBadges:Boolean=false,val blurEpisodes:Bool
 internal val LocalWatchedUi=compositionLocalOf {WatchedUi()}
 /** #432: Ember's corner tags on posters; empty when they're off. */
 internal val LocalRibbonKinds=compositionLocalOf {emptySet<app.ember.tv.data.PosterRibbons.Kind>()}
+/** #568: which ribbon is the corner sash. */
+internal val LocalRibbonSash=compositionLocalOf {app.ember.tv.data.PosterRibbons.SASH_AUTO}
 /** #426: watched titles in this row are dimmed (Home's catalog and widget rows with "Dim"). */
 internal val LocalDimWatched=compositionLocalOf {false}
 

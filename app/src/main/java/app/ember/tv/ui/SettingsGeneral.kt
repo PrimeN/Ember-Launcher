@@ -345,13 +345,22 @@ internal fun PostersPage(vm: HomeViewModel, openKeys: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ToggleRow("Show ribbons", "Made from what Ember already knows about each title. They work offline and need no RPDB or other key, with or without rating posters.", vm.look.posterRibbons) { vm.look.updatePosterRibbons(!vm.look.posterRibbons) }
                 if (vm.look.posterRibbons) {
-                    Text("Which ribbons. Each poster shows the first of these that fits it, in this order:", color = Mute, fontSize = 13.sp)
+                    Text("Which ribbons, in this order:", color = Mute, fontSize = 13.sp)
                     ButtonRow(spacing = 10.dp) {
                         app.ember.tv.data.PosterRibbons.Kind.entries.forEach { k ->
                             Chip(k.label, selected = k in vm.look.ribbonKinds, maxLines = 1) { vm.look.toggleRibbonKind(k) }
                         }
                     }
-                    Text("New: released this year. Age rating, genre and running time appear when the addon gives them.", color = Mute, fontSize = 13.sp, modifier = Modifier.width(760.dp))
+                    // #568: one sash fits a corner; the other ribbons show as small tags under it.
+                    Text("Corner sash. The other ribbons show as small tags under it:", color = Mute, fontSize = 13.sp)
+                    ButtonRow(spacing = 10.dp) {
+                        val P = app.ember.tv.data.PosterRibbons
+                        (listOf(P.SASH_AUTO to "First that fits", P.SASH_NONE to "None, tags only") +
+                            P.Kind.entries.filter { it in vm.look.ribbonKinds }.map { it.id to it.label }).forEach { (id, label) ->
+                            Chip(label, selected = vm.look.ribbonSash == id, maxLines = 1) { vm.look.updateRibbonSash(id) }
+                        }
+                    }
+                    Text("New: released this year. Age rating, genre, running time and rating appear when the addon or TMDB gives them.", color = Mute, fontSize = 13.sp, modifier = Modifier.width(760.dp))
                 }
             }
         }

@@ -215,6 +215,7 @@ internal fun Root(
         app.ember.tv.ui.LocalWatchedUi provides app.ember.tv.ui.WatchedUi(vm.look.showWatchedBadges,vm.look.blurUnwatchedEpisodes,vm::isWatched,vm::isEpisodeWatched,ready=vm.watchedReady),
         app.ember.tv.ui.LocalCardFocusStyle provides vm.look.cardFocusStyle,
         app.ember.tv.ui.LocalRibbonKinds provides (if (vm.look.posterRibbons) vm.look.ribbonKinds else emptySet()),
+        app.ember.tv.ui.LocalRibbonSash provides vm.look.ribbonSash,
         app.ember.tv.ui.LocalTitleFocusColours provides vm.look.titleFocusColours,
         app.ember.tv.ui.LocalAppFocusGlow provides vm.look.appFocusGlow,
         app.ember.tv.ui.LocalProfileMenu provides app.ember.tv.ui.ProfileMenuConfig(

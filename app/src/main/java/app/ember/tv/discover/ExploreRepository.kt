@@ -328,7 +328,8 @@ SELECT ?awardLabel ?date ?forLabel ?won WHERE {
                 name = name, tmdbId = id, releaseInfo = date?.take(4), description = r.str("overview"),
                 poster = r.str("poster_path")?.let { "https://image.tmdb.org/t/p/w342$it" },
                 background = r.str("backdrop_path")?.let { "https://image.tmdb.org/t/p/w780$it" },
-                badge = if (votes > 0) "TMDB %.1f · %,d votes".format(java.util.Locale.US, score, votes) else null),
+                badge = if (votes > 0) "TMDB %.1f · %,d votes".format(java.util.Locale.US, score, votes) else null,
+                tmdbScore = score.takeIf { votes > 0 && it > 0 }),
                 r.arr("genre_ids").list().mapNotNull { (it as? JsonPrimitive)?.intOrNull }.toSet(), date,
                 r.dbl("popularity")?.takeIf { it.isFinite() } ?: 0.0, score, votes, r.bool("adult") == true)
         }

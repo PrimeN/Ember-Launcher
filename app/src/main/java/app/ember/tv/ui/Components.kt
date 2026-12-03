@@ -384,7 +384,7 @@ fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 1
                     }
                 }
                 // #476: the ribbon takes the top-right corner. #477: watched and saved are small icons top-left.
-                rememberRibbon(meta)?.let { PosterRibbon(it, Modifier.matchParentSize()) }
+                PosterRibbons(meta, Modifier.matchParentSize())
                 CornerMarks(LocalWatchedUi.current.badge(meta), saved, Modifier.align(Alignment.TopStart))
             }
         }
@@ -617,13 +617,37 @@ internal fun focusTint(color: Color): Color {
     return Color.hsv(hue, saturation, max.coerceAtLeast(0.88f))
 }
 
-/** #476: the ribbon for [meta], or null when ribbons are off or none applies. */
+/** #476, #568: the sash and tags for [meta]; null when ribbons are off or none applies. */
 @Composable
-internal fun rememberRibbon(meta: Meta): Pair<app.ember.tv.data.PosterRibbons.Kind, String>? {
+internal fun rememberRibbons(meta: Meta): Pair<Pair<app.ember.tv.data.PosterRibbons.Kind, String>?, List<Pair<app.ember.tv.data.PosterRibbons.Kind, String>>>? {
     val kinds = LocalRibbonKinds.current
     if (kinds.isEmpty()) return null
+    val sash = LocalRibbonSash.current
     val year = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
-    return remember(meta, kinds, year) { app.ember.tv.data.PosterRibbons.top(meta, kinds, year) }
+    return remember(meta, kinds, sash, year) { app.ember.tv.data.PosterRibbons.layout(meta, kinds, sash, year) }.takeIf { it.first != null || it.second.isNotEmpty() }
+}
+
+/** #568: the corner sash and, under it, the other ribbons as small tags. Fill the card with [modifier]. */
+@Composable
+internal fun PosterRibbons(meta: Meta, modifier: Modifier = Modifier) {
+    val (sash, tags) = rememberRibbons(meta) ?: return
+    sash?.let { PosterRibbon(it, modifier) }
+    if (tags.isEmpty()) return
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val base = minOf(maxWidth, maxHeight)
+        val top = if (sash != null) base * .52f else 6.dp
+        val shown = if (maxWidth < 120.dp) tags.take(2) else tags
+        Column(Modifier.align(Alignment.TopEnd).padding(top = top, end = 6.dp).clearAndSetSemantics { },
+            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            shown.forEach { (kind, text) ->
+                Row(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xE6101114)), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(3.dp).height(20.dp).background(ribbonEdge(kind)))
+                    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
+        }
+    }
 }
 
 /** Each ribbon's edge colour; "New" takes the theme's accent. */
@@ -635,6 +659,7 @@ private fun ribbonEdge(kind: app.ember.tv.data.PosterRibbons.Kind): Color = when
     app.ember.tv.data.PosterRibbons.Kind.GENRE -> Color(0xFFB37FEB)
     app.ember.tv.data.PosterRibbons.Kind.YEAR -> Color(0xFF9AA0A6)
     app.ember.tv.data.PosterRibbons.Kind.RUNTIME -> Color(0xFF2EC4B6)
+    app.ember.tv.data.PosterRibbons.Kind.RATING -> Color(0xFFF5C518)
 }
 
 /**

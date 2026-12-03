@@ -40,6 +40,9 @@ class LookState(
     var posterRibbons by mutableStateOf(prefs.posterRibbons);private set
     fun updatePosterRibbons(value:Boolean){posterRibbons=value;prefs.posterRibbons=value}
     var ribbonKinds by mutableStateOf(app.ember.tv.data.PosterRibbons.parse(prefs.ribbonKinds));private set
+    /** #568 */
+    var ribbonSash by mutableStateOf(prefs.ribbonSash);private set
+    fun updateRibbonSash(value:String){ribbonSash=value;prefs.ribbonSash=value}
     fun toggleRibbonKind(kind:app.ember.tv.data.PosterRibbons.Kind){
         ribbonKinds=if(kind in ribbonKinds)ribbonKinds-kind else ribbonKinds+kind
         prefs.ribbonKinds=app.ember.tv.data.PosterRibbons.write(ribbonKinds)

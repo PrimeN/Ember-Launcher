@@ -75,6 +75,10 @@ class Prefs(context: Context) {
     var ribbonKinds:String
         get()=runCatching {sp.read(PreferenceKeys.RIBBON_KINDS)}.getOrDefault("new,age,kind")
         set(value)=sp.edit {putString(PreferenceKeys.RIBBON_KINDS.name,value)}
+    /** #568 */
+    var ribbonSash:String
+        get()=runCatching {sp.read(PreferenceKeys.RIBBON_SASH)}.getOrDefault("auto")
+        set(value)=sp.edit {putString(PreferenceKeys.RIBBON_SASH.name,value)}
     var episodesLeft:Boolean
         get()=runCatching {sp.read(PreferenceKeys.EPISODES_LEFT)}.getOrDefault(true)
         set(value)=sp.edit {putBoolean(PreferenceKeys.EPISODES_LEFT.name,value)}

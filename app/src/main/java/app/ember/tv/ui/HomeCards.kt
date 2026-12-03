@@ -202,7 +202,7 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
                     }
                 }
                 // #476: the corner ribbon. #477: watched and saved are small icons top-left.
-                rememberRibbon(meta)?.let { PosterRibbon(it, Modifier.matchParentSize()) }
+                PosterRibbons(meta, Modifier.matchParentSize())
                 CornerMarks(LocalWatchedUi.current.badge(meta), saved, Modifier.align(Alignment.TopStart))
                 meta.safeProgress?.let { p ->
                     Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(3.dp).clip(CircleShape).background(Color(0x55FFFFFF))) {
