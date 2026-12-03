@@ -240,6 +240,10 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
         ToggleRow(stringResource(R.string.st_introdb_fallback), "When your server has no markers", c.introDb) {
             vm.playerSettings.updatePlaybackConfig { it.copy(introDb = !it.introDb) }
         }
+        // #562
+        ToggleRow("Parental advisory", "IMDb's parents guide (violence, profanity and more) in the top-left corner for a few seconds as a movie or episode starts.", c.parentalAdvisory) {
+            vm.playerSettings.updatePlaybackConfig { it.copy(parentalAdvisory = !it.parentalAdvisory) }
+        }
     }
         "audio-output" -> Section(stringResource(R.string.ui_audio_output), stringResource(R.string.ui_for_a_receiver_or_soundbar_over), id = "audio-output",
             info = paragraphs(stringResource(R.string.ui_dolby_truehd_dts_hd_and_atmos), stringResource(R.string.st_use_choose_myself_only_if_your) +

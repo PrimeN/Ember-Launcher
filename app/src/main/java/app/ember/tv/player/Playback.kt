@@ -72,6 +72,8 @@ data class PlaybackConfig(
     val audioDelayMs: Int = 0,
     /** Server intro and recap markers: "button" (show Skip), "auto" (skip by itself) or "off". */
     val skipIntro: String = "button",
+    /** #562: IMDb's parents guide in the top-left corner as a movie or episode starts. */
+    val parentalAdvisory: Boolean = true,
     /** Public IntroDB lookup only when server markers are absent; opt-in, and disabled together with Skip intro. */
     val introDb: Boolean = false,
     /** With a resume point: "ask" (Resume or Start over), "resume" or "start" (always from the beginning). */

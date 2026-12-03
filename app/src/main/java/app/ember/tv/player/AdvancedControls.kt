@@ -158,6 +158,9 @@ class ControlsState {
     var streamThumbs by mutableStateOf<StreamSeekThumbs?>(null)
     /** #546: live TV. The bar is the programme on now (from [liveStart]) and can't be moved. */
     var live by mutableStateOf(false)
+    /** #562: the parents guide for what's playing, and whether it's on screen now. */
+    var advisory by mutableStateOf<List<app.ember.tv.tracker.ParentsGuide.Entry>>(emptyList())
+    var advisoryShown by mutableStateOf(false)
     var liveStart by mutableLongStateOf(0L)
 }
 
@@ -207,6 +210,7 @@ fun AdvancedControls(s: ControlsState, a: ControlsActions) {
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerAccent provides s.accent) {
     Box(Modifier.fillMaxSize()) {
         StatsHud(s)
+        ParentalAdvisory(s)
         // Hidden under a menu, which sits in the same corner.
         if (s.menu == null && s.sheet == null) SkipPill(s, a)
         // #529: Sound, Subtitles and Episodes open from the corner like the settings menu; the controls fade out under them.

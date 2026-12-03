@@ -77,6 +77,9 @@ class PlayerActivity : ComponentActivity() {
     internal lateinit var positions: PositionStore
     internal lateinit var prefs: Prefs
     internal lateinit var item: TrackedItem
+    /** #562: the parental advisory has had its turn for this video. */
+    internal var advisoryDone = false
+    internal val hideAdvisory = Runnable { controls.advisoryShown = false }
 
     internal var resumeKey = ""
     internal var resumeFraction = -1f

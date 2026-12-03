@@ -377,6 +377,7 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             controls.playing = isPlaying
+            if (isPlaying) showAdvisory()
             // Paused by the user: show the controls (with the synopsis and cast).
             if (advanced && !isPlaying && !p.playWhenReady && p.playbackState == Player.STATE_READY) showControls()
             // Keep the screen on only while video plays, so a paused video lets the screensaver start.

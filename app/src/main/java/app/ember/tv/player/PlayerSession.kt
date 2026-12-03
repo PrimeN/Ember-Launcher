@@ -94,6 +94,7 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
     currentUrl = url
     triedAsHls = false
     showLiveBanner()
+    loadAdvisory()
     if (subsInitialized && !trailer) {
         subs.startSearch(
             url,
