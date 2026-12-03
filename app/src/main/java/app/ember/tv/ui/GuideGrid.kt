@@ -123,8 +123,14 @@ internal fun GuideGrid(
             onEntryHandled()
         }
     }
+    // #555: each list keeps its own guide position; opening one again, or the half hour turning while
+    // following now, starts at the current time rather than where it was hours ago.
+    LaunchedEffect(Unit) {
+        if (followLive || time < clock || GuideWindow.expired(start, clock)) { start = GuideWindow.start(clock); time = clock; followLive=true; scroll.scrollTo(0) }
+    }
     LaunchedEffect(clock) {
-        if (followLive && GuideWindow.expired(start, clock)) { start = GuideWindow.start(clock); time = clock; followLive=true;scroll.scrollTo(0) }
+        if (followLive && start != GuideWindow.start(clock)) { start = GuideWindow.start(clock); time = clock; followLive=true;scroll.scrollTo(0) }
+        else if (GuideWindow.expired(start, clock)) { start = GuideWindow.start(clock); time = clock; followLive=true;scroll.scrollTo(0) }
         else if(followLive)time=clock
     }
     LaunchedEffect(channelIndex) {
