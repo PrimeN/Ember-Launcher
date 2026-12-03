@@ -140,8 +140,31 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.appearancePage(vm: H
     lookKeys(tab, vm.look.uiStyle).forEach { key -> item(key = "look:$key") { AppearancePart(vm, key) } }
 }
 
+/**
+ * #570: every settings page ends with its Advanced options fold, holding what's rarely changed.
+ * [advanced] lists, by page, the item keys that go under it.
+ */
+internal object SettingsFolds {
+    const val KEY = "advanced-fold"
+    val advanced: Map<SettingsTab, Set<String>> = mapOf(
+        SettingsTab.SIZE to setOf("look:density", "look:screen_margins", "look:artwork", "look:focus-backgrounds"),
+        SettingsTab.REMOTE to setOf("look:auto-load"),
+        SettingsTab.POSTERS to setOf("look:row-addon-labels"),
+        SettingsTab.PLAY_BUTTON to setOf("stremio"),
+        SettingsTab.TRACKERS to setOf("trackersources"),
+        SettingsTab.SERVERS to setOf("server-presentation"),
+        SettingsTab.DEVICE_TOOLS to setOf("look:auto-load", "engineering", "system-access"),
+    )
+    /** The page's items in order: the everyday ones, the fold, then the advanced ones while it's open. */
+    fun order(keys: List<String>, advanced: Set<String>, open: Boolean): List<String> {
+        val rest = keys.filter { it in advanced }
+        if (rest.isEmpty()) return keys
+        return keys.filter { it !in advanced } + KEY + if (open) rest else emptyList()
+    }
+}
+
 @Composable
-private fun AppearancePart(vm: HomeViewModel, key: String) {
+internal fun AppearancePart(vm: HomeViewModel, key: String) {
     when (key) {
         // #151: on Appearance, beside the other labels, instead of at the bottom of Home layout.
         "navbar-tabs" -> TopMenuSection(vm)
@@ -452,52 +475,55 @@ internal fun LanguageChips(selected: String?, onPick: (String?) -> Unit) {
 // ---------------------------------------------------------------- Ratings
 
 internal fun LazyListScope.ratingsPage(vm: HomeViewModel, openKeys: () -> Unit) {
-    item(key = "ratingshead") {
-        Section(stringResource(R.string.ui_ratings), stringResource(R.string.ui_shown_on_title_screens_under_the)) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ToggleRow(stringResource(R.string.ui_show_ratings), null, vm.metadata.ratingsOn) { vm.metadata.updateRatingsOn(!vm.metadata.ratingsOn) }
-                Chip(stringResource(R.string.ui_api_keys)) { openKeys() }
-                Text(
-                    stringResource(R.string.ui_an_mdblist_key_gives_imdb_tmdb),
-                    color = Mute,
-                    fontSize = 13.sp,
-                    modifier = Modifier.width(760.dp),
-                )
-            }
+    item(key = "ratingshead") { RatingsPart(vm, openKeys) }
+}
+
+@Composable
+internal fun RatingsPart(vm: HomeViewModel, openKeys: () -> Unit) {
+    Section(stringResource(R.string.ui_ratings), stringResource(R.string.ui_shown_on_title_screens_under_the)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToggleRow(stringResource(R.string.ui_show_ratings), null, vm.metadata.ratingsOn) { vm.metadata.updateRatingsOn(!vm.metadata.ratingsOn) }
+            Chip(stringResource(R.string.ui_api_keys)) { openKeys() }
+            Text(
+                stringResource(R.string.ui_an_mdblist_key_gives_imdb_tmdb),
+                color = Mute,
+                fontSize = 13.sp,
+                modifier = Modifier.width(760.dp),
+            )
         }
     }
-    if (vm.metadata.ratingsOn) {
-        val list = vm.metadata.ratingSources
-        itemsIndexed(list, key = { _, s -> "rs:${s.id}" }) { i, s ->
-            @Suppress("UNUSED_VARIABLE")
-            val rev = vm.keysRev
-            val ready = when (s.id) {
-                "trakt" -> ApiKeys.get("TRAKT_CLIENT_ID").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
-                "metacritic", "tomatoes" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank() || ApiKeys.get("OMDB_API_KEY").isNotBlank()
-                "popcorn" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
-                "tmdb" -> ApiKeys.get("TMDB_API_KEY").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
-                else -> true
+}
+if (vm.metadata.ratingsOn) {
+    val list = vm.metadata.ratingSources
+    itemsIndexed(list, key = { _, s -> "rs:${s.id}" }) { i, s ->
+        @Suppress("UNUSED_VARIABLE")
+        val rev = vm.keysRev
+        val ready = when (s.id) {
+            "trakt" -> ApiKeys.get("TRAKT_CLIENT_ID").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
+            "metacritic", "tomatoes" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank() || ApiKeys.get("OMDB_API_KEY").isNotBlank()
+            "popcorn" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
+            "tmdb" -> ApiKeys.get("TMDB_API_KEY").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
+            else -> true
+        }
+        val on = s.id !in vm.metadata.ratingsOff
+        Row(
+            modifier = Modifier.width(860.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { RatingIcon(s, height = 26) }
+            Column(Modifier.weight(1f)) {
+                Text(s.label, fontSize = 16.sp)
+                Text(
+                    (if (ready) "" else "Not available yet. ") + s.needs,
+                    color = Mute,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            val on = s.id !in vm.metadata.ratingsOff
-            Row(
-                modifier = Modifier.width(860.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { RatingIcon(s, height = 26) }
-                Column(Modifier.weight(1f)) {
-                    Text(s.label, fontSize = 16.sp)
-                    Text(
-                        (if (ready) "" else "Not available yet. ") + s.needs,
-                        color = Mute,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                SwitchChip("", on) { vm.metadata.toggleRatingSource(s.id) }
-                MoveButton(s.label, i, list.lastIndex) { step -> vm.metadata.moveRatingSource(s.id, step) }
-            }
+            SwitchChip("", on) { vm.metadata.toggleRatingSource(s.id) }
+            MoveButton(s.label, i, list.lastIndex) { step -> vm.metadata.moveRatingSource(s.id, step) }
         }
     }
 }

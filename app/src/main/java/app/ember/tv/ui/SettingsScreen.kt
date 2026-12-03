@@ -186,6 +186,45 @@ fun SettingsScreen(vm: HomeViewModel) {
     var focusContent by remember {mutableStateOf(true)}
     fun openPage(page:SettingsTab) {location=SettingsLocation.open(page);lastTopic=page.host;focusContent=true}
     val openKeys = {searchTarget=null;returnToSearch=false;openPage(SettingsTab.KEYS)}
+    // #570: which pages' Advanced options are open; a search hit shows the page in full.
+    var foldsOpen by remember { mutableStateOf(emptySet<SettingsTab>()) }
+    fun foldOpen(t: SettingsTab) = t in foldsOpen || searchTarget != null
+    /** The item keys of a folded page, for rendering and for finding a search hit. */
+    fun foldedParts(t: SettingsTab): List<Pair<String, @Composable () -> Unit>>? = when (t) {
+        SettingsTab.SIZE, SettingsTab.PERFORMANCE -> (lookKeys(SettingsTab.SIZE, vm.look.uiStyle) + lookKeys(SettingsTab.PERFORMANCE, vm.look.uiStyle))
+            .map { k -> "look:$k" to @Composable { AppearancePart(vm, k) } }
+        SettingsTab.REMOTE -> lookKeys(SettingsTab.REMOTE, vm.look.uiStyle).map { k -> "look:$k" to @Composable { AppearancePart(vm, k) } }
+        SettingsTab.POSTERS -> lookKeys(SettingsTab.POSTERS, vm.look.uiStyle).map { k -> "look:$k" to @Composable { AppearancePart(vm, k) } } + listOf(
+            "posters" to @Composable { PostersPage(vm, openKeys) }, "ratingshead" to @Composable { RatingsPart(vm, openKeys) })
+        SettingsTab.PLAY_BUTTON -> listOf("playbutton" to @Composable { PlayButtonPage(vm) }, "stremio" to @Composable { StremioFormatPage(vm) })
+        SettingsTab.TRACKERS -> listOf(
+            "trackers" to @Composable {
+                Section(stringResource(R.string.ui_trackers), stringResource(R.string.ui_continue_watching_and_watchlists_come_from)) {
+                    vm.trackerMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp) }
+                }
+            },
+            "trackerstatus" to @Composable { SourceStatusButton("Tracker status", vm.trackerHealth, vm::retryTracker) },
+            "trackergrid" to @Composable { TrackersGrid(vm, openKeys) },
+            "trackersync" to @Composable { TrackerSyncCard(vm) },
+            "trackersources" to @Composable { TrackerSourcesCard(vm) },
+        )
+        SettingsTab.SERVERS -> listOf(
+            "serverstatus" to @Composable { SourceStatusButton("Media server status", vm.serverHealth, vm::retryServer) },
+            "servers" to @Composable { MediaServersSection(vm) },
+            "server-presentation" to @Composable { ServerPresentationSettings(vm) },
+        )
+        // #164: the remote's settings lead the page they joined; #463: what Ember changes on the TV itself.
+        SettingsTab.DEVICE_TOOLS -> lookKeys(SettingsTab.REMOTE, vm.look.uiStyle).map { k -> "look:$k" to @Composable { AppearancePart(vm, k) } } + listOf(
+            "device-tools" to @Composable { DeviceToolsSettings(vm) },
+            "engineering" to @Composable { EngineeringMenusSettings(vm) },
+            "system-access" to @Composable { SystemAccessPage(vm) },
+        )
+        else -> null
+    }
+    fun foldedOrder(t: SettingsTab): List<String>? = foldedParts(t)?.let { parts ->
+        val key = if (t == SettingsTab.PERFORMANCE) SettingsTab.SIZE else t
+        SettingsFolds.order(parts.map { it.first }, SettingsFolds.advanced[key].orEmpty(), foldOpen(key))
+    }
     LaunchedEffect(vm.look.settingsJump) {
         vm.look.settingsJump?.let {name->
             SettingsLocation.jump(name)?.let {location=it;lastTopic=it.page;focusContent=true;searchTarget=null;returnToSearch=false}
@@ -199,6 +238,21 @@ fun SettingsScreen(vm: HomeViewModel) {
         if (vm.backup.restartNeeded) {
             delay(900)
             restartApp(context)
+        }
+    }
+
+    /** #570: a page whose rarely used parts sit under Advanced options at its very bottom. */
+    fun LazyListScope.foldedPage(t: SettingsTab) {
+        val parts = foldedParts(t)?.toMap() ?: return
+        val key = if (t == SettingsTab.PERFORMANCE) SettingsTab.SIZE else t
+        val open = foldOpen(key)
+        val count = parts.keys.count { it in SettingsFolds.advanced[key].orEmpty() }
+        foldedOrder(t).orEmpty().forEach { k ->
+            if (k == SettingsFolds.KEY) item(key = "fold:${key.name}") {
+                AdvancedOptionsDivider(count, open, Modifier.settingsAnchor("advanced-options")) {
+                    foldsOpen = if (key in foldsOpen) foldsOpen - key else foldsOpen + key
+                }
+            } else parts[k]?.let { part -> item(key = k) { part() } }
         }
     }
 
@@ -222,28 +276,24 @@ fun SettingsScreen(vm: HomeViewModel) {
             // #318: the apps on Home and how they look, then folders, the Apps page and what is hidden.
             SettingsTab.HOME_TOOLS -> { item(key="home-apps"){HomeToolsPage(vm, HomeToolsPart.APPS)}; appearancePage(vm, SettingsTab.HOME_TOOLS); item(key="home-tools"){HomeToolsPage(vm, HomeToolsPart.FOLDERS)} }
             SettingsTab.HOME_EXTRAS -> { item(key = "screensaver") { ScreensaverSection(vm) }; item(key="home-extras"){HomeToolsPage(vm, HomeToolsPart.EXTRAS)}; item(key = "weather") { WeatherSection(vm) } }
-            SettingsTab.APPEARANCE, SettingsTab.REMOTE -> appearancePage(vm, tab)
-            // #463: size and spacing, then performance and focus effects.
-            SettingsTab.SIZE, SettingsTab.PERFORMANCE -> { appearancePage(vm, SettingsTab.SIZE); appearancePage(vm, SettingsTab.PERFORMANCE) }
-            SettingsTab.POSTERS -> {
-                // #463: how titles look: the details page, labels, then posters and the ratings on them.
-                appearancePage(vm, SettingsTab.POSTERS)
-                item(key = "posters") { PostersPage(vm, openKeys) }
-                ratingsPage(vm, openKeys)
-            }
+            SettingsTab.APPEARANCE -> appearancePage(vm, tab)
+            // #463: size and spacing, then performance and focus effects; how titles look; #570: each with its fold at the bottom.
+            SettingsTab.REMOTE, SettingsTab.SIZE, SettingsTab.PERFORMANCE, SettingsTab.POSTERS -> foldedPage(tab)
             // #463: where details come from, then where each title can be watched.
             SettingsTab.METADATA, SettingsTab.STREAMING -> { item(key = "metadata") { MetadataPage(vm, openKeys) }; streamingPage(vm, openKeys) }
             SettingsTab.WEATHER -> item(key = "weather") { WeatherSection(vm) }
             // #387: Simple shows the everyday options; a search hit shows the page in full.
             SettingsTab.PLAYER -> {
-                playerPage(vm, playerKeys(PLAYER_KEYS, vm.playerSettings.advanced, searchTarget), PLAYER_KEYS)
-                // #463: what counts as watched sits with the player that marks it.
+                val keys = playerKeys(PLAYER_KEYS, vm.playerSettings.advanced, searchTarget)
+                playerPage(vm, keys.takeWhile { it != PLAYER_MODE_KEY })
+                // #463: what counts as watched sits with the player that marks it; #570: above the Advanced fold.
                 item(key="watch-status") {WatchStatusSettings(vm)}
+                playerPage(vm, keys.dropWhile { it != PLAYER_MODE_KEY }, PLAYER_KEYS)
             }
             SettingsTab.AUDIO_VIDEO -> playerPage(vm, playerKeys(AUDIO_VIDEO_KEYS, vm.playerSettings.advanced, searchTarget), AUDIO_VIDEO_KEYS)
             SettingsTab.WATCH_STATUS -> item(key="watch-status") {WatchStatusSettings(vm)}
             // #463: which stream Play picks, then how the stream list shows them.
-            SettingsTab.PLAY_BUTTON -> { item(key = "playbutton") { PlayButtonPage(vm) }; item(key = "stremio") { StremioFormatPage(vm) } }
+            SettingsTab.PLAY_BUTTON -> foldedPage(tab)
             SettingsTab.ADDONS -> {
                 item(key = "addonstatus") { SourceStatusButton("Addon status", vm.catalogs.health.entries.values, vm.catalogs::retry) }
                 addonsPage(vm)
@@ -258,22 +308,7 @@ fun SettingsScreen(vm: HomeViewModel) {
             SettingsTab.HIDE_SOURCES -> item(key = "hide-sources") { HideSourcesSection(vm) }
             SettingsTab.SUBTITLES -> { playerPage(vm, LANGUAGE_KEYS); item(key = "subtitles") { SubtitlesPage(vm, openKeys) } }
             SettingsTab.LIVE -> item(key = "livetv") { LiveTvSettingsPage(vm) }
-            SettingsTab.TRACKERS -> {
-                item(key = "trackers") {
-                    Section(stringResource(R.string.ui_trackers), stringResource(R.string.ui_continue_watching_and_watchlists_come_from)) {
-                        vm.trackerMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp) }
-                    }
-                }
-                item(key = "trackerstatus") { SourceStatusButton("Tracker status", vm.trackerHealth, vm::retryTracker) }
-                item(key = "trackergrid") { TrackersGrid(vm, openKeys) }
-                item(key = "trackersources") { TrackerSourcesCard(vm) }
-                item(key = "trackersync") { TrackerSyncCard(vm) }
-            }
-            SettingsTab.SERVERS -> {
-                item(key = "serverstatus") { SourceStatusButton("Media server status", vm.serverHealth, vm::retryServer) }
-                item(key = "servers") { MediaServersSection(vm) }
-                item(key = "server-presentation") { ServerPresentationSettings(vm) }
-            }
+            SettingsTab.TRACKERS, SettingsTab.SERVERS -> foldedPage(tab)
             SettingsTab.PROFILES -> item(key = "profiles") { ProfilesPage(vm) }
             SettingsTab.KEYS -> {
                 item(key = "keyshead") { ApiKeysHeader(vm) }
@@ -285,14 +320,7 @@ fun SettingsScreen(vm: HomeViewModel) {
                 item(key = "defaulthome") { DefaultHomePage() }
             }
             SettingsTab.SYSTEM_ACCESS -> item(key = "system-access") { SystemAccessPage(vm) }
-            SettingsTab.DEVICE_TOOLS -> {
-                // #164: the remote's settings lead the page they joined.
-                appearancePage(vm, SettingsTab.REMOTE)
-                item(key = "device-tools") { DeviceToolsSettings(vm) }
-                item(key = "engineering") { EngineeringMenusSettings(vm) }
-                // #463: what Ember changes on the TV itself, beside the TV's own tools.
-                item(key = "system-access") { SystemAccessPage(vm) }
-            }
+            SettingsTab.DEVICE_TOOLS -> foldedPage(tab)
             SettingsTab.PHONE -> item(key = "phone") { PhoneSetupPage(vm) }
             SettingsTab.SCREENSAVER -> item(key = "screensaver") { ScreensaverSection(vm) }
             SettingsTab.BACKUP -> {
@@ -328,12 +356,13 @@ fun SettingsScreen(vm: HomeViewModel) {
     }
     val sectionIndex = searchTarget?.let { target ->
         val keys = when (tab) {
-            SettingsTab.APPEARANCE, SettingsTab.SIZE, SettingsTab.PERFORMANCE, SettingsTab.REMOTE -> lookKeys(tab, vm.look.uiStyle)
-            SettingsTab.PLAYER -> playerKeys(PLAYER_KEYS, vm.playerSettings.advanced, target)
+            SettingsTab.APPEARANCE -> lookKeys(tab, vm.look.uiStyle)
+            SettingsTab.SIZE, SettingsTab.PERFORMANCE, SettingsTab.REMOTE, SettingsTab.DEVICE_TOOLS ->
+                foldedOrder(tab).orEmpty().map { it.removePrefix("look:") }
+            SettingsTab.PLAYER -> playerKeys(PLAYER_KEYS, vm.playerSettings.advanced, target).let { k -> k.takeWhile { it != PLAYER_MODE_KEY } + "watch-status" + k.dropWhile { it != PLAYER_MODE_KEY } }
             SettingsTab.AUDIO_VIDEO -> playerKeys(AUDIO_VIDEO_KEYS, vm.playerSettings.advanced, target)
             SettingsTab.CACHE -> CACHE_KEYS
             SettingsTab.DEBUG -> SettingsMerges.diagnosticsKeys
-            SettingsTab.DEVICE_TOOLS -> lookKeys(SettingsTab.REMOTE, vm.look.uiStyle) + listOf("device-tools", "engineering")
             else -> emptyList()
         }
         keys.indexOf(target).takeIf { it >= 0 }
