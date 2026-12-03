@@ -7,6 +7,8 @@ import app.ember.tv.R
 import app.ember.tv.ui.isEmberX
 import app.ember.tv.ui.EmberXColors
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -191,6 +193,8 @@ class ControlsActions(
     val pickSubtitle: (Int) -> Unit = {},
     /** #546: live TV's guide. */
     val guide: () -> Unit = {},
+    /** #553: live TV's channel up (+1) and down (-1). */
+    val channel: (Int) -> Unit = {},
 )
 
 private val Scrim = Color(0xCC000000)
@@ -514,9 +518,11 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
             }
             Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.CenterVertically) {
                 if(!s.live)IconButton(Icons.Outlined.Replay10,"Back 10 seconds"){a.seekBy(-10_000)}
+                else IconButton(Icons.Outlined.KeyboardArrowDown,"Channel down"){a.channel(-1)}
                 IconButton(if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,if(s.playing)"Pause" else "Play",big=true,
                     modifier=Modifier.focusRequester(play),onClick=a.playPause)
                 if(!s.live)IconButton(Icons.Outlined.Forward10,"Forward 10 seconds"){a.seekBy(10_000)}
+                else IconButton(Icons.Outlined.KeyboardArrowUp,"Channel up"){a.channel(1)}
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=32.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 SeekStripPlaced(s)

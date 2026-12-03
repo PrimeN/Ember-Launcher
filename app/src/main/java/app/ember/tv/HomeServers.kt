@@ -84,6 +84,8 @@ internal fun HomeViewModel.startPlexLink() {
 }
 
 internal fun HomeViewModel.disconnectPlex() {
+    // #548: Plex live TV goes with the Plex account.
+    iptv.sources.firstOrNull { it.kind == app.ember.tv.iptv.PlexLive.KIND }?.let { iptv.remove(it.id) }
     linkTasks.cancel("plex")
     servers.plex.disconnect()
     plexConnected = false

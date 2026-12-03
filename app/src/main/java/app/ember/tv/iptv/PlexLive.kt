@@ -55,6 +55,35 @@ object PlexLive {
         return Login(token, client).also { guest = it to System.currentTimeMillis() }
     }
 
+    private const val HOST = "epg.provider.plex.tv"
+
+    /**
+     * #547: [upstream] with Plex channel links given the current sign-in when they're opened,
+     * so a guest sign-in that ran out since the list loaded doesn't stop the channel.
+     */
+    @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+    fun resolving(context: Context, upstream: androidx.media3.datasource.DataSource.Factory): androidx.media3.datasource.DataSource.Factory {
+        val app = context.applicationContext
+        return androidx.media3.datasource.ResolvingDataSource.Factory(upstream) { spec ->
+            val uri = spec.uri
+            if (uri.host != HOST || uri.getQueryParameter("X-Plex-Token") == null) spec
+            else {
+                // The loader thread: waiting here for a new guest sign-in is fine.
+                val token = runCatching { kotlinx.coroutines.runBlocking { login(app).token } }.getOrNull()
+                if (token == null) spec else spec.withUri(withToken(uri, token))
+            }
+        }
+    }
+
+    private fun withToken(uri: android.net.Uri, token: String): android.net.Uri {
+        val b = uri.buildUpon().clearQuery()
+        uri.queryParameterNames.forEach { name ->
+            if (name == "X-Plex-Token") b.appendQueryParameter(name, token)
+            else uri.getQueryParameters(name).forEach { b.appendQueryParameter(name, it) }
+        }
+        return b.build()
+    }
+
     /** True when the channels use your own Plex account rather than a guest login. */
     fun account(context: Context) = !Accounts(context).plexToken.isNullOrBlank()
 
@@ -95,19 +124,24 @@ object PlexLive {
     }
 
     /** What's on for [channels] between [from] and [to], from Plex's own guide. */
-    suspend fun guide(context: Context, channels: List<Channel>, from: Long, to: Long): ParsedEpg = coroutineScope {
+    suspend fun guide(context: Context, channels: List<Channel>, from: Long, to: Long,
+        have: Map<String, List<Programme>> = emptyMap()): ParsedEpg = coroutineScope {
         val login = login(context)
         val h = headers(login, login.client)
         val zone = ZoneId.systemDefault()
-        val days = generateSequence(Instant.ofEpochMilli(from).atZone(zone).toLocalDate()) { it.plusDays(1) }
+        fun days(start: Long) = generateSequence(Instant.ofEpochMilli(start).atZone(zone).toLocalDate()) { it.plusDays(1) }
             .takeWhile { !it.isAfter(Instant.ofEpochMilli(to).atZone(zone).toLocalDate()) }.toList()
         val gate = Semaphore(6)
         val ids = channels.mapNotNull { it.epgId }.distinct()
         val results = ids.map { grid ->
             async {
-                grid to days.flatMap { day ->
+                // #551: what's already loaded is kept; only the days after it are asked for.
+                val kept = have[grid].orEmpty().filter { it.stop > from && it.start < to }
+                val loadedTo = kept.maxOfOrNull { it.stop } ?: 0L
+                val fresh = if (loadedTo >= to - 12 * 3600_000L) emptyList() else days(maxOf(from, loadedTo)).flatMap { day ->
                     gate.withPermit { runCatching { airings(grid, day, h) }.getOrDefault(emptyList()) }
-                }.filter { it.stop > from && it.start < to }.distinctBy { it.start }.sortedBy { it.start }
+                }
+                grid to (kept + fresh).filter { it.stop > from && it.start < to }.distinctBy { it.start }.sortedBy { it.start }
             }
         }.awaitAll()
         ParsedEpg(programmes = results.filter { it.second.isNotEmpty() }.toMap(),

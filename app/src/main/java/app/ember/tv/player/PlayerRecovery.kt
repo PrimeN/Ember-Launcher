@@ -71,7 +71,8 @@ internal fun PlayerActivity.mediaSourceFactory(http: DefaultDataSource.Factory):
     // Nuvio Arc's AVI reader (OpenDML files over 1 GB, frame rate, DivX 3 reported, AC-3/DTS framing), under the DV factory.
     val dv = nuvioDolbyVision(app.ember.tv.player.nuvio.AviTrackFormatExtractorsFactory(defaults))
     // NuvioTV: an HLS playlist whose later segments lack H.264 SPS/PPS gets an init segment, so seeks and resumes start.
-    val hls = app.ember.tv.player.nuvio.HlsParameterSetInitDataSource.Factory(http)
+    // #547: Plex live TV channels get a current Plex sign-in as they're tuned.
+    val hls = app.ember.tv.player.nuvio.HlsParameterSetInitDataSource.Factory(app.ember.tv.iptv.PlexLive.resolving(applicationContext, http))
     val ass = assHandler
     val factory = if (nativeAssSubtitles && ass != null) {
         // Nuvio's libass path: ASS in Matroska and sidecar files go to libass.

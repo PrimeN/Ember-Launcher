@@ -225,6 +225,8 @@ class PlayerActivity : ComponentActivity() {
         internal var current: java.lang.ref.WeakReference<PlayerActivity>? = null
         const val EXTRA_LIVE_SESSION = "ember.liveSession"
         const val EXTRA_LIVE = "ember.live"
+        /** #554: the player in picture-in-picture, if any. */
+        @Volatile internal var inWindow: java.lang.ref.WeakReference<PlayerActivity>? = null
         const val EXTRA_ZAP_URLS = "ember.zapUrls"
         const val EXTRA_ZAP_NAMES = "ember.zapNames"
         const val EXTRA_ZAP_AGENTS = "ember.zapAgents"
@@ -298,12 +300,17 @@ class PlayerActivity : ComponentActivity() {
         if(pickingSidecar)return
         // Home (or another app) chosen by the user: the player closes when it stops (unless picture-in-picture).
         userLeft = true
-        val p = player ?: return
-        if (!config.pip || !p.isPlaying || !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        if (enterPip()) userLeft = false
+    }
+
+    /** Picture-in-picture, when it's on in Settings > Player and the TV has it; false when it didn't start. */
+    internal fun enterPip(): Boolean {
+        val p = player ?: return false
+        if (!config.pip || !p.isPlaying || !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
         val size = p.videoSize
         val ratio = if (size.width > 0 && size.height > 0) android.util.Rational(size.width, size.height) else android.util.Rational(16, 9)
         val safe = if (ratio.toFloat() in 0.42f..2.38f) ratio else android.util.Rational(16, 9)
-        runCatching { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(safe).build()) }.onSuccess { userLeft = false }
+        return runCatching { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(safe).build()) }.getOrDefault(false)
     }
 
     // ---- paused when the screensaver starts: stay open, so the video is still there afterwards ----
@@ -349,6 +356,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        // #554: one player at a time: a new one closes the one in the small window.
+        if (isInPictureInPictureMode) inWindow = java.lang.ref.WeakReference(this) else if (inWindow?.get() === this) inWindow = null
         if (!::view.isInitialized) return
         view.useController = !isInPictureInPictureMode && !advanced
         if (isInPictureInPictureMode) {
@@ -385,6 +394,8 @@ class PlayerActivity : ComponentActivity() {
     internal fun showControls() {
         if (!advanced || controls.menu != null) return
         updateControls()
+        // #550: the controls show the channel and programme, so the banner steps aside.
+        if (live) { handler.removeCallbacks(hideLiveBanner); liveBanner.value = null }
         if (!controls.visible) {
             // Sound and Subtitles lists (every design) show the current choices without opening a menu.
             controls.audioTracks = audioTracks(); updateSubtitleSheet()
@@ -459,6 +470,7 @@ class PlayerActivity : ComponentActivity() {
                 showControls()
             },
             guide = { controls.visible = false; openLiveGuide() },
+            channel = { d -> if (zapUrls.size > 1 || liveSession != null) { zap(d); showControls() } },
             pickSubtitle = { i ->
                 subtitleActions.getOrNull(i)?.let { subsTouched = true; it() }
                 updateSubtitleSheet()
@@ -653,6 +665,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inWindow?.get()?.takeIf { it !== this }?.endPlayback()
+        inWindow = null
         createPlayer(savedInstanceState)
         // #473: memory for the video; apps waiting in the background are closed, never this one.
         if (savedInstanceState == null && app.ember.tv.data.Prefs(this).freeMemoryOnPlay)
@@ -679,7 +693,8 @@ class PlayerActivity : ComponentActivity() {
         val unobstructed = !(::panel.isInitialized && panel.isVisible) && !controlsShowing()
         // #434: while the guide is open it has the remote.
         if (live && liveGuide.value != null && handleLiveGuideKey(event)) return true
-        if (live && liveSession != null && unobstructed) {
+        // #552: channel numbers work with the controls or a menu open too; Left opens the guide only when nothing is on screen.
+        if (live && liveSession != null && !panelVisible) {
             if (numberDigits.isNotEmpty() && event.keyCode in setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) {
                 if (event.action == KeyEvent.ACTION_UP) {
                     handler.removeCallbacks(commitNumber)
@@ -708,7 +723,7 @@ class PlayerActivity : ComponentActivity() {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) liveSession?.previous()?.let { tuneChannel(it.key) }
                 return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (unobstructed && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) openLiveGuide()
                 return true
             }
@@ -727,7 +742,8 @@ class PlayerActivity : ComponentActivity() {
         if (live && liveSession != null && event.keyCode == KeyEvent.KEYCODE_GUIDE) {
             if (event.action == KeyEvent.ACTION_UP) {
                 liveSession?.openGuide()
-                endPlayback()
+                // #554: with picture-in-picture on, the channel keeps playing in a small window over the guide.
+                if (!enterPip()) endPlayback()
             }
             return true
         }

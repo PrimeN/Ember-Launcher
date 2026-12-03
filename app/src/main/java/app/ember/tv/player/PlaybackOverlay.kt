@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,7 +58,7 @@ import java.util.Date
 
 private val Ivory=Color(0xFFF8F3ED)
 private val Coal=Color(0xFF101012)
-private val ControlIds=listOf("back","rewind","play","forward","next","audio","subtitles","episodes","guide","queue","settings","info")
+private val ControlIds=listOf("back","rewind","play","forward","next","audio","subtitles","episodes","guide","chdown","chup","queue","settings","info")
 
 /** Saved Basic/Modern choices share transport behavior; only their presentation differs. */
 @Composable
@@ -130,9 +132,11 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                 @Composable fun transport() {
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
                         if(!s.live)control("rewind",Icons.Outlined.Replay10,stringResource(R.string.player_back_ten),enabled=s.duration>0){a.seekBy(-10_000)}
+                        else control("chdown",Icons.Outlined.KeyboardArrowDown,"Channel down"){a.channel(-1)}
                         control("play",if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                             stringResource(if(s.playing)R.string.player_pause else R.string.player_play),large=true,action=a.playPause)
                         if(!s.live)control("forward",Icons.Outlined.Forward30,stringResource(R.string.player_forward_thirty),enabled=s.duration>0){a.seekBy(30_000)}
+                        else control("chup",Icons.Outlined.KeyboardArrowUp,"Channel up"){a.channel(1)}
                         if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)control("next",Icons.Outlined.SkipNext,
                             stringResource(if(s.fileQueueLabel!=null)R.string.player_next_file else R.string.ui_next_episode),action=a.next)
                     }

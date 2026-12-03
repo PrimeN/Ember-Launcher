@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Pause
@@ -75,6 +77,10 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                     StreamingIcon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", { label = it }, onClick = a.close)
                     if (!s.live) StreamingIcon(Icons.Outlined.Replay, "Start over", { label = it }) { a.seekBy(-s.position) }
+                    else {
+                        StreamingIcon(Icons.Outlined.KeyboardArrowUp, "Channel up", { label = it }) { a.channel(1) }
+                        StreamingIcon(Icons.Outlined.KeyboardArrowDown, "Channel down", { label = it }) { a.channel(-1) }
+                    }
                     if (s.nextEpisodes.isNotEmpty() || s.fileQueueNext)
                         StreamingIcon(Icons.Outlined.SkipNext, if (s.fileQueueLabel != null) "Next file" else "Next episode", { label = it }, onClick = a.next)
                 }

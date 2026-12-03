@@ -10,6 +10,7 @@ import android.widget.Toast
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal fun PlayerActivity.showLiveBanner() {
     if (!live) return
+    if (advanced && (controls.visible || controls.menu != null)) return
     liveBanner.value = liveSession?.information(System.currentTimeMillis())
     handler.removeCallbacks(hideLiveBanner)
     handler.postDelayed(hideLiveBanner, 5000)
@@ -59,7 +60,8 @@ internal fun PlayerActivity.zap(delta: Int) {
     applyChannelHeaders(zapIndex)
     liveBudget.reset()
     val name = zapNames.getOrNull(zapIndex).orEmpty()
-    Toast.makeText(this, name, Toast.LENGTH_SHORT).show()
+    // #549: a guide session shows the channel banner; only addon channels need the name here.
+    if (liveSession == null) Toast.makeText(this, name, Toast.LENGTH_SHORT).show()
     start(zapUrls[zapIndex], name, emptyList(), null)
 }
 

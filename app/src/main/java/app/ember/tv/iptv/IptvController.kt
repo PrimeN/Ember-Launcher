@@ -455,7 +455,10 @@ class IptvController(
             val now = System.currentTimeMillis()
             val from = now - 2 * 3600_000L - offset
             val to = now + 36 * 3600_000L - offset
-            val parsed = if (feed.url == PLEX_GUIDE) runCatching { PlexLive.guide(app, members, from, to) } else parseLock.withLock {
+            // #551: Plex's guide is read per channel: only channels you haven't hidden, and only the days not already loaded.
+            val parsed = if (feed.url == PLEX_GUIDE) runCatching {
+                PlexLive.guide(app, library.visible(members, enabled.mapTo(hashSetOf()) { it.id }), from, to, working[feed.id]?.programmes.orEmpty())
+            } else parseLock.withLock {
                 runCatching { ProviderRequests.read(sources.firstOrNull { "provider:${it.id}" == feed.id && it.kind == "xtream" }
                     ?.let { Xtream.budgetKey(it) } ?: "guide:${feed.id}", feed.url, feed.userAgent) {
                     Xmltv.parseDetailed(it, ids, names, from, to)
