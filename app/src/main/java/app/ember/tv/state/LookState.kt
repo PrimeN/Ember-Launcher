@@ -50,6 +50,9 @@ class LookState(
     /** #475 */
     var hideFinished by mutableStateOf(prefs.hideFinished);private set
     fun updateHideFinished(value:Boolean){hideFinished=value;prefs.hideFinished=value}
+    /** #556 */
+    var hideInCinemas by mutableStateOf(prefs.hideInCinemas);private set
+    fun updateHideInCinemas(value:Boolean){hideInCinemas=value;prefs.hideInCinemas=value}
     fun updateBlurUnwatchedEpisodes(value:Boolean){blurUnwatchedEpisodes=value;prefs.blurUnwatchedEpisodes=value}
     fun updateCardFocusStyle(value:String){cardFocusStyle=app.ember.tv.data.CardFocusStyle.normalize(value);prefs.cardFocusStyle=cardFocusStyle}
     var mediaFocusBackground by mutableStateOf(prefs.mediaFocusBackground); private set

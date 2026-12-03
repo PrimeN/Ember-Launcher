@@ -81,6 +81,10 @@ class Prefs(context: Context) {
     var watchedOnHome:String
         get()=runCatching {sp.read(PreferenceKeys.WATCHED_ON_HOME)}.getOrDefault("show").takeIf { it in setOf("show","dim","hide") } ?: "show"
         set(value)=sp.edit {putString(PreferenceKeys.WATCHED_ON_HOME.name,value)}
+    /** #556: leave films still only in cinemas out of Home and browsing. */
+    var hideInCinemas:Boolean
+        get()=runCatching {sp.read(PreferenceKeys.HIDE_IN_CINEMAS)}.getOrDefault(false)
+        set(value)=sp.edit {putBoolean(PreferenceKeys.HIDE_IN_CINEMAS.name,value)}
     /** #475: leave finished films and shows out while browsing. */
     var hideFinished:Boolean
         get()=runCatching {sp.read(PreferenceKeys.HIDE_FINISHED)}.getOrDefault(false)

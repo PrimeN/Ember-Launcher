@@ -194,7 +194,7 @@ internal fun HomeViewModel.buildHomeBlocks(): List<HomeViewModel.HomeBlock> = bu
                 } else if (HomeWidgets.isSection(id) && !profile.kids) {
                     widgets.list.firstOrNull { HomeWidgets.section(it.id) == id }?.let { w ->
                         if (w.source.provider == HomeWidgets.DEVICE) { deviceBlock(id, w)?.let(::add); return@let }
-                        val items = widgetItems(w).let { list -> if (look.watchedOnHome == "hide") list.filterNot(::isWatched) else list }
+                        val items = widgetItems(w).let { list -> if (look.watchedOnHome == "hide") list.filterNot(::isWatched) else list }.let(::notInCinemas)
                         // #437: a Spark row keeps Spark's own, current name unless you renamed the widget.
                         val spark = w.source.catalogId?.takeIf { w.source.provider == HomeWidgets.LIST && HomeWidgets.isSparkList(it) }
                         val title = spark?.let { s -> this@buildHomeBlocks.spark.rowFor(s)?.title?.takeIf { w.title.isBlank() || HomeWidgets.sparkLists.any { it.second == w.title } } } ?: w.title
@@ -235,7 +235,13 @@ internal fun HomeViewModel.buildHomeBlocks(): List<HomeViewModel.HomeBlock> = bu
  * episode is watched or it's marked watched; one you're part-way through stays.
  */
 internal fun HomeViewModel.unfinished(items: List<Meta>): List<Meta> =
-    if (!look.hideFinished) items else items.filterNot(::isWatched)
+    notInCinemas(if (!look.hideFinished) items else items.filterNot(::isWatched))
 
-internal fun HomeViewModel.withoutWatched(row: CatalogRow): CatalogRow =
-    if (look.watchedOnHome != "hide") row else row.copy(items = row.items.filterNot(::isWatched))
+/** #556: with "Hide films still in cinemas" on, those films leave Home and browsing. */
+internal fun HomeViewModel.notInCinemas(items: List<Meta>): List<Meta> =
+    if (!look.hideInCinemas) items else items.filterNot(app.ember.tv.data.InCinemas::contains)
+
+internal fun HomeViewModel.withoutWatched(row: CatalogRow): CatalogRow {
+    val shown = if (look.watchedOnHome != "hide") row else row.copy(items = row.items.filterNot(::isWatched))
+    return if (!look.hideInCinemas) shown else shown.copy(items = notInCinemas(shown.items))
+}

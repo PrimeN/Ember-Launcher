@@ -422,7 +422,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         else HeroBanner.items(from, source, ::homeTitleVisible)
     }
     internal val featuredRevision = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** #556: the films still only in cinemas, read once a day while the setting is on. */
+    fun refreshInCinemas() {
+        if (!look.hideInCinemas) return
+        viewModelScope.launch { app.ember.tv.data.InCinemas.refresh(getApplication(), prefs.watchRegion) }
+    }
+
     init {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) { refreshInCinemas() }
         // Dispatched, not immediate: it reads state declared further down this class.
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             // The catalog list's identity changes on every refresh; comparing it by value would
