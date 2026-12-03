@@ -282,6 +282,7 @@ object Legal {
             "Personal media servers",
             listOf(
                 Item("Plex", "Connects to your own Plex Media Server for personal media playback. Plex and Plex Media Server are trademarks of Plex, Inc. $APP is not affiliated with or endorsed by Plex.", "https://www.plex.tv"),
+                Item("Plex live TV", app.ember.tv.iptv.PlexLive.NOTICE, "https://www.plex.tv/live-tv-channels/"),
                 Item("Jellyfin", "Connects to your own Jellyfin server for personal media playback. Not affiliated with the Jellyfin project.", "https://jellyfin.org"),
                 Item("Emby", "Connects to your own Emby server for personal media playback. Emby is a trademark of Emby LLC; not affiliated with Emby.", "https://emby.media"),
             ),
