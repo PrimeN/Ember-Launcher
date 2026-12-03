@@ -94,6 +94,7 @@ internal fun PlayerActivity.optionRows(which: String): List<OptionRow> {
     return rows.filterNot { it.title in skip }
 }
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
     val p = player ?: return emptyList()
     val tracks = controls.audioTracks.ifEmpty { audioTracks() }
