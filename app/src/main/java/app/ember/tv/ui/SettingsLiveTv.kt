@@ -169,15 +169,9 @@ internal fun LiveTvSettingsPage(vm: HomeViewModel) {
 
         Section(stringResource(R.string.ui_add_a_source)) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Choice(listOf("m3u" to "M3U playlist link", "xtream" to "Xtream Codes login", app.ember.tv.iptv.PlexLive.KIND to "Plex live TV"), kind, "Type") { kind = it }
-                val plex = kind == app.ember.tv.iptv.PlexLive.KIND
-                if (plex) {
-                    val context = androidx.compose.ui.platform.LocalContext.current
-                    Note(if (app.ember.tv.iptv.PlexLive.account(context)) "Plex's free live channels and their guide, through your connected Plex account."
-                        else "Plex's free live channels and their guide. No Plex account is connected, so a guest Plex session is used.")
-                }
-                if (!plex) TextInput(name, { name = it }, "Name (optional), for example My provider")
-                if (plex) Unit else if (kind == "m3u") {
+                Choice(listOf("m3u" to "M3U playlist link", "xtream" to "Xtream Codes login"), kind, "Type") { kind = it }
+                TextInput(name, { name = it }, "Name (optional), for example My provider")
+                if (kind == "m3u") {
                     TextInput(url, { url = it }, "Playlist link, for example http://provider.tv/get.php?...", width = 760)
                 } else {
                     TextInput(url, { url = it }, "Server, for example http://provider.tv:8080", width = 760)
@@ -185,8 +179,8 @@ internal fun LiveTvSettingsPage(vm: HomeViewModel) {
                     TextInput(pass, { pass = it }, "Password", password = true)
                     Choice(listOf("ts" to "MPEG-TS (most compatible)", "m3u8" to "HLS"), format, "Streams") { format = it }
                 }
-                if (!plex) AdvancedOptionsDivider(2,advanced,Modifier.settingsAnchor("iptv-advanced")) {advanced=!advanced}
-                if (advanced && !plex) {
+                AdvancedOptionsDivider(2,advanced,Modifier.settingsAnchor("iptv-advanced")) {advanced=!advanced}
+                if (advanced) {
                     TextInput(epg, { epg = it }, "Guide (XMLTV) link, if not the provider's own", width = 760)
                     TextInput(agent, { agent = it }, "User agent, only if your provider asks for one", width = 760)
                 }

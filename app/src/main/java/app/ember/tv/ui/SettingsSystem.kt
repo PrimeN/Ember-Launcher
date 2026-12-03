@@ -467,6 +467,14 @@ internal fun MediaServersSection(vm: HomeViewModel) {
                         Chip(stringResource(R.string.st_switch_user)) { userAccount = null; choosingUser = true }
                         Chip(stringResource(R.string.ui_disconnect)) { vm.disconnectPlex() }
                     }
+                    // #545: Plex's free live channels, with Plex's guide, on the Live TV page.
+                    val plexLive = vm.iptv.sources.firstOrNull { it.kind == app.ember.tv.iptv.PlexLive.KIND }
+                    ToggleRow("Plex live TV", if (vm.iptvSetup.iptvAdding) "Loading Plex's channels…"
+                        else "Plex's free live channels and their guide on the Live TV page.", plexLive != null) {
+                        if (plexLive != null) vm.iptv.remove(plexLive.id)
+                        else vm.iptvSetup.addIptvSource(app.ember.tv.iptv.PlexLive.KIND, "", "", "", "", "", "", "ts") {}
+                    }
+                    vm.iptvSetup.iptvAddMessage?.takeIf { plexLive == null && !vm.iptvSetup.iptvAdding }?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
                 } else Chip(stringResource(R.string.ui_connect_plex)) { vm.startPlexLink() }
             }
 
