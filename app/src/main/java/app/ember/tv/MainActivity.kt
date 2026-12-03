@@ -251,6 +251,8 @@ class MainActivity : ComponentActivity() {
         app.ember.tv.remote.PhoneRemote.sync(this, vm, app.ember.tv.ui.phonePageAccent(vm.look.accent))
         app.ember.tv.ui.Art.update(this)
         app.ember.tv.ui.RemoteSounds.warm(this)
+        // #564: the films-in-cinemas list is read again once it's a day old, even if Ember never restarts.
+        vm.refreshInCinemas()
         if (!askedProfile) {
             askedProfile = true
             vm.profiles.askProfileIfWanted()
