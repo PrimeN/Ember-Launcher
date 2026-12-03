@@ -107,7 +107,7 @@ class PlexClient(private val accounts: Accounts,private val http:ServerHttp=Serv
             if (pin.isBlank()) "" else "?pin=${enc(pin)}", headers(token))
         return PlexHomeSession(user.id, user.name, PlexUsers.token(response))
     }
-    internal fun selectHomeUser(session: PlexHomeSession) { accounts.plexHome = session; refreshConnections() }
+    internal fun selectHomeUser(session: PlexHomeSession) { accounts.plexHome = session; app.ember.tv.iptv.PlexLive.forget(); refreshConnections() }
     /** Every server's movie and show libraries, a few at a time (#98), in the servers' order. */
     suspend fun libraries(onFailure:(Throwable)->Unit={}):List<ServerLibrary> = coroutineScope {
         val permits=Semaphore(4)

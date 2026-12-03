@@ -37,7 +37,7 @@ object PlexLive {
     private const val EPG = "https://epg.provider.plex.tv"
     private val http = ServerHttp()
 
-    private data class Login(val token: String, val client: String)
+    private data class Login(val token: String, val client: String, val guest: Boolean = false)
     @Volatile private var guest: Pair<Login, Long>? = null
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -59,7 +59,7 @@ object PlexLive {
         guest?.takeIf { System.currentTimeMillis() - it.second < 4 * 3600_000L }?.let { return it.first }
         val token = http.post("https://clients.plex.tv/api/v2/users/anonymous", null, headers(null, client)).str("authToken")
             ?: error("Plex didn't start a guest session. Connect your Plex account in Settings and try again.")
-        return Login(token, client).also { guest = it to System.currentTimeMillis() }
+        return Login(token, client, guest = true).also { guest = it to System.currentTimeMillis() }
     }
 
     private const val HOST = "epg.provider.plex.tv"
@@ -76,16 +76,27 @@ object PlexLive {
             if (uri.host != HOST || uri.getQueryParameter("X-Plex-Token") == null) spec
             else {
                 // The loader thread: waiting here for a new guest sign-in is fine.
-                val token = recentToken() ?: runCatching { kotlinx.coroutines.runBlocking { login(app).token } }.getOrNull()?.also { remember(it) }
+                val token = recentToken() ?: runCatching { kotlinx.coroutines.runBlocking { login(app) } }.getOrNull()?.also { remember(it) }?.token
                 if (token == null) spec else spec.withUri(withToken(uri, token))
             }
         }
     }
 
-    /** #565: a live channel re-reads its link every few seconds; the sign-in is looked up at most once a minute. */
-    @Volatile private var lastToken: Pair<String, Long>? = null
-    private fun recentToken(): String? = lastToken?.takeIf { System.currentTimeMillis() - it.second < 60_000L }?.first
-    private fun remember(token: String) { lastToken = token to System.currentTimeMillis() }
+    /**
+     * #565, #567: a live channel re-reads its link every few seconds, so the sign-in is remembered:
+     * your account's until it changes (disconnecting Plex or switching Plex user forgets it, and it's
+     * checked again every 12 hours), a guest one until it runs out.
+     */
+    private class Kept(val token: String, val until: Long)
+    @Volatile private var kept: Kept? = null
+    private fun recentToken(): String? = kept?.takeIf { System.currentTimeMillis() < it.until }?.token
+    private fun remember(login: Login) {
+        val now = System.currentTimeMillis()
+        kept = Kept(login.token, if (!login.guest) now + 12 * 3600_000L else (guest?.second ?: now) + 4 * 3600_000L)
+    }
+
+    /** #567: the Plex sign-in changed (disconnected, another Plex user): ask again next time. */
+    fun forget() { kept = null; guest = null }
 
     private fun withToken(uri: android.net.Uri, token: String): android.net.Uri {
         val b = uri.buildUpon().clearQuery()

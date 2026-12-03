@@ -73,6 +73,7 @@ internal fun HomeViewModel.refreshServers(force: Boolean = false, only: String? 
 }
 
 internal fun HomeViewModel.startPlexLink() {
+    app.ember.tv.iptv.PlexLive.forget()
     serverMessage = null
     runLink("plex", "Plex", { servers.plex.beginLink() }, { servers.plex.pollLink(it) }, { serverMessage = it }) {
         plexConnected = true
@@ -86,6 +87,7 @@ internal fun HomeViewModel.startPlexLink() {
 internal fun HomeViewModel.disconnectPlex() {
     // #548: Plex live TV goes with the Plex account.
     iptv.sources.firstOrNull { it.kind == app.ember.tv.iptv.PlexLive.KIND }?.let { iptv.remove(it.id) }
+    app.ember.tv.iptv.PlexLive.forget()
     linkTasks.cancel("plex")
     servers.plex.disconnect()
     plexConnected = false
