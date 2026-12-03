@@ -1,5 +1,7 @@
 package app.ember.tv.data
 
+import app.ember.tv.tracker.str
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.Collections
@@ -26,12 +28,37 @@ object PosterIds {
     /** A remembered answer: the IMDb id, "" for "TMDB has none", or null when not asked yet. */
     fun cached(key: String): String? = known[key]?.let { if (it == NONE) "" else it }
 
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<String?>>()
+
+    /**
+     * #557: one lookup per title however many cards ask; a failed lookup (TMDB busy, no network)
+     * is tried again twice and then on the next showing, and only "TMDB has no IMDb id" is remembered.
+     */
     suspend fun resolve(key: String): String? {
         cached(key)?.let { return it.ifEmpty { null } }
         val (type, id) = key.split(':').let { it[0] to it[1].toLongOrNull() }
         id ?: return null
-        val imdb = gate.withPermit { app.ember.tv.tracker.Tmdb.imdbFor(if (type == "movie") app.ember.tv.tracker.Kind.MOVIE else app.ember.tv.tracker.Kind.SHOW, id) }
-        known[key] = imdb ?: NONE
-        return imdb
+        val job = pending.computeIfAbsent(key) {
+            @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
+            kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    repeat(3) { attempt ->
+                        val answer = runCatching { gate.withPermit { lookup(type, id) } }
+                        answer.getOrNull()?.let { found -> known[key] = found.ifEmpty { NONE }; return@async found.ifEmpty { null } }
+                        kotlinx.coroutines.delay(1_500L * (attempt + 1))
+                    }
+                    null
+                } finally { pending.remove(key) }
+            }
+        }
+        return job.await()
+    }
+
+    /** The IMDb id, "" when TMDB has none; throws when TMDB couldn't be asked. */
+    private suspend fun lookup(type: String, id: Long): String {
+        val key = ApiKeys.get("TMDB_API_KEY").ifBlank { return "" }
+        val t = if (type == "movie") "movie" else "tv"
+        val j = app.ember.tv.tracker.Http.metadata("https://api.themoviedb.org/3/$t/$id/external_ids?api_key=$key")
+        return j.str("imdb_id")?.takeIf { it.startsWith("tt") }.orEmpty()
     }
 }

@@ -529,15 +529,22 @@ fun PosterImage(meta: Meta, modifier: Modifier = Modifier, config: app.ember.tv.
     val withIds = if (!lookedUp.isNullOrEmpty()) meta.copy(imdbId = lookedUp) else meta
     val enhanced = remember(withIds.id, withIds.imdbId, withIds.tmdbId, config, app.ember.tv.data.Posters.keyRev) { app.ember.tv.data.Posters.url(withIds, config) }
     var failed by remember(enhanced) { mutableStateOf(false) }
-    val model = if (enhanced != null && !failed) enhanced else meta.poster?.let { cardArt(it, wide = false, uhd = Art.uhd && !LocalRenderOptions.current.lowPower) }
-    ArtworkImage(
-        model = model,
-        description = meta.name,
-        contentScale = ContentScale.Crop,
-        modifier = modifier,
-        onError = { if (model == enhanced) failed = true },
-        onSuccess = { onImage(it, model.orEmpty()) },
-    )
+    // #557: rating-poster services make a poster on first request and can be slow or busy; a failed
+    // one is asked for twice more, the addon's poster showing meanwhile, before giving up on it.
+    var attempt by remember(enhanced) { mutableIntStateOf(0) }
+    var waiting by remember(enhanced) { mutableStateOf(false) }
+    if (waiting) LaunchedEffect(enhanced, attempt) { kotlinx.coroutines.delay(2_000L * attempt); waiting = false }
+    val model = if (enhanced != null && !failed && !waiting) enhanced else meta.poster?.let { cardArt(it, wide = false, uhd = Art.uhd && !LocalRenderOptions.current.lowPower) }
+    androidx.compose.runtime.key(attempt) {
+        ArtworkImage(
+            model = model,
+            description = meta.name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+            onError = { if (model == enhanced) { if (attempt < 2) { attempt++; waiting = true } else failed = true } },
+            onSuccess = { onImage(it, model.orEmpty()) },
+        )
+    }
 }
 
 /**
