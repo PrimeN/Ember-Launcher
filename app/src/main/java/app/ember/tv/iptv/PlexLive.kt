@@ -76,11 +76,16 @@ object PlexLive {
             if (uri.host != HOST || uri.getQueryParameter("X-Plex-Token") == null) spec
             else {
                 // The loader thread: waiting here for a new guest sign-in is fine.
-                val token = runCatching { kotlinx.coroutines.runBlocking { login(app).token } }.getOrNull()
+                val token = recentToken() ?: runCatching { kotlinx.coroutines.runBlocking { login(app).token } }.getOrNull()?.also { remember(it) }
                 if (token == null) spec else spec.withUri(withToken(uri, token))
             }
         }
     }
+
+    /** #565: a live channel re-reads its link every few seconds; the sign-in is looked up at most once a minute. */
+    @Volatile private var lastToken: Pair<String, Long>? = null
+    private fun recentToken(): String? = lastToken?.takeIf { System.currentTimeMillis() - it.second < 60_000L }?.first
+    private fun remember(token: String) { lastToken = token to System.currentTimeMillis() }
 
     private fun withToken(uri: android.net.Uri, token: String): android.net.Uri {
         val b = uri.buildUpon().clearQuery()
