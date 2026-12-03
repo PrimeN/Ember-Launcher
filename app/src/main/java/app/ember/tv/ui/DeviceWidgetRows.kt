@@ -212,7 +212,7 @@ internal fun LiveChannelsRow(vm: HomeViewModel, channels: List<app.ember.tv.iptv
                     if (now != null && now.stop > now.start) {
                         val done = ((iptv.clock - now.start).toFloat() / (now.stop - now.start)).coerceIn(0f, 1f)
                         Box(Modifier.fillMaxWidth().height(3.dp).background(Mute.copy(alpha = .3f), RoundedCornerShape(50))) {
-                            Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(androidx.compose.material3.MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
+                            Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(androidx.tv.material3.MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
                         }
                     }
                 }
