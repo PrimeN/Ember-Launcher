@@ -59,9 +59,8 @@ internal object FilterSteps {
         else -> "${q.fromYear}–${q.toYear}"
     }
     fun scoreSummary(q: ExploreQuery) = when {
-        q.minRating == null && q.maxRating == null -> "Any score"
-        q.maxRating == null -> "${q.minRating}+"
-        else -> "${q.minRating ?: 0.0}–${q.maxRating}"
+        q.minRating == null -> "Any score"
+        else -> "${q.minRating}+"
     }
     fun names(refs: List<ExploreRef>, none: String) = if (refs.isEmpty()) none else refs.joinToString(", ") { it.name }
 }
@@ -138,15 +137,14 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
                                         Chip("Any", draft.minRating == null && draft.maxRating == null) { draft = draft.copy(minRating = null, maxRating = null) }
                                         listOf(6.0, 7.0, 7.5, 8.0).forEach { m -> Chip("$m+", draft.minRating == m && draft.maxRating == null) { draft = draft.copy(minRating = m, maxRating = null) } }
                                     }
+                                    // #558: a minimum only, for the score and for the votes.
                                     StepSlider("At least", FilterSteps.minScore, FilterSteps.tenths(draft.minRating) ?: 0, FilterSteps::minLabel, width = 520.dp) { t ->
-                                        draft = draft.copy(minRating = t.takeIf { it > 0 }?.div(10.0))
-                                    }
-                                    StepSlider("At most", FilterSteps.maxScore, FilterSteps.tenths(draft.maxRating) ?: 100, FilterSteps::maxLabel, width = 520.dp) { t ->
-                                        draft = draft.copy(maxRating = t.takeIf { it < 100 }?.div(10.0))
+                                        draft = draft.copy(minRating = t.takeIf { it > 0 }?.div(10.0), maxRating = null)
                                     }
                                     Text(stringResource(R.string.tx_votes_needed_for_highest_rated), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                    StepSlider("Movies", FilterSteps.movieVotes, draft.minMovieVotes, FilterSteps::votesLabel, width = 520.dp) { draft = draft.copy(minMovieVotes = it) }
-                                    StepSlider("Shows", FilterSteps.showVotes, draft.minTvVotes, FilterSteps::votesLabel, width = 520.dp) { draft = draft.copy(minTvVotes = it) }
+                                    StepSlider("At least", FilterSteps.movieVotes, FilterSteps.movieVotes.lastOrNull { it <= draft.minMovieVotes } ?: 0, FilterSteps::votesLabel, width = 520.dp) {
+                                        draft = draft.copy(minMovieVotes = it, minTvVotes = it)
+                                    }
                                     Hint("TMDB audience score out of 10. Vote minimums keep tiny samples from leading Highest rated.")
                                 }
                                 "Streaming" -> {
@@ -195,7 +193,7 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
                         PrimaryButton(if (active == 0) "Show results" else "Show results · $active ${if (active == 1) "filter" else "filters"}", Modifier.testTag("filters_apply")) {
                             val (from, to) = FilterSteps.ordered(draft.fromYear, draft.toYear)
                             val value = draft.copy(fromYear = from, toYear = to,
-                                allGenres = draft.allGenres && draft.genres.size > 1, bestPicture = draft.bestPicture && draft.oscars != OscarMode.ANY)
+                                allGenres = draft.allGenres && draft.genres.size > 1, bestPicture = draft.bestPicture && draft.oscars != OscarMode.ANY, maxRating = null)
                             error = value.error()
                             if (error == null) onApply(value)
                         }
