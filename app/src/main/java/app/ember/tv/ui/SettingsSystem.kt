@@ -475,6 +475,8 @@ internal fun MediaServersSection(vm: HomeViewModel) {
                         else vm.iptvSetup.addIptvSource(app.ember.tv.iptv.PlexLive.KIND, "", "", "", "", "", "", "ts") {}
                     }
                     vm.iptvSetup.iptvAddMessage?.takeIf { plexLive == null && !vm.iptvSetup.iptvAdding }?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp) }
+                    // #559
+                    Text(app.ember.tv.iptv.PlexLive.NOTICE, color = Mute, fontSize = 12.sp, lineHeight = 16.sp)
                 } else Chip(stringResource(R.string.ui_connect_plex)) { vm.startPlexLink() }
             }
 

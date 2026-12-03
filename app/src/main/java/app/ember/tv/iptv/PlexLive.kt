@@ -27,6 +27,13 @@ import java.time.ZoneId
  */
 object PlexLive {
     const val KIND = "plex"
+
+    /** #559: shown with the Plex live TV setting. */
+    const val NOTICE = "Plex live TV channels and their guide are provided by Plex and its content partners, and are streamed " +
+        "straight from Plex to this TV through your Plex account (or a Plex guest session). All rights in the channels, " +
+        "programmes, logos and guide belong to Plex and the content owners. Ember isn't affiliated with or endorsed by Plex; " +
+        "it doesn't host, record, store, change or redistribute these streams, and only plays them on this TV as the Plex app would. " +
+        "Plex's terms of service apply, and which channels are available depends on Plex and your region."
     private const val EPG = "https://epg.provider.plex.tv"
     private val http = ServerHttp()
 
