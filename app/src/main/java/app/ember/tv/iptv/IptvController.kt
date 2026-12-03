@@ -253,18 +253,20 @@ class IptvController(
 
     /** Adds a source after checking it works. Returns an error message, or null when added. */
     suspend fun add(kind: String, name: String, url: String, username: String, password: String, epgUrl: String, userAgent: String, format: String): String? {
-        val u = url.trim()
+        val plex = kind == PlexLive.KIND
+        if (plex && sources.any { it.kind == PlexLive.KIND }) return "Plex live TV is already one of your sources."
+        val u = if (plex) "plex" else url.trim()
         if (u.isBlank()) return if (kind == "xtream") "Enter the server address." else "Enter the playlist link."
         if (kind == "xtream" && (username.isBlank() || password.isBlank())) return "Enter the username and password."
         val s = IptvSource(
             id = UUID.randomUUID().toString().take(8),
-            name = name.trim().ifBlank { if (kind == "xtream") Xtream.base(IptvSource("", "", kind, u)).substringAfter("://").substringBefore('/') else "Playlist ${sources.size + 1}" },
+            name = name.trim().ifBlank { if (plex) "Plex live TV" else if (kind == "xtream") Xtream.base(IptvSource("", "", kind, u)).substringAfter("://").substringBefore('/') else "Playlist ${sources.size + 1}" },
             kind = kind,
             url = if (kind == "m3u" && !u.startsWith("http")) "http://$u" else u,
             username = username.trim(),
             password = password,
-            epgUrl = epgUrl.trim(),
-            userAgent = userAgent.trim(),
+            epgUrl = if (plex) "" else epgUrl.trim(),
+            userAgent = if (plex) "" else userAgent.trim(),
             streamFormat = format,
         )
         if (kind == "xtream") Xtream.check(s)?.let { return it }
@@ -346,7 +348,10 @@ class IptvController(
 
     /** Channels (and the playlist's guide link) for one source. */
     private suspend fun load(s: IptvSource, interactive: Boolean = false): Pair<List<Channel>, String?> = withContext(Dispatchers.IO) {
-        if (s.kind == "xtream") {
+        if (s.kind == PlexLive.KIND) {
+            // #544: Plex's own channels; the guide comes from Plex too (see loadGuide).
+            PlexLive.channels(app, s) to PLEX_GUIDE
+        } else if (s.kind == "xtream") {
             Xtream.channels(s, interactive) to Xtream.epgUrl(s)
         } else {
             val p = ProviderRequests.read(s.id, s.url, s.userAgent, interactive) {
@@ -450,7 +455,7 @@ class IptvController(
             val now = System.currentTimeMillis()
             val from = now - 2 * 3600_000L - offset
             val to = now + 36 * 3600_000L - offset
-            val parsed = parseLock.withLock {
+            val parsed = if (feed.url == PLEX_GUIDE) runCatching { PlexLive.guide(app, members, from, to) } else parseLock.withLock {
                 runCatching { ProviderRequests.read(sources.firstOrNull { "provider:${it.id}" == feed.id && it.kind == "xtream" }
                     ?.let { Xtream.budgetKey(it) } ?: "guide:${feed.id}", feed.url, feed.userAgent) {
                     Xmltv.parseDetailed(it, ids, names, from, to)
@@ -503,5 +508,7 @@ class IptvController(
         const val FAVOURITES = "★ Favourites"
         const val RECENT = "Recently watched"
         const val ALL = "All channels"
+        /** #544: the guide "link" of a Plex live TV source; its guide is read from Plex directly. */
+        const val PLEX_GUIDE = "plex://guide"
     }
 }
