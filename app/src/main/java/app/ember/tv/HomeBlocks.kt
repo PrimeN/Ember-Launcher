@@ -194,6 +194,10 @@ internal fun HomeViewModel.buildHomeBlocks(): List<HomeViewModel.HomeBlock> = bu
                 } else if (HomeWidgets.isSection(id) && !profile.kids) {
                     widgets.list.firstOrNull { HomeWidgets.section(it.id) == id }?.let { w ->
                         if (w.source.provider == HomeWidgets.DEVICE) { deviceBlock(id, w)?.let(::add); return@let }
+                        if (w.source.provider == HomeWidgets.LIVE) {
+                            liveWidgetChannels(w).takeIf { it.isNotEmpty() }?.let { add(HomeViewModel.HomeBlock.Channels(id, w.title, it, w)) }
+                            return@let
+                        }
                         val items = widgetItems(w).let { list -> if (look.watchedOnHome == "hide") list.filterNot(::isWatched) else list }.let(::notInCinemas)
                         // #437: a Spark row keeps Spark's own, current name unless you renamed the widget.
                         val spark = w.source.catalogId?.takeIf { w.source.provider == HomeWidgets.LIST && HomeWidgets.isSparkList(it) }

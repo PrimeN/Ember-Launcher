@@ -245,6 +245,10 @@ internal fun Root(
             // Search and Live TV paint their own theme-coloured background (#120, #137), not the focused tile's.
             enabled = vm.details == null && tab != NavTabs.SEARCH && tab != NavTabs.LIVE,
             glow = app.ember.tv.data.FocusBackground.glowPage(vm.look.mediaFocusBackground, tab, vm.look.uiStyle == app.ember.tv.data.InterfaceStyles.LIGHT)) {
+            // #560: a channel picked on a Home widget plays like one picked on the Live TV page.
+            androidx.compose.runtime.LaunchedEffect(vm.playChannelRequest) {
+                vm.playChannelRequest?.let { (list, index) -> vm.playChannelRequest = null; onPlayChannel(list, index) }
+            }
             RootContent(vm, tab, onTab, onLaunch, onPlay, onPlayWith, onOpenOffer, onPlayTrailer, onPlayChannel)
         }
         }

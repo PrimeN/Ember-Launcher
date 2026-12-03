@@ -307,6 +307,9 @@ fun ModernHome(
                     is HomeViewModel.HomeBlock.Inputs -> ModernSection(b.title) {
                         TvInputsRow(vm, b.inputs) { onAmbient(null) }
                     }
+                    is HomeViewModel.HomeBlock.Channels -> ModernSection(b.title) {
+                        LiveChannelsRow(vm, b.channels) { onAmbient(null) }
+                    }
                     is HomeViewModel.HomeBlock.AppMedia -> ModernSection(b.title) {
                         AppMediaRow(vm, b.items, onLaunch) { onAmbient(null) }
                     }

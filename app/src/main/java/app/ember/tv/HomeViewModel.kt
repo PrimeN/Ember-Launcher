@@ -422,6 +422,35 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         else HeroBanner.items(from, source, ::homeTitleVisible)
     }
     internal val featuredRevision = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** #560: a channel chosen on Home, for the main screen to start. */
+    var playChannelRequest by mutableStateOf<Pair<List<app.ember.tv.iptv.Channel>, Int>?>(null)
+
+    /** #560: Live TV is on and has channels, so channels can be picked for a widget. */
+    val liveWidgetsAvailable: Boolean get() = featureOn(app.ember.tv.data.Features.LIVE) && iptv.hasSources && iptv.visibleChannels.isNotEmpty()
+
+    /** #560: the channels a live TV widget shows. */
+    fun liveWidgetChannels(w: HomeWidget): List<app.ember.tv.iptv.Channel> {
+        if (!featureOn(app.ember.tv.data.Features.LIVE)) return emptyList()
+        val id = w.source.catalogId ?: return emptyList()
+        val c = iptv
+        val list = when {
+            id == HomeWidgets.LIVE_FAVOURITES -> c.channelsIn(IptvController.FAVOURITES)
+            id == HomeWidgets.LIVE_RECENT -> c.channelsIn(IptvController.RECENT)
+            id == HomeWidgets.LIVE_ALL -> c.visibleChannels
+            id.startsWith("group:") -> c.channelsIn(id.removePrefix("group:"))
+            id.startsWith("list:") -> c.library.listChannels(id.removePrefix("list:"), c.visibleChannels)
+            else -> emptyList()
+        }
+        return list.take(w.limit)
+    }
+
+    /** #560: what a live TV widget can show: the built-in choices, then categories and your lists. */
+    fun liveWidgetChoices(): List<Pair<String, String>> = buildList {
+        add(HomeWidgets.LIVE_FAVOURITES to "Favourite channels"); add(HomeWidgets.LIVE_RECENT to "Recently watched channels"); add(HomeWidgets.LIVE_ALL to "All channels")
+        iptv.library.lists.forEach { add("list:${it.id}" to it.name) }
+        iptv.groups.forEach { add("group:$it" to it) }
+    }
+
     /** #556: the films still only in cinemas, read once a day while the setting is on. */
     fun refreshInCinemas() {
         if (!look.hideInCinemas) return
@@ -980,6 +1009,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         data class AppMediaPermission(override val key: String, val title: String) : HomeBlock
         /** #467: "TV inputs" widget: HDMI, AV and other inputs as tiles. */
         data class Inputs(override val key: String, val title: String, val inputs: List<app.ember.tv.device.DeviceInput>, val widget: HomeWidget) : HomeBlock
+        /** #560: live TV channels with what's on now. */
+        data class Channels(override val key: String, val title: String, val channels: List<app.ember.tv.iptv.Channel>, val widget: HomeWidget) : HomeBlock
     }
 
     // ---- widgets showing things on this TV ----

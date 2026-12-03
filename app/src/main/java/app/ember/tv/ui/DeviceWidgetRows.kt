@@ -184,3 +184,39 @@ internal object TvInputLook {
         else -> androidx.compose.material.icons.Icons.Outlined.Input
     }
 }
+
+/** #560: a live TV widget: each channel's logo, name and what's on now; OK starts the channel. */
+@Composable
+internal fun LiveChannelsRow(vm: HomeViewModel, channels: List<app.ember.tv.iptv.Channel>, onFocus: () -> Unit) {
+    val iptv = vm.iptv
+    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
+        items(channels.size, key = { "channel:" + channels[it].key }) { index ->
+            val channel = channels[index]
+            val now = iptv.nowNext(channel).first
+            Focusable(
+                onClick = { iptv.played(channel); vm.playChannelRequest = channels to index },
+                modifier = Modifier.width(248.dp).height(132.dp).onFocusChanged { if (it.isFocused || it.hasFocus) onFocus() }
+                    .semantics { contentDescription = channel.name + (now?.let { ", now: " + it.title } ?: "") },
+                container = PanelHi, card = true,
+            ) {
+                Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(width = 56.dp, height = 36.dp), contentAlignment = Alignment.Center) {
+                            if (!channel.logo.isNullOrBlank()) ArtworkImage(model = channel.logo, description = channel.name, contentScale = androidx.compose.ui.layout.ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                            else MaterialGlyph(androidx.compose.material.icons.Icons.Outlined.LiveTv, Mute, 28.dp)
+                        }
+                        Text(channel.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = Fg)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(now?.title ?: "No guide", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = if (now == null) Mute else Fg)
+                    if (now != null && now.stop > now.start) {
+                        val done = ((iptv.clock - now.start).toFloat() / (now.stop - now.start)).coerceIn(0f, 1f)
+                        Box(Modifier.fillMaxWidth().height(3.dp).background(Mute.copy(alpha = .3f), RoundedCornerShape(50))) {
+                            Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(androidx.compose.material3.MaterialTheme.colorScheme.primary, RoundedCornerShape(50)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

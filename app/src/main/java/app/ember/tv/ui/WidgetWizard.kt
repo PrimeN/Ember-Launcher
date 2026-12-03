@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -95,6 +96,8 @@ internal object WidgetSteps {
 
     /** The kinds of source, as cards on the first step. */
     const val APPS = "apps"
+    /** #560 */
+    const val LIVE = "live"
     const val COLLECTION = "collection"
     const val FILTERS = "filters"; const val LISTS = "lists"; const val CATALOG = "catalog"; const val TRAKT = "trakt"; const val MDB = "mdblist"
     /** #264: the picker that adds catalogs to the ones already chosen. */
@@ -106,6 +109,7 @@ internal object WidgetSteps {
         TRAKT to ("Trakt list" to "Popular, trending or your own lists"),
         MDB to ("MDBList" to "A list link, user/list-name or number"),
         APPS to ("From your apps" to "Continue watching in your apps, recently used apps"),
+        LIVE to ("Live TV" to "Favourite channels, categories or your channel lists"),
     )
     /** Which card a chosen source belongs to; null before one is chosen. */
     fun kindOf(source: CollectionSource): String? = when {
@@ -113,6 +117,7 @@ internal object WidgetSteps {
         source.provider == "ember" -> FILTERS
         source.provider == HomeWidgets.LIST -> LISTS
         source.provider == HomeWidgets.DEVICE -> APPS
+        source.provider == HomeWidgets.LIVE -> LIVE
         source.provider == "trakt" -> TRAKT
         source.provider == HomeWidgets.MDBLIST -> MDB
         else -> CATALOG
@@ -124,6 +129,8 @@ internal object WidgetSteps {
         check.error != null -> "Could not load: ${check.error}"
         check.titles == null -> "Checking…"
         check.titles == 0 && draft.source.provider == HomeWidgets.LIST -> "Empty for now. It appears on Home once the list has titles."
+        draft.source.provider == HomeWidgets.LIVE -> if (check.titles == 0) "No channels here yet. It appears on Home once there are some."
+            else "${check.titles} channel" + (if (check.titles == 1) "" else "s") + " now"
         draft.source.provider == HomeWidgets.DEVICE -> if (check.titles == 0) "Empty for now. It appears on Home once there is something to show."
             else "${check.titles} item" + (if (check.titles == 1) "" else "s") + " now"
         check.titles == 0 -> "No titles found"
@@ -135,7 +142,7 @@ internal object WidgetSteps {
 internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollection: (() -> Unit)? = null, close: () -> Unit) {
     var draft by remember(initial.id) { mutableStateOf(initial) }
     var overlay by remember { mutableStateOf<String?>(null) }
-    var panel by remember(initial.id) { mutableStateOf(WidgetSteps.kindOf(initial.source).takeIf { it == WidgetSteps.LISTS || it == WidgetSteps.MDB || it == WidgetSteps.APPS }) }
+    var panel by remember(initial.id) { mutableStateOf(WidgetSteps.kindOf(initial.source).takeIf { it == WidgetSteps.LISTS || it == WidgetSteps.MDB || it == WidgetSteps.APPS || it == WidgetSteps.LIVE }) }
     var message by remember { mutableStateOf<String?>(null) }
     val existing = remember(initial.id) { vm.widgets.list.any { it.id == initial.id } }
     var step by remember(initial.id) { mutableStateOf(WidgetSteps.first(existing)) }
@@ -152,6 +159,7 @@ internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollec
         if (draft.source == CollectionSource() || HomeWidgets.error(draft.copy(title = "x")) != null) return@LaunchedEffect
         if (draft.source.provider == HomeWidgets.LIST) { titles = vm.widgetItems(draft); check = WidgetSteps.Check(titles.size) }
         else if (draft.source.provider == HomeWidgets.DEVICE) check = WidgetSteps.Check(vm.deviceWidgetCount(draft))
+        else if (draft.source.provider == HomeWidgets.LIVE) check = WidgetSteps.Check(vm.liveWidgetChannels(draft).size)
         else vm.previewWidget(draft).fold({ titles = it; check = WidgetSteps.Check(it.size) },
             { check = WidgetSteps.Check(error = app.ember.tv.state.WidgetsState.reason(it)) })
     }
@@ -161,7 +169,7 @@ internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollec
         val auto = draft.title.isBlank() || draft.title == draft.source.title.orEmpty().take(100)
         draft = WidgetDrafts.withSource(if (auto) draft.copy(title = "") else draft, source, label); message = null; focusNext = true
         // Your own lists are read live and stand alone.
-        if (HomeWidgets.isLocal(source)) draft = draft.copy(more = emptyList(), style = if (source.provider == HomeWidgets.DEVICE) HomeWidgets.ROW else draft.style)
+        if (HomeWidgets.isLocal(source)) draft = draft.copy(more = emptyList(), style = if (source.provider == HomeWidgets.DEVICE || source.provider == HomeWidgets.LIVE) HomeWidgets.ROW else draft.style)
     }
     /** #264: several catalogs picked together; the first leads, the rest follow. */
     fun chosenMany(sources: List<CollectionSource>, adding: Boolean) {
@@ -209,7 +217,7 @@ internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollec
             }
             when (step) {
                 WidgetSteps.SOURCE -> SourceStep(vm, draft, check, titles, panel, stepFocus, onCollection.takeIf { !existing },
-                    onKind = { kind -> message = null; if (kind == WidgetSteps.LISTS || kind == WidgetSteps.MDB || kind == WidgetSteps.APPS) panel = kind else { panel = null; overlay = kind } },
+                    onKind = { kind -> message = null; if (kind == WidgetSteps.LISTS || kind == WidgetSteps.MDB || kind == WidgetSteps.APPS || kind == WidgetSteps.LIVE) panel = kind else { panel = null; overlay = kind } },
                     onChoose = ::chosen, onRetry = { retry++ }, onProblem = { message = it },
                     onAddMore = { overlay = WidgetSteps.MORE }, onRemove = { i -> draft = draft.copy(more = draft.more.filterIndexed { j, _ -> j != i }) })
                 WidgetSteps.STYLE -> LookStep(draft, stepFocus) { draft = it }
@@ -301,7 +309,9 @@ private fun SourceStep(vm: HomeViewModel, draft: HomeWidget, check: WidgetSteps.
     ButtonRow(spacing = 10.dp) {
         WidgetSteps.kinds.forEachIndexed { i, (id, text) ->
             SourceKindCard(id, text.first, text.second, kind == id || panel == id && kind == null,
-                (if (i == 0) Modifier.focusRequester(first) else Modifier).testTag(if (id == WidgetSteps.FILTERS) "widget_filters" else "widget_kind_$id")) { onKind(id) }
+                (if (i == 0) Modifier.focusRequester(first) else Modifier).testTag(if (id == WidgetSteps.FILTERS) "widget_filters" else "widget_kind_$id")
+                    // #560: Live TV shows greyed out while it's off or has no channels; it still opens to say why.
+                    .alpha(if (id == WidgetSteps.LIVE && !vm.liveWidgetsAvailable) .45f else 1f)) { onKind(id) }
         }
         // #406: a collection is made from here too; it has its own editor for folders and their sources.
         if (onCollection != null) SourceKindCard(WidgetSteps.COLLECTION, "Collection", "Folder tiles that open their own lists", false,
@@ -313,6 +323,17 @@ private fun SourceStep(vm: HomeViewModel, draft: HomeWidget, check: WidgetSteps.
             ButtonRow { vm.widgetLists().take(30).forEach { (id, label) ->
                 Chip(label, draft.source.provider == HomeWidgets.LIST && draft.source.catalogId == id, maxLines = 1) {
                     onChoose(CollectionSource(provider = HomeWidgets.LIST, catalogId = id, title = label), label)
+                }
+            } }
+        }
+        WidgetSteps.LIVE -> {
+            if (!vm.liveWidgetsAvailable) Note(if (!vm.featureOn(app.ember.tv.data.Features.LIVE)) "Turn on Live TV in Settings to show channels here."
+                else "Add an IPTV source or Plex live TV first; its channels can then be shown here.")
+            else Text("Channels from Live TV, with what's on now. OK starts the channel.", color = Mute, fontSize = 13.sp)
+            ButtonRow { vm.liveWidgetChoices().take(60).forEach { (id, label) ->
+                Chip(label, draft.source.provider == HomeWidgets.LIVE && draft.source.catalogId == id, maxLines = 1,
+                    modifier = Modifier.testTag("widget_live_$id").alpha(if (vm.liveWidgetsAvailable) 1f else .45f)) {
+                    if (vm.liveWidgetsAvailable) onChoose(CollectionSource(provider = HomeWidgets.LIVE, catalogId = id, title = label), label)
                 }
             } }
         }
@@ -350,6 +371,7 @@ private fun SourceKindCard(kind: String, name: String, about: String, on: Boolea
         WidgetSteps.FILTERS -> Icons.Outlined.Tune; WidgetSteps.LISTS -> Icons.Outlined.Bookmarks
         WidgetSteps.CATALOG -> Icons.Outlined.Widgets; WidgetSteps.TRAKT -> Icons.Outlined.PlaylistPlay
         WidgetSteps.APPS -> Icons.Outlined.Apps
+        WidgetSteps.LIVE -> Icons.Outlined.LiveTv
         WidgetSteps.COLLECTION -> Icons.Outlined.Folder
         else -> Icons.Outlined.FormatListNumbered
     }

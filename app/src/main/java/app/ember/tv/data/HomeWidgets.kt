@@ -65,7 +65,18 @@ object HomeWidgets {
     const val TV_INPUTS = "tv-inputs"
     val deviceSources = listOf(APPS_CONTINUE to "Continue watching in your apps", APPS_RECENT to "Recently used apps", TV_INPUTS to "TV inputs")
     /** Read on the TV with no request, and standing alone (no more sources). */
-    fun isLocal(source: CollectionSource) = source.provider == LIST || source.provider == DEVICE
+    fun isLocal(source: CollectionSource) = source.provider == LIST || source.provider == DEVICE || source.provider == LIVE
+
+    /**
+     * #560: live TV channels: [CollectionSource.catalogId] is [LIVE_FAVOURITES], [LIVE_RECENT],
+     * [LIVE_ALL], "group:" and a category, or "list:" and one of your channel lists.
+     */
+    const val LIVE = "live"
+    const val LIVE_FAVOURITES = "favourites"
+    const val LIVE_RECENT = "recent"
+    const val LIVE_ALL = "all"
+    fun liveValid(id: String?) = id != null && id.length in 1..300 &&
+        (id in setOf(LIVE_FAVOURITES, LIVE_RECENT, LIVE_ALL) || (id.startsWith("group:") && id.length > 6) || (id.startsWith("list:") && id.length > 5))
 
     /** MDBList (widgets only): [CollectionSource.catalogId] is the list's number or "user/list-name". */
     const val MDBLIST = "mdblist"
@@ -98,7 +109,7 @@ object HomeWidgets {
     fun normalize(w: HomeWidget) = w.copy(
         title = w.title.trim().take(100),
         // Apps and other apps' programmes draw as a row of their own.
-        style = if (w.source.provider == DEVICE) ROW else w.style.takeIf { s -> styles.any { it.first == s } } ?: ROW,
+        style = if (w.source.provider == DEVICE || w.source.provider == LIVE) ROW else w.style.takeIf { s -> styles.any { it.first == s } } ?: ROW,
         shape = w.shape.takeIf { s -> shapes.any { it.first == s } } ?: "default",
         limit = w.limit.coerceIn(LIMITS.first, LIMITS.last),
         art = HeroArtworkMode.normalize(w.art),
@@ -130,7 +141,8 @@ object HomeWidgets {
 
     /** What is wrong with one of a widget's sources; null when it can be loaded. */
     fun sourceError(source: CollectionSource): String? = when {
-        source.provider !in setOf("addon", "ember", "trakt", "tmdb", LIST, MDBLIST, DEVICE) -> "Choose a source."
+        source.provider !in setOf("addon", "ember", "trakt", "tmdb", LIST, MDBLIST, DEVICE, LIVE) -> "Choose a source."
+        source.provider == LIVE && !liveValid(source.catalogId) -> "Choose channels to show."
         source.provider == DEVICE && deviceSources.none { it.first == source.catalogId } -> "Choose what to show from this TV."
         source.provider == LIST && lists.none { it.first == source.catalogId } && !isTrackerList(source.catalogId) && !isSparkList(source.catalogId) -> "Choose one of your lists."
         source.provider == MDBLIST && source.catalogId?.let { mdbPath.matches(it) } != true -> "Enter an MDBList list link, user/list-name or number."
