@@ -43,6 +43,10 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ParentalAdvisory(s: ControlsState) {
     val shown = s.advisoryShown && s.advisory.isNotEmpty() && !s.visible && s.menu == null && s.sheet == null
+    // #563: its six seconds count only while it's on screen, not while the controls cover its turn.
+    androidx.compose.runtime.LaunchedEffect(shown) {
+        if (shown) { kotlinx.coroutines.delay(6_000); s.advisoryShown = false }
+    }
     Box(Modifier.fillMaxSize().padding(start = 48.dp, top = 36.dp), contentAlignment = Alignment.TopStart) {
         AnimatedVisibility(shown,
             enter = fadeIn(tween(300)) + expandVertically(tween(400, easing = FastOutSlowInEasing), expandFrom = Alignment.Top),
@@ -52,6 +56,8 @@ internal fun ParentalAdvisory(s: ControlsState) {
             }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().background(LocalPlayerAccent.current, RoundedCornerShape(2.dp)))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // #566: IMDb's guide for a show covers the whole series, not this episode.
+                    if (s.advisorySeries) Text("SERIES", fontSize = 12.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = .62f))
                     s.advisory.take(5).forEach { e ->
                         Text(buildAnnotatedString {
                             withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Color.White)) { append(e.category) }
@@ -71,6 +77,7 @@ internal fun ParentalAdvisory(s: ControlsState) {
 internal fun PlayerActivity.loadAdvisory() {
     handler.removeCallbacks(hideAdvisory)
     controls.advisory = emptyList(); controls.advisoryShown = false; advisoryDone = false
+    controls.advisorySeries = item.kind != app.ember.tv.tracker.Kind.MOVIE
     if (live || trailer || !config.parentalAdvisory) return
     val imdb = item.imdbId?.substringBefore(':')?.takeIf { it.startsWith("tt") } ?: return
     lifecycleScope.launch {
@@ -86,6 +93,4 @@ internal fun PlayerActivity.showAdvisory() {
     if (advisoryDone || controls.advisory.isEmpty()) return
     advisoryDone = true
     controls.advisoryShown = true
-    handler.removeCallbacks(hideAdvisory)
-    handler.postDelayed(hideAdvisory, 6_000)
 }

@@ -161,6 +161,7 @@ class ControlsState {
     /** #562: the parents guide for what's playing, and whether it's on screen now. */
     var advisory by mutableStateOf<List<app.ember.tv.tracker.ParentsGuide.Entry>>(emptyList())
     var advisoryShown by mutableStateOf(false)
+    var advisorySeries by mutableStateOf(false)
     var liveStart by mutableLongStateOf(0L)
 }
 
