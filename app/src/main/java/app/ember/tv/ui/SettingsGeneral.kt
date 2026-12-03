@@ -478,54 +478,58 @@ internal fun LazyListScope.ratingsPage(vm: HomeViewModel, openKeys: () -> Unit) 
     item(key = "ratingshead") { RatingsPart(vm, openKeys) }
 }
 
+/** The ratings section and, while ratings are on, each source with its switch and order (#570: one part, for the Advanced fold layout). */
 @Composable
 internal fun RatingsPart(vm: HomeViewModel, openKeys: () -> Unit) {
-    Section(stringResource(R.string.ui_ratings), stringResource(R.string.ui_shown_on_title_screens_under_the)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToggleRow(stringResource(R.string.ui_show_ratings), null, vm.metadata.ratingsOn) { vm.metadata.updateRatingsOn(!vm.metadata.ratingsOn) }
-            Chip(stringResource(R.string.ui_api_keys)) { openKeys() }
-            Text(
-                stringResource(R.string.ui_an_mdblist_key_gives_imdb_tmdb),
-                color = Mute,
-                fontSize = 13.sp,
-                modifier = Modifier.width(760.dp),
-            )
+Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Section(stringResource(R.string.ui_ratings), stringResource(R.string.ui_shown_on_title_screens_under_the)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToggleRow(stringResource(R.string.ui_show_ratings), null, vm.metadata.ratingsOn) { vm.metadata.updateRatingsOn(!vm.metadata.ratingsOn) }
+                Chip(stringResource(R.string.ui_api_keys)) { openKeys() }
+                Text(
+                    stringResource(R.string.ui_an_mdblist_key_gives_imdb_tmdb),
+                    color = Mute,
+                    fontSize = 13.sp,
+                    modifier = Modifier.width(760.dp),
+                )
+            }
+        }
+    if (vm.metadata.ratingsOn) {
+        val list = vm.metadata.ratingSources
+        list.forEachIndexed { i, s -> androidx.compose.runtime.key(s.id) {
+            @Suppress("UNUSED_VARIABLE")
+            val rev = vm.keysRev
+            val ready = when (s.id) {
+                "trakt" -> ApiKeys.get("TRAKT_CLIENT_ID").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
+                "metacritic", "tomatoes" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank() || ApiKeys.get("OMDB_API_KEY").isNotBlank()
+                "popcorn" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
+                "tmdb" -> ApiKeys.get("TMDB_API_KEY").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
+                else -> true
+            }
+            val on = s.id !in vm.metadata.ratingsOff
+            Row(
+                modifier = Modifier.width(860.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { RatingIcon(s, height = 26) }
+                Column(Modifier.weight(1f)) {
+                    Text(s.label, fontSize = 16.sp)
+                    Text(
+                        (if (ready) "" else "Not available yet. ") + s.needs,
+                        color = Mute,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                SwitchChip("", on) { vm.metadata.toggleRatingSource(s.id) }
+                MoveButton(s.label, i, list.lastIndex) { step -> vm.metadata.moveRatingSource(s.id, step) }
+            }
         }
     }
 }
-if (vm.metadata.ratingsOn) {
-    val list = vm.metadata.ratingSources
-    itemsIndexed(list, key = { _, s -> "rs:${s.id}" }) { i, s ->
-        @Suppress("UNUSED_VARIABLE")
-        val rev = vm.keysRev
-        val ready = when (s.id) {
-            "trakt" -> ApiKeys.get("TRAKT_CLIENT_ID").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
-            "metacritic", "tomatoes" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank() || ApiKeys.get("OMDB_API_KEY").isNotBlank()
-            "popcorn" -> ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
-            "tmdb" -> ApiKeys.get("TMDB_API_KEY").isNotBlank() || ApiKeys.get("MDBLIST_API_KEY").isNotBlank()
-            else -> true
-        }
-        val on = s.id !in vm.metadata.ratingsOff
-        Row(
-            modifier = Modifier.width(860.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.width(56.dp), contentAlignment = Alignment.Center) { RatingIcon(s, height = 26) }
-            Column(Modifier.weight(1f)) {
-                Text(s.label, fontSize = 16.sp)
-                Text(
-                    (if (ready) "" else "Not available yet. ") + s.needs,
-                    color = Mute,
-                    fontSize = 12.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            SwitchChip("", on) { vm.metadata.toggleRatingSource(s.id) }
-            MoveButton(s.label, i, list.lastIndex) { step -> vm.metadata.moveRatingSource(s.id, step) }
-        }
-    }
+}
 }
 
 // ---------------------------------------------------------------- Metadata (AniList, TVDB)
