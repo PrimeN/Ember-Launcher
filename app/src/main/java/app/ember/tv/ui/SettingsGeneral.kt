@@ -356,7 +356,7 @@ internal fun PostersPage(vm: HomeViewModel, openKeys: () -> Unit) {
                     ButtonRow(spacing = 10.dp) {
                         val P = app.ember.tv.data.PosterRibbons
                         (listOf(P.SASH_AUTO to "First that fits", P.SASH_NONE to "None, tags only") +
-                            P.Kind.entries.filter { it in vm.look.ribbonKinds }.map { it.id to it.label }).forEach { (id, label) ->
+                            app.ember.tv.data.PosterRibbons.Kind.entries.filter { it in vm.look.ribbonKinds }.map { it.id to it.label }).forEach { (id, label) ->
                             Chip(label, selected = vm.look.ribbonSash == id, maxLines = 1) { vm.look.updateRibbonSash(id) }
                         }
                     }
