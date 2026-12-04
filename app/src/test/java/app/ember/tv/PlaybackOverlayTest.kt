@@ -58,8 +58,9 @@ class PlaybackOverlayTest {
     private fun click(tag:String)=compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick){it()}
     @Test fun glassButtonsInvokeTransportOnceAndKeepACompactDock() {
         val s=state();show(s)
-        compose.onNodeWithTag("player_play").assertIsFocused()
-        compose.onRoot().performKeyInput {keyDown(Key.DirectionCenter);keyUp(Key.DirectionCenter)}
+        // #592: the timeline is focused first, so Left and Right seek.
+        compose.onNodeWithTag("player_timeline").assertIsFocused()
+        click("player_play")
         assertEquals(1,plays)
         click("player_rewind");click("player_forward")
         assertEquals(listOf(-10_000L,30_000L),seeks)
@@ -81,14 +82,19 @@ class PlaybackOverlayTest {
     @Test fun seekingPreviewsBeforeCommitAndDoesNotTogglePlayback() {
         val s=state();show(s)
         compose.onNodeWithTag("player_timeline").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.mainClock.autoAdvance=false
         compose.onRoot().performKeyInput {
             keyDown(Key.DirectionRight);keyUp(Key.DirectionRight)
             keyDown(Key.DirectionRight);keyUp(Key.DirectionRight)
         }
+        compose.mainClock.advanceTimeBy(100)
         assertTrue(seeks.isEmpty());assertTrue(s.seekPreview>=0f)
-        compose.onRoot().performKeyInput {keyDown(Key.DirectionCenter);keyUp(Key.DirectionCenter)}
+        // #592: a moment after the last press, playback jumps there by itself.
+        compose.mainClock.advanceTimeBy(app.ember.tv.player.SEEK_SETTLE_MS+200)
+        compose.waitForIdle()
         assertEquals(1,seeks.size);assertTrue(kotlin.math.abs(seeks.single()-20_000L)<=1L)
         assertEquals(-1f,s.seekPreview);assertEquals(0,plays)
+        compose.mainClock.autoAdvance=true
     }
     @Test fun pickingAudioAppliesTheTrackAndRestoresItsButtonFocus() {
         val s=state();show(s)

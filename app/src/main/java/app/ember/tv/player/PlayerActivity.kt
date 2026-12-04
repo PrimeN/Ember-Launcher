@@ -230,6 +230,8 @@ class PlayerActivity : ComponentActivity() {
         internal var current: java.lang.ref.WeakReference<PlayerActivity>? = null
         /** #588: presses this close together add to the previous jump. */
         const val SEEK_CHAIN_MS = 1_500L
+        /** #591 */
+        val DPAD_DIRECTIONS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)
         const val EXTRA_LIVE_SESSION = "ember.liveSession"
         const val EXTRA_LIVE = "ember.live"
         /** #554: the player in picture-in-picture, if any. */
@@ -271,6 +273,9 @@ class PlayerActivity : ComponentActivity() {
         navigateSeek(target)
         showControls()
     }
+    /** #591: the release of the press that moved focus to the Skip pill, swallowed. */
+    internal var swallowKeyUp = -1
+
     /** #588: the last jump asked for and when, so quick presses add up. */
     internal var lastSeekTarget = -1L
     internal var lastSeekAt = 0L
@@ -503,6 +508,7 @@ class PlayerActivity : ComponentActivity() {
                 showControls()
             },
             nextSubtitle = { nextSubtitle(); showControls() },
+            jump = { d -> jumpBy(d) },
         )
     }
 
@@ -576,6 +582,13 @@ class PlayerActivity : ComponentActivity() {
                 return true
             }
             return super.dispatchKeyEvent(e)
+        }
+        // #591: while Skip intro, Skip recap or Next episode shows, the first d-pad press only moves focus onto it.
+        if (up && e.keyCode == swallowKeyUp) { swallowKeyUp = -1; return true }
+        if (advanced && controls.skipLabel != null && !controls.skipGrabbed && controls.sheet == null && !upNextUi.visible &&
+            e.keyCode in DPAD_DIRECTIONS) {
+            if (down) { controls.skipGrabbed = true; controls.skipGrab++; swallowKeyUp = e.keyCode; scheduleHide() }
+            return true
         }
         if (!controls.visible) {
             return when (e.keyCode) {

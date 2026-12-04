@@ -60,7 +60,9 @@ import coil.compose.AsyncImage
 internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
     AnimatedVisibility(s.visible, enter = fadeIn(), exit = fadeOut()) {
         val play = remember { FocusRequester() }
-        LaunchedEffect(s.shownAt) { runCatching { play.requestFocus() } }
+        val bar = remember { FocusRequester() }
+        // #592: the progress bar first, so Left and Right seek; Play when it can't seek.
+        LaunchedEffect(s.shownAt) { runCatching { if (!s.live && s.duration > 0) bar.requestFocus() else play.requestFocus() }.onFailure { runCatching { play.requestFocus() } } }
         val d = s.details
         // The whole layout is drawn at 75% of the interface size; text keeps the user's text scale.
         val parent = androidx.compose.ui.platform.LocalDensity.current
@@ -113,7 +115,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                     StreamingIcon(if (s.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (s.playing) "Pause" else "Play", null,
                         Modifier.focusRequester(play), size = 52.dp, onClick = a.playPause)
                     Text(positionLabel(s, if (s.seekPreview >= 0f) (s.seekPreview * s.duration).toLong() else s.position), fontSize = 17.sp, color = Color.White)
-                    Box(Modifier.weight(1f)) { SeekBar(s, a) }
+                    Box(Modifier.weight(1f)) { SeekBar(s, a, Modifier.focusRequester(bar)) }
                     Text(endLabel(s, ""), fontSize = 17.sp, color = Color.White)
                 }
                 // Sound and Subtitles are drop-ups: OK opens a short list above the button, and picking an

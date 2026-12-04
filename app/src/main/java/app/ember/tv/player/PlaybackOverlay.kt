@@ -68,12 +68,15 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
     val motion=render.animationMillis(TvTokens.Motion.Panel,LocalReduceMotion.current)
     AnimatedVisibility(s.visible,enter=fadeIn(tween(motion)),exit=fadeOut(tween(motion))) {
         val requesters=remember {ControlIds.associateWith {FocusRequester()}}
+        val timeline=remember {FocusRequester()}
         val modal=s.sheet!=null || s.menu!=null
         LaunchedEffect(s.shownAt,s.sheet,s.menu) {
             if(!modal) {
                 val target=s.returnControl ?: "play"
                 withFrameNanos {}
-                val restored=runCatching {requesters[target]?.requestFocus()}.getOrNull()==true
+                // #592: a fresh show starts on the timeline, so Left and Right seek.
+                val onTimeline=s.returnControl==null && !s.live && s.duration>0 && runCatching {timeline.requestFocus()}.getOrNull()==true
+                val restored=onTimeline || runCatching {requesters[target]?.requestFocus()}.getOrNull()==true
                 val fallback=if(restored)false else runCatching {requesters.getValue("play").requestFocus()}.getOrDefault(false)
                 if(restored || fallback)s.returnControl=null
             }
@@ -114,7 +117,7 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                     else if(!narrow)PlaybackEndTime(s)
                 }
                 val positionLabel=stringResource(R.string.player_position)
-                SeekBar(s,a,cinematic=true,modifier=Modifier.testTag("player_timeline").focusProperties {canFocus=!modal && s.duration>0}
+                SeekBar(s,a,cinematic=true,modifier=Modifier.testTag("player_timeline").focusRequester(timeline).focusProperties {canFocus=!modal && s.duration>0}
                     .semantics {
                         contentDescription=positionLabel
                         if(s.duration>0) {

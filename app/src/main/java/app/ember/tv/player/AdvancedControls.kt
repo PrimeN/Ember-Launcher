@@ -137,6 +137,9 @@ class ControlsState {
     var subtitleShift by mutableLongStateOf(0L)
     /** "Skip intro" / "Skip recap" / "Skip credits" while one is on screen, else null. */
     var skipLabel by mutableStateOf<String?>(null)
+    /** #591: a d-pad press asked the Skip pill to take focus (a counter), and whether this pill already had its turn. */
+    var skipGrab by mutableIntStateOf(0)
+    var skipGrabbed = false
     /** Open menu: null, "quick" (the small menu) or "options" (the full page with tabs). */
     var menu by mutableStateOf<String?>(null)
     /** Tab of the options page: "video", "audio", "subtitles". */
@@ -211,6 +214,8 @@ class ControlsActions(
     /** Quick choices outside the menus: an index into [ControlsState.audioTracks] / [ControlsState.subtitleOptions]. */
     val pickAudio: (Int) -> Unit = {},
     val pickSubtitle: (Int) -> Unit = {},
+    /** #591: Left and Right from the Skip pill: the short jump, as with the controls hidden. */
+    val jump: (Long) -> Unit = {},
     /** #580: "Wrong subtitles?": the next-best subtitle in the same language. */
     val nextSubtitle: () -> Unit = {},
     /** #546: live TV's guide. */
@@ -250,22 +255,35 @@ fun AdvancedControls(s: ControlsState, a: ControlsActions) {
 /** The accent colour inside the player's controls and menus. */
 internal val LocalPlayerAccent = androidx.compose.runtime.staticCompositionLocalOf { Color(0xFFFF7A2F) }
 
+/** #592: how long after the last Left or Right on the progress bar playback jumps to the chosen point. */
+internal const val SEEK_SETTLE_MS = 700L
+
 /** "Skip intro" pill, bottom right; shown with or without the controls. OK skips. */
 @Composable
 private fun SkipPill(s: ControlsState, a: ControlsActions) {
     val label = s.skipLabel ?: return
     var focused by remember { mutableStateOf(false) }
+    // #591: the first d-pad press while it shows moves focus here.
+    val fr = remember { FocusRequester() }
+    val grabAtStart = remember { s.skipGrab }
+    LaunchedEffect(s.skipGrab) { if (s.skipGrab != grabAtStart) runCatching { fr.requestFocus() } }
     val bottom = if (!s.visible)56.dp else if(s.design in listOf(PlayerInterfaces.MODERN,PlayerInterfaces.BASIC))s.overlayHeightDp.dp+30.dp else 190.dp
     Box(Modifier.fillMaxSize().padding(end = 56.dp, bottom = bottom), contentAlignment = Alignment.BottomEnd) {
         Box(
             Modifier.clip(RoundedCornerShape(50))
                 .background(if (focused) PillFocus else Color(0xCC1D1E22))
                 .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(50))
+                .focusRequester(fr)
                 .onFocusChanged { focused = it.isFocused }
                 .onKeyEvent { e ->
                     val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                     if (ok && e.type == KeyEventType.KeyUp) a.skip()
-                    ok
+                    // #591: from the pill, Left and Right seek; Up and Down go to the controls.
+                    val side = e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+                    val vertical = e.key == Key.DirectionUp || e.key == Key.DirectionDown
+                    if (side && e.type == KeyEventType.KeyDown) a.jump(if (e.key == Key.DirectionRight) s.seekShort else -s.seekShort)
+                    if (vertical && e.type == KeyEventType.KeyUp) { a.touched(); s.shownAt = android.os.SystemClock.elapsedRealtime() }
+                    ok || side || vertical
                 }
                 .focusable()
                 .padding(horizontal = 26.dp, vertical = 12.dp),
@@ -303,6 +321,14 @@ private fun IconButton(icon: ImageVector, label: String, big: Boolean = false, m
 @Composable
 internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false) {
     var focused by remember { mutableStateOf(false) }
+    // #592: Left and Right seek: the point moves at once and playback jumps there a moment after the last press
+    // (OK jumps straight away), so quick presses add up and the seek pictures can follow.
+    var moves by remember { mutableIntStateOf(0) }
+    LaunchedEffect(moves) {
+        if (moves == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(SEEK_SETTLE_MS)
+        if (s.seekPreview >= 0f) { a.seekBy((s.seekPreview * s.duration.coerceAtLeast(1)).toLong() - s.position); s.seekPreview = -1f }
+    }
     val dur = s.duration.coerceAtLeast(1)
     val played = if (s.seekPreview >= 0f) s.seekPreview else s.position.toFloat() / dur
     Box(
@@ -333,6 +359,7 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
                         val base = if (s.seekPreview >= 0f) s.seekPreview * dur else s.position.toFloat()
                         val delta = if (e.key == Key.DirectionRight) step else -step
                         s.seekPreview = ((base + delta) / dur).coerceIn(0f, 1f)
+                        moves++
                         true
                     }
                     else -> false
@@ -535,7 +562,9 @@ internal fun Thumbnail(t: app.ember.tv.mediaserver.Trickplay, positionMs: Long) 
 private fun EmberXControls(s:ControlsState,a:ControlsActions) {
     AnimatedVisibility(s.visible,enter=fadeIn(),exit=fadeOut()) {
         val play=remember {FocusRequester()}
-        LaunchedEffect(s.shownAt){runCatching {play.requestFocus()}}
+        val bar=remember {FocusRequester()}
+        // #592: the progress bar first, so Left and Right seek; Play when it can't seek.
+        LaunchedEffect(s.shownAt){runCatching {if(!s.live && s.duration>0)bar.requestFocus() else play.requestFocus()}.onFailure {runCatching {play.requestFocus()}}}
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.88f),.22f to Color.Transparent,.70f to Color.Transparent,1f to Color.Black.copy(alpha=.96f)))
             .onKeyEvent {a.touched();false}) {
             Row(Modifier.fillMaxWidth().padding(horizontal=32.dp,vertical=24.dp),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -557,7 +586,7 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=32.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 SeekStripPlaced(s)
-                SeekBar(s,a)
+                SeekBar(s,a,Modifier.focusRequester(bar))
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(positionLabel(s,if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position)+"  ·  "+endLabel(s,time(0)),
                         fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)

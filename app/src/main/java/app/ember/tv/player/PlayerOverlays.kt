@@ -105,10 +105,13 @@ internal object UpNextTiming {
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal fun PlayerActivity.showSkip(m: app.ember.tv.mediaserver.Marker?) {
     if (!skipButtonInitialized) return
+    val previous = skipTarget
     skipTarget = m
     if (advanced) {
         // The advanced controls draw their own pill.
         skipButton.visibility = View.GONE
+        // #591: a new pill gets the first d-pad press again.
+        if (m == null || m != previous) controls.skipGrabbed = false
         controls.skipLabel = m?.let {
             when (it.kind) {
                 "recap" -> getString(R.string.pl_skip_recap)
