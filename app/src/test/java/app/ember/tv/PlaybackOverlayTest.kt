@@ -87,7 +87,8 @@ class PlaybackOverlayTest {
             keyDown(Key.DirectionRight);keyUp(Key.DirectionRight)
         }
         // #592: a moment after the last press, playback jumps there by itself, once.
-        compose.waitUntil(5_000) { seeks.isNotEmpty() }
+        assertTrue(s.seekPreview>=0f)
+        repeat(30) { if (seeks.isEmpty()) { compose.mainClock.advanceTimeBy(50); org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) } }
         compose.waitForIdle()
         assertEquals(1,seeks.size);assertTrue(kotlin.math.abs(seeks.single()-20_000L)<=1L)
         assertEquals(-1f,s.seekPreview);assertEquals(0,plays)
