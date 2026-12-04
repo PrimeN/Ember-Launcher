@@ -12,6 +12,7 @@ object ParentsGuide {
     }
 
     private val SEVERITIES = listOf("Severe", "Moderate", "Mild")
+    private val HOSTS = listOf("https://api.tiffara.com", "https://api.imdbapi.dev")
     private val CATEGORIES = linkedMapOf(
         "SEXUAL_CONTENT" to "Sex & nudity",
         "VIOLENCE" to "Violence",
@@ -22,8 +23,13 @@ object ParentsGuide {
 
     suspend fun load(imdb: String): List<Entry>? {
         if (!Regex("^tt[0-9]{5,10}$").matches(imdb)) return null
-        val json = runCatching { Http.metadata("https://api.imdbapi.dev/titles/$imdb/parentsGuide") }.getOrNull() ?: return null
-        return parse(json.arr("parentsGuide").list())
+        // #571: the mirror Nuvio reads first (imdbapi.dev's own address often fails), then imdbapi.dev itself.
+        for (host in HOSTS) {
+            val json = runCatching { Http.metadata("$host/titles/$imdb/parentsGuide") }.getOrNull() ?: continue
+            val categories = json.arr("parentsGuide").list()
+            if (categories.isNotEmpty()) return parse(categories)
+        }
+        return null
     }
 
     internal fun parse(categories: List<kotlinx.serialization.json.JsonElement>): List<Entry> = categories.mapNotNull { c ->
