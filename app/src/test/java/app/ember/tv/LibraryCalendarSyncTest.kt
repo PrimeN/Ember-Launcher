@@ -56,7 +56,8 @@ class LibraryCalendarSyncTest {
         val reference = (0 until 200).map { 5_000L + it * 3_700L + (it % 7) * 410L }
         // The same lines, 2.5 s early.
         val early = reference.map { it - 2_500 }
-        val shifted = assertNotNull(SubtitleSync.align(early, reference))
+        val shifted = SubtitleSync.align(early, reference)
+        assertNotNull(shifted)
         assertEquals(1f, shifted!!.speed); assertTrue(kotlin.math.abs(shifted.offsetMs - 2_500) <= 100)
         // Timed for 25 fps against a 23.976 video: times run 4.27% fast.
         val pal = reference.map { (it * 0.95904).toLong() }
