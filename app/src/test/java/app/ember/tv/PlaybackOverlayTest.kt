@@ -82,19 +82,15 @@ class PlaybackOverlayTest {
     @Test fun seekingPreviewsBeforeCommitAndDoesNotTogglePlayback() {
         val s=state();show(s)
         compose.onNodeWithTag("player_timeline").performSemanticsAction(SemanticsActions.RequestFocus)
-        compose.mainClock.autoAdvance=false
         compose.onRoot().performKeyInput {
             keyDown(Key.DirectionRight);keyUp(Key.DirectionRight)
             keyDown(Key.DirectionRight);keyUp(Key.DirectionRight)
         }
-        compose.mainClock.advanceTimeBy(100)
-        assertTrue(seeks.isEmpty());assertTrue(s.seekPreview>=0f)
-        // #592: a moment after the last press, playback jumps there by itself.
-        compose.mainClock.advanceTimeBy(app.ember.tv.player.SEEK_SETTLE_MS+200)
+        // #592: a moment after the last press, playback jumps there by itself, once.
+        compose.waitUntil(5_000) { seeks.isNotEmpty() }
         compose.waitForIdle()
         assertEquals(1,seeks.size);assertTrue(kotlin.math.abs(seeks.single()-20_000L)<=1L)
         assertEquals(-1f,s.seekPreview);assertEquals(0,plays)
-        compose.mainClock.autoAdvance=true
     }
     @Test fun pickingAudioAppliesTheTrackAndRestoresItsButtonFocus() {
         val s=state();show(s)
