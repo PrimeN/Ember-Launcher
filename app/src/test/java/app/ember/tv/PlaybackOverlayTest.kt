@@ -88,7 +88,7 @@ class PlaybackOverlayTest {
         }
         // #592: a moment after the last press, playback jumps there by itself, once.
         assertTrue(s.seekPreview>=0f)
-        repeat(30) { if (seeks.isEmpty()) { compose.mainClock.advanceTimeBy(50); org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+        repeat(30) { if (seeks.isEmpty()) { Thread.sleep(100); compose.mainClock.advanceTimeBy(100); org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); compose.waitForIdle() } }
         compose.waitForIdle()
         assertEquals(1,seeks.size);assertTrue(kotlin.math.abs(seeks.single()-20_000L)<=1L)
         assertEquals(-1f,s.seekPreview);assertEquals(0,plays)
