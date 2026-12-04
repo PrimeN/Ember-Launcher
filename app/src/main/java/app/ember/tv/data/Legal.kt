@@ -49,9 +49,18 @@ object Legal {
                     "$APP talks directly to your servers and Plex's sign-in service, and reports playback progress back to your server.",
                 ),
                 Item(
-                    "Optional IntroDB fallback",
-                    "Off by default; nothing is sent until you turn it on in ${SettingsTab.PLAYER.path} › Skip intro. When it is on and Skip intro is not Off, " +
-                        "a title with no skip markers from your server sends its IMDb ID and, for episodes, the season and episode numbers to api.introdb.app. " +
+                    "Community skip timings: TheIntroDB",
+                    "On by default; turn it off in ${SettingsTab.PLAYER.path} › Skip intro. When a movie or episode has no skip markers from your media server, " +
+                        "$APP sends its IMDb ID and, for episodes, the season and episode numbers to api.theintrodb.org, for intro, recap and credits timings " +
+                        "(used by Skip intro and to show Up next when the credits start). TheIntroDB is an independent community service, not run by or affiliated with $APP's developer; " +
+                        "like any website it sees this network's public IP address, and its own privacy policy applies. No account tokens, media URLs, filenames or playback positions are sent, " +
+                        "and $APP never submits timings.",
+                    "https://theintrodb.org",
+                ),
+                Item(
+                    "Community skip timings: IntroDB",
+                    "Off by default; nothing is sent until you turn it on in ${SettingsTab.PLAYER.path} › Skip intro. When it is on, a title with no skip markers from your server " +
+                        "(and none from TheIntroDB, when that is on) sends its IMDb ID and, for episodes, the season and episode numbers to api.introdb.app. " +
                         "IntroDB is an independent community service, not run by or affiliated with $APP's developer; like any website it sees this network's public IP address, " +
                         "and its own privacy policy applies. No account tokens, media URLs, filenames or playback positions are sent, and $APP never submits timings.",
                     "https://introdb.app",
@@ -291,7 +300,8 @@ object Legal {
             "Other",
             listOf(
                 Item("Stremio addons", "Catalogs, details, streams and subtitles come from the addons you add. Stremio is a trademark of Stremio; $APP is not affiliated with Stremio.", "https://www.stremio.com"),
-                Item("IntroDB", "Optional community intro, recap and credits timings, used only when you turn on the IntroDB fallback and your server has no skip markers. Off by default. Not affiliated with or endorsed by IntroDB.", "https://introdb.app"),
+                Item("TheIntroDB", "Community intro, recap and credits timings, used when your server has no skip markers. On by default; can be turned off. Not affiliated with or endorsed by TheIntroDB.", "https://theintrodb.org"),
+                Item("IntroDB", "Optional community intro, recap and credits timings, used only when you turn it on and neither your server nor TheIntroDB has timings. Off by default. Not affiliated with or endorsed by IntroDB.", "https://introdb.app"),
                 Item("YouTube", "Trailers. YouTube is a trademark of Google LLC; not affiliated with or endorsed by Google.", "https://www.youtube.com"),
                 Item("MET Norway", "Optional weather forecasts from the Norwegian Meteorological Institute, licensed under CC BY 4.0.", "https://api.met.no"),
                 Item("wttr.in", "Optional weather source; its service and underlying providers' attribution and terms apply.", "https://wttr.in"),
