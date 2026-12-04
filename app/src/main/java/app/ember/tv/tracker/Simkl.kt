@@ -247,6 +247,11 @@ class SimklTracker(context: Context) : Tracker {
         post(if (watched) "sync/history" else "sync/history/remove", historyBody(ref, season, episode, idsObject(ref)))
         return true
     }
+    override suspend fun markEpisodes(ref: TitleRef, episodes: List<Pair<Int, Int>>, watched: Boolean): Boolean {
+        if (!ref.hasIds || ref.kind == Kind.MOVIE || episodes.isEmpty()) return false
+        post(if (watched) "sync/history" else "sync/history/remove", episodesBody(idsObject(ref), episodes))
+        return true
+    }
 
     override val rates = true
     override suspend fun rate(ref: TitleRef, rating: Int?): Boolean {
@@ -320,6 +325,23 @@ internal fun historyBody(ref: TitleRef, season: Int?, episode: Int?, ids: JsonOb
                     put("number", season)
                     putJsonArray("episodes") { add(buildJsonObject { put("number", episode) }) }
                 })
+            }
+        })
+    }
+}
+
+/** #579: one show with several episodes, by season. */
+internal fun episodesBody(ids: JsonObject, episodes: List<Pair<Int, Int>>): JsonObject = buildJsonObject {
+    putJsonArray("shows") {
+        add(buildJsonObject {
+            put("ids", ids)
+            putJsonArray("seasons") {
+                episodes.groupBy({ it.first }, { it.second }).toSortedMap().forEach { (season, numbers) ->
+                    add(buildJsonObject {
+                        put("number", season)
+                        putJsonArray("episodes") { numbers.distinct().sorted().forEach { n -> add(buildJsonObject { put("number", n) }) } }
+                    })
+                }
             }
         })
     }

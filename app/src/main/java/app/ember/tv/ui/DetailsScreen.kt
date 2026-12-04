@@ -88,6 +88,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.tv.material3.Icon
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -134,6 +136,8 @@ fun DetailsScreen(
     watched: Boolean = false,
     /** Marks the movie, or the chosen episode, as watched. */
     onMarkWatched: () -> Unit = {},
+    /** #579: hold OK on an episode: true marks it and earlier ones watched, false it and later ones unwatched. */
+    onMarkEpisodes: (Episode, Boolean) -> Unit = { _, _ -> },
     hasAddons: Boolean = false,
     onRetrySources: () -> Unit = {},
     onOpenPersonTitle: (app.ember.tv.data.Meta) -> Unit = {},
@@ -154,6 +158,7 @@ fun DetailsScreen(
     var rating by remember(meta.id) { mutableStateOf(false) }
     var synopsis by remember(meta.id) { mutableStateOf(false) }
     var more by remember(meta.id) { mutableStateOf(false) }
+    var episodeMenu by remember(meta.id) { mutableStateOf<Episode?>(null) }
     // Server sources: holding OK opens player choice, playback quality and server actions.
     var serverOptions by remember(meta.id) { mutableStateOf<StreamOption?>(null) }
     var qualitySource by remember(meta.id) { mutableStateOf<StreamOption?>(null) }
@@ -447,7 +452,7 @@ fun DetailsScreen(
                                 contentPadding = bleedPadding(14.dp, glowRoom(14.dp)),
                             ) {
                                 items(inSeason, key = { it.id }) { ep ->
-                                    EpisodeCard(ep,selected=ep.id==d.episode?.id,width=episodeWidth,watched=LocalWatchedUi.current.episode(meta,ep)) {onEpisode(ep)}
+                                    EpisodeCard(ep,selected=ep.id==d.episode?.id,width=episodeWidth,watched=LocalWatchedUi.current.episode(meta,ep),onLongClick={episodeMenu=ep}) {onEpisode(ep)}
                                 }
                                 // More episodes load on their own near the end of the season (#109).
                                 if (d.episodeCursor != null && (!autoLoad || d.loadingEpisodes)) item(key = "more") {
@@ -565,7 +570,7 @@ fun DetailsScreen(
                         items(inSeason,key={it.id}) {episode->
                             val target=remember(meta.mediaKey(),episode.id) {episodeTargets.getOrPut(episode.id){FocusRequester()}}
                             EmberXEpisodeRow(episode,episode.id==d.episode?.id,LocalWatchedUi.current.episode(meta,episode),
-                                Modifier.focusRequester(target)) {onEpisode(episode);panelSources=true;panelNeedsFocus=true}
+                                Modifier.focusRequester(target),onLongClick={episodeMenu=episode}) {onEpisode(episode);panelSources=true;panelNeedsFocus=true}
                         }
                         if(inSeason.isEmpty() && !d.loadingEpisodes)item {Text(stringResource(R.string.tx_no_matching_episodes),color=Mute,fontSize=13.sp)}
                         if(d.episodeCursor!=null && (!autoLoad || d.loadingEpisodes))item(key="more") {if(autoLoad)LoadingListRows(2) else Chip(if(d.loadingEpisodes)"Loading…" else "More episodes",onClick=onMoreEpisodes)}
@@ -598,6 +603,13 @@ fun DetailsScreen(
     qualitySource?.let { ServerQualityDialog(it, onPlay) { qualitySource = null } }
     serverActions?.let { ServerActionsDialog(it) { serverActions = null } }
     if (synopsis) SynopsisDialog(meta.name, meta.description.orEmpty()) { synopsis = false }
+    episodeMenu?.let { ep ->
+        val labels = listOf("Mark this and earlier watched", "Mark this and later unwatched")
+        CompactActionMenu("S${ep.season} · E${ep.episode} ${ep.title}", labels, { episodeMenu = null }) { first ->
+            MenuActionRow(labels[0], Modifier.focusRequester(first), Icons.Outlined.Visibility) { episodeMenu = null; onMarkEpisodes(ep, true) }
+            MenuActionRow(labels[1], Modifier, Icons.Outlined.VisibilityOff) { episodeMenu = null; onMarkEpisodes(ep, false) }
+        }
+    }
     if(more)MediaDialog("About · ${meta.name}",{more=false}) {
         Text(TitleInfoLine.text(meta.type,meta.releaseInfo,meta.genres,meta.runtime,d.facts,maxGenres=3),color=Mute,fontSize=14.sp)
         d.episode?.let {ep->Text(stringResource(R.string.tx_season_episode, ep.season, ep.episode, ep.title),fontWeight=FontWeight.SemiBold)}

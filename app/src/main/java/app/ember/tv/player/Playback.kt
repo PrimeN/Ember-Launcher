@@ -61,6 +61,8 @@ data class PlaybackConfig(
     val buffer: String = "large",
     /** Audio track at start (#390: "language" by default): "language" (TV language, then quality), "quality" (Atmos/lossless first, any language), "default" (the file's default). */
     val audioPick: String = "language",
+    /** #576: main and second sound language for "language" above (ISO 639-1); empty uses the TV's language. */
+    val audioLanguages: List<String> = emptyList(),
     /** Show the info panel (codec, HDR, audio output) for a few seconds when playback starts. */
     val infoOnStart: Boolean = false,
     /**
@@ -105,6 +107,9 @@ data class PlaybackConfig(
     val rememberDecoderChoices: Boolean = true,
     val bluetoothDelayMs: Int? = null,
     val seekMode: String = "precise",
+    /** #577: the short jump (Left and Right, the back button) and the long jump (Fast forward, the forward button), in seconds. */
+    val seekStepSec: Int = 10,
+    val seekLongStepSec: Int = 30,
     /** #420: picture previews while seeking a streamed file (servers' own thumbnails are always used). */
     val seekThumbnails: Boolean = true,
     /** Seek thumbnails for 4K and HDR streamed files too, for boxes strong enough to decode them while playing. */
@@ -435,17 +440,25 @@ object Playback {
 
     /** Picks the audio track to start with, or null to keep the player's choice. */
     /** [language]: the show's remembered audio language, which wins over the setting when the file has it. */
+    /** #576: the sound languages to look for, in order: Settings › Subtitles & audio, or the TV's language. */
+    fun audioLanguages(c: PlaybackConfig): List<String> = c.audioLanguages.ifEmpty { listOf(Locale.getDefault().language) }
+
+    /** "eng", "en" and "en-US" are one language; so are "fre", "fra" and "fr". */
+    fun sameLanguage(a: String, b: String): Boolean {
+        fun key(code: String) = app.ember.tv.data.Subtitles.normalise(code).substringBefore('-').lowercase()
+        return key(a) == key(b)
+    }
+
     fun bestAudio(tracks: Tracks, c: PlaybackConfig, language: String? = null): TrackSelectionOverride? {
         if (c.audioPick == "default" && language == null) return null
         val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
         val options = groups.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it, true) }.map { g to it } }
         if (options.size < 2) return null
-        val lang = Locale.getDefault().language
-        val remembered = language?.let { want ->
-            options.filter { (g, i) -> g.getTrackFormat(i).language?.substringBefore('-')?.lowercase() == want.substringBefore('-').lowercase() }
-        }.orEmpty()
+        fun inLanguage(want: String) = options.filter { (g, i) -> g.getTrackFormat(i).language?.let { sameLanguage(it, want) } == true }
+        val remembered = language?.let(::inLanguage).orEmpty()
+        // #576: the main language, then the second, then any language by quality.
         val pool = if (remembered.isNotEmpty()) remembered else if (c.audioPick == "language") {
-            options.filter { (g, i) -> g.getTrackFormat(i).language?.startsWith(lang) == true }.ifEmpty { options }
+            audioLanguages(c).asSequence().map(::inLanguage).firstOrNull { it.isNotEmpty() } ?: options
         } else {
             options
         }

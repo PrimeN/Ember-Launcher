@@ -63,6 +63,7 @@ class SubtitleController(
     /** Starts looking for subtitles for a new video. [addon] are the subtitles the Stremio addons gave. */
     fun startSearch(url: String, query: Subtitles.Query, addon: List<SubtitleOption>, preserve: Boolean = false, headers: Map<String, String> = emptyMap()) {
         if (!preserve) { choice=null; chosenOff=false;manualFile=null;manualBitmap=false }
+        triedNext.clear()
         clearNativeText()
         this.query = query
         searchJob?.cancel()
@@ -250,6 +251,33 @@ class SubtitleController(
             status = "Could not load that subtitle. Try another one."
             onChange()
         }
+    }
+
+    /** #580: subtitles already tried with "Wrong subtitles?" for this video, so each press moves on. */
+    private val triedNext = HashSet<String>()
+    private fun SubtitleCandidate.tryKey() = url ?: fileId.toString()
+
+    /** #580: the language of what is showing, when "Wrong subtitles?" can try another one. */
+    fun nextLanguage(): String? = when (val sel = selection) {
+        is Selection.External -> sel.candidate.lang
+        is Selection.Embedded -> player()?.currentTracks?.groups?.getOrNull(sel.group)?.getTrackFormat(sel.track)?.language?.let(Subtitles::normalise)
+        else -> null
+    }?.takeIf { lang -> candidates.any { it.lang == lang && (selection as? Selection.External)?.candidate != it } }
+
+    /**
+     * #580: the next-best download in the same language (the list is already best first). Once every one
+     * has been tried it starts again from the best. Returns false when there is no other one.
+     */
+    fun tryNext(): Boolean {
+        val lang = nextLanguage() ?: return false
+        val current = (selection as? Selection.External)?.candidate
+        current?.let { triedNext += it.tryKey() }
+        val same = candidates.filter { it.lang == lang && it != current }
+        val fresh = same.filter { it.tryKey() !in triedNext }
+        val pick = fresh.ifEmpty { triedNext.clear(); current?.let { triedNext += it.tryKey() }; same }
+        val next = pick.firstOrNull() ?: return false
+        selectExternal(next, pick.drop(1))
+        return true
     }
 
     /** Manual files have the same selection priority as an explicit track choice. */

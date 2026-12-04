@@ -10,6 +10,11 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Forward5
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Replay5
+import androidx.compose.material.icons.outlined.Replay30
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import app.ember.tv.ui.navigationGlass
@@ -126,6 +131,8 @@ class ControlsState {
     var subtitleOptions by mutableStateOf<List<Pair<String, Boolean>>>(emptyList())
     /** #474: what each subtitle choice is, for the two-line rows; same order as [subtitleOptions]. */
     var subtitleRows by mutableStateOf<List<SubtitleRow>>(emptyList())
+    /** #580: the language "Wrong subtitles?" can try another subtitle in; null hides it. */
+    var subtitleNext by mutableStateOf<String?>(null)
     /** Current subtitle timing shift, in ms. */
     var subtitleShift by mutableLongStateOf(0L)
     /** "Skip intro" / "Skip recap" / "Skip credits" while one is on screen, else null. */
@@ -152,6 +159,9 @@ class ControlsState {
     var accent by mutableStateOf(Color(0xFFFF7A2F))
     /** Settings > Player > Player interface (PlayerInterfaces), for the layouts sharing these controls. */
     var design by mutableStateOf(PlayerInterfaces.MODERN)
+    /** #577: jump lengths from Settings › Player › Seeking. */
+    var seekShort by mutableStateOf(10_000L)
+    var seekLong by mutableStateOf(30_000L)
     /** Seek thumbnails from Plex or Jellyfin, when the server has them. */
     var trickplay by mutableStateOf<app.ember.tv.mediaserver.Trickplay?>(null)
     /** #420: pictures read from a streamed file, when no server made thumbnails. */
@@ -177,6 +187,12 @@ internal fun endLabel(s: ControlsState, none: String = "—:—"): String = when
 
 private fun clock(at: Long): String = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
 
+/** #577: the jump buttons show their length where an icon for it exists. */
+internal object SeekIcons {
+    fun back(ms: Long) = when (ms) { 5_000L -> Icons.Outlined.Replay5; 10_000L -> Icons.Outlined.Replay10; 30_000L -> Icons.Outlined.Replay30; else -> Icons.Outlined.Replay }
+    fun forward(ms: Long) = when (ms) { 5_000L -> Icons.Outlined.Forward5; 10_000L -> Icons.Outlined.Forward10; 30_000L -> Icons.Outlined.Forward30; else -> Icons.Outlined.FastForward }
+}
+
 /** What the buttons do; PlayerActivity provides them. */
 class ControlsActions(
     val playPause: () -> Unit,
@@ -195,6 +211,8 @@ class ControlsActions(
     /** Quick choices outside the menus: an index into [ControlsState.audioTracks] / [ControlsState.subtitleOptions]. */
     val pickAudio: (Int) -> Unit = {},
     val pickSubtitle: (Int) -> Unit = {},
+    /** #580: "Wrong subtitles?": the next-best subtitle in the same language. */
+    val nextSubtitle: () -> Unit = {},
     /** #546: live TV's guide. */
     val guide: () -> Unit = {},
     /** #553: live TV's channel up (+1) and down (-1). */
@@ -306,9 +324,9 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
                     return@onKeyEvent false
                 }
                 val step = when {
-                    e.nativeKeyEvent.repeatCount > 20 -> 120_000L
-                    e.nativeKeyEvent.repeatCount > 6 -> 30_000L
-                    else -> 10_000L
+                    e.nativeKeyEvent.repeatCount > 20 -> maxOf(120_000L, s.seekLong)
+                    e.nativeKeyEvent.repeatCount > 6 -> s.seekLong
+                    else -> s.seekShort
                 }
                 when (e.key) {
                     Key.DirectionLeft, Key.DirectionRight -> {
@@ -530,11 +548,11 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
                 if(!s.live)IconButton(Icons.Outlined.Info,"Details"){s.sheet=if(s.sheet=="info")null else "info"}
             }
             Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.CenterVertically) {
-                if(!s.live)IconButton(Icons.Outlined.Replay10,"Back 10 seconds"){a.seekBy(-10_000)}
+                if(!s.live)IconButton(SeekIcons.back(s.seekShort),"Back ${s.seekShort/1000} seconds"){a.seekBy(-s.seekShort)}
                 else IconButton(Icons.Outlined.KeyboardArrowDown,"Channel down"){a.channel(-1)}
                 IconButton(if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,if(s.playing)"Pause" else "Play",big=true,
                     modifier=Modifier.focusRequester(play),onClick=a.playPause)
-                if(!s.live)IconButton(Icons.Outlined.Forward10,"Forward 10 seconds"){a.seekBy(10_000)}
+                if(!s.live)IconButton(SeekIcons.forward(s.seekShort),"Forward ${s.seekShort/1000} seconds"){a.seekBy(s.seekShort)}
                 else IconButton(Icons.Outlined.KeyboardArrowUp,"Channel up"){a.channel(1)}
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=32.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -543,6 +561,7 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(positionLabel(s,if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position)+"  ·  "+endLabel(s,time(0)),
                         fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)
+                    PlaybackEndTime(s,EmberXColors.Secondary,13.sp)
                     Spacer(Modifier.weight(1f))
                     if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)IconButton(Icons.Outlined.SkipNext,if(s.fileQueueLabel!=null)"Next file" else "Next episode",onClick=a.next)
                     if(s.nextEpisodes.isNotEmpty())IconButton(Icons.AutoMirrored.Outlined.FormatListBulleted,"Episodes"){s.sheet=if(s.sheet=="episodes")null else "episodes"}

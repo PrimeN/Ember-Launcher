@@ -287,6 +287,9 @@ private fun SubtitleSheet(s: ControlsState, a: ControlsActions) {
     SheetLine()
     LazyColumn(state = rememberLazyListState((on - 2).coerceAtLeast(0))) {
         item("style") { SubtitleStylePill(first = options.isEmpty()) { s.sheet = null; a.openMenu("options", "subtitles") } }
+        s.subtitleNext?.let { lang -> item("next") {
+            SubtitleStylePill(label = "Wrong subtitles? Try another $lang one", icon = Icons.Outlined.Autorenew) { s.sheet = null; a.nextSubtitle() }
+        } }
         itemsIndexed(options, key = { i, t -> "s$i:${t.first}" }) { i, (label, chosen) ->
             if (rows != null) SubtitleChoiceRow(rows[i], chosen, first = i == on) { s.sheet = null; if (!chosen) a.pickSubtitle(i) }
             else ChoiceRow(label, chosen, first = i == on) { s.sheet = null; if (!chosen) a.pickSubtitle(i) }

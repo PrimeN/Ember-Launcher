@@ -143,6 +143,8 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
     audioEffectState.value = config.audioEffects
     playerInterface = PlayerInterfaces.resolve(config, prefs.uiStyle)
     controls.design = playerInterface
+    controls.seekShort = config.seekStepSec.coerceIn(1, 600) * 1000L
+    controls.seekLong = config.seekLongStepSec.coerceIn(1, 600) * 1000L
     advanced = PlayerInterfaces.customControls(playerInterface, live, trailer)
     // The accent colour (Settings > Appearance) for the progress bar and menus, in both player looks.
     val accent = app.ember.tv.ui.emberColorScheme(prefs.accent, day = false, oled = false).primary

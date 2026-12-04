@@ -400,6 +400,7 @@ private fun RootContent(
                         playbackLabel = vm.primaryPlaybackLabel,
                         watched = vm.detailsWatched,
                         onMarkWatched = vm::markWatched,
+                        onMarkEpisodes = { ep, earlier -> vm.markEpisodes(ep, earlier) },
                         hasAddons = vm.addons.isNotEmpty(),
                         onRetrySources = vm.title::retrySources,
                         best = remember(d.streams,d.serverStreams,vm.playerSettings.playRules) {vm.playerSettings.bestSource(d)},

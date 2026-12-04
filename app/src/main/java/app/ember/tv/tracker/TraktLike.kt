@@ -370,6 +370,11 @@ class TraktTracker(context: Context) : TraktLikeTracker(
         limited { authedPost(if (watched) "sync/history" else "sync/history/remove", historyBody(ref, season, episode, ids(ref))) }
         return true
     }
+    override suspend fun markEpisodes(ref: TitleRef, episodes: List<Pair<Int, Int>>, watched: Boolean): Boolean {
+        if (!ref.hasIds || ref.kind == Kind.MOVIE || episodes.isEmpty()) return false
+        limited { authedPost(if (watched) "sync/history" else "sync/history/remove", episodesBody(ids(ref), episodes)) }
+        return true
+    }
 
     /**
      * Every watched movie and episode. Trakt's last_activities says when history last changed,
@@ -749,6 +754,12 @@ class WeTrakrTracker(context: Context) : TraktLikeTracker(
     /** Watched adds a play; unwatched removes every play of that movie, episode or show. */
     override suspend fun markWatched(ref: TitleRef, season: Int?, episode: Int?, watched: Boolean): Boolean =
         ref.hasIds && write(if (watched) "sync/tracking" else "sync/tracking/remove/all", weTrakrBody(ref, ids(ref), "watched", season, episode))
+    /** #579: WeTrakr takes one episode per request. */
+    override suspend fun markEpisodes(ref: TitleRef, episodes: List<Pair<Int, Int>>, watched: Boolean): Boolean {
+        var any = false
+        for ((s, e) in episodes) if (markWatched(ref, s, e, watched)) any = true
+        return any
+    }
 
     override suspend fun removePlayback(itemKey: String): Boolean {
         val body = playing[itemKey] ?: return false

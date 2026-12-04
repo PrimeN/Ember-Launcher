@@ -483,6 +483,7 @@ class PlayerActivity : ComponentActivity() {
                 updateSubtitleSheet()
                 showControls()
             },
+            nextSubtitle = { nextSubtitle(); showControls() },
         )
     }
 
@@ -543,7 +544,7 @@ class PlayerActivity : ComponentActivity() {
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                if (down) controlActions.seekBy(if (e.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) 30_000 else -10_000)
+                if (down) controlActions.seekBy(if (e.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) controls.seekLong else -controls.seekShort)
                 return true
             }
         }
@@ -560,8 +561,8 @@ class PlayerActivity : ComponentActivity() {
         if (!controls.visible) {
             return when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    // Hidden controls: Left and Right jump back 10 s or ahead 10 s and show where you are.
-                    if (down) controlActions.seekBy(if (e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 10_000 else -10_000)
+                    // Hidden controls: Left and Right make the short jump (#577) and show where you are.
+                    if (down) controlActions.seekBy(if (e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) controls.seekShort else -controls.seekShort)
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,

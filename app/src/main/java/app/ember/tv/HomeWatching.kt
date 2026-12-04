@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.ember.tv.tracker.Kind
 import app.ember.tv.tracker.TrackedItem
+import app.ember.tv.tracker.describe
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -93,6 +94,47 @@ internal fun HomeViewModel.markWatched() {
     if(detailsWatched){setTitleWatched(if(ep!=null)WatchedKeys.episode(m,ep) else m,false);return}
     if(m.type!="movie" && ep==null && m.season==null){setTitleWatched(m,true);return}
     markWatchedItem(m, ep?.season ?: m.season, ep?.episode ?: m.episode, m.playbackKey(ep), ep?.serverRef ?: d.serverStreams.firstOrNull()?.serverRef ?: m.serverRef)
+}
+
+/**
+ * #579: from one episode, marks it and every earlier one watched, or it and every later one unwatched:
+ * on this TV, on your trackers, and on your media server for episodes that came from it.
+ */
+internal fun HomeViewModel.markEpisodes(ep: app.ember.tv.data.Episode, earlierWatched: Boolean) {
+    val d = details ?: return
+    val m = d.meta
+    fun order(e: app.ember.tv.data.Episode) = e.season * 100_000L + e.episode
+    // Specials (season 0) stay out unless the episode is a special itself.
+    val pick = d.episodes.distinctBy { it.season to it.episode }
+        .filter { (it.season == 0) == (ep.season == 0) }
+        .filter { if (earlierWatched) order(it) <= order(ep) else order(it) >= order(ep) }
+        .sortedBy(::order)
+    if (pick.isEmpty()) return
+    val profile = profiles.profileId
+    val serverIdentity = servers.accountFingerprint()
+    val activityScope = LocalActivity.scope(profiles.profile)
+    if (earlierWatched) {
+        val positions = app.ember.tv.player.PositionStore(getApplication<Application>(), activityScope)
+        pick.forEach { positions.clear(m.playbackKey(it)) }
+    }
+    viewModelScope.launch {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            watchedStore.markAll(profile, pick.map { app.ember.tv.data.WatchedKeys.episode(m, it) }, earlierWatched)
+        }
+        if (profiles.profileId != profile) return@launch
+        watchedIndex = loaded
+        watchedProfile = profile
+        val done = "${pick.size} episode${if (pick.size == 1) "" else "s"} marked as ${if (earlierWatched) "watched" else "unwatched"} on this TV."
+        notice = done
+        val refs = pick.mapNotNull { it.serverRef }
+        if (refs.isNotEmpty()) watchedServerMutex.withLock {
+            refs.forEach { ref -> if (profiles.profileId == profile && servers.accountFingerprint() == serverIdentity) servers.markWatched(ref, earlierWatched) }
+        }
+        if (personalOn && featureOn(app.ember.tv.data.Features.TRACKERS)) {
+            val sent = hub.markEpisodes(m.toRef(), pick.map { it.season to it.episode }, earlierWatched)
+            if (profiles.profileId == profile) notice = done + sent.describe()
+        }
+    }
 }
 
 internal fun HomeViewModel.markTitleWatched(meta: Meta) {

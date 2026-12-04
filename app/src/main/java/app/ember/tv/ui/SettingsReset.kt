@@ -55,14 +55,14 @@ internal object SettingsReset {
             SettingsTab.PLAYER -> c.copy(playerLook = d.playerLook, playerInterface = d.playerInterface, resume = d.resume,
                 confirmExit = d.confirmExit, pip = d.pip, quickReturn = d.quickReturn, returnKey = d.returnKey, skipIntro = d.skipIntro,
                 introDb = d.introDb, rememberTracks = d.rememberTracks, trailersInApp = d.trailersInApp, infoOnStart = d.infoOnStart,
-                seekMode = d.seekMode)
+                seekMode = d.seekMode, seekStepSec = d.seekStepSec, seekLongStepSec = d.seekLongStepSec)
             SettingsTab.AUDIO_VIDEO -> c.copy(passthrough = d.passthrough, passthroughMode = d.passthroughMode, formats = d.formats, keepSurround = d.keepSurround,
                 audioDelayMs = d.audioDelayMs, engine = d.engine, deinterlacing = d.deinterlacing, ffmpeg = d.ffmpeg,
                 ffmpegVideo = d.ffmpegVideo, tunneling = d.tunneling, dolbyVision = d.dolbyVision, frameRate = d.frameRate,
                 matchResolution = d.matchResolution, buffer = d.buffer, bluetoothDelayMs = d.bluetoothDelayMs,
                 decoderRules = d.decoderRules, rememberDecoderChoices = d.rememberDecoderChoices, audioEffects = d.audioEffects,
                 stream = d.stream, compatibilityDecoder = d.compatibilityDecoder, compatibilityRenderer = d.compatibilityRenderer, hi10pFallback = d.hi10pFallback)
-            SettingsTab.SUBTITLES -> c.copy(audioPick = d.audioPick)
+            SettingsTab.SUBTITLES -> c.copy(audioPick = d.audioPick, audioLanguages = d.audioLanguages)
             else -> null
         }
     }

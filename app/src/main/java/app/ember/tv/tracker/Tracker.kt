@@ -44,6 +44,12 @@ interface Tracker {
     fun supportsHistory(ref: TitleRef): Boolean = false
     /** Marks a movie, one episode ([season] and [episode]) or a whole show watched or unwatched (#79). */
     suspend fun markWatched(ref: TitleRef, season: Int?, episode: Int?, watched: Boolean): Boolean = false
+    /** #579: several episodes of one show ([season] to [episode] pairs); trackers that take a list send it in one request. */
+    suspend fun markEpisodes(ref: TitleRef, episodes: List<Pair<Int, Int>>, watched: Boolean): Boolean {
+        var any = false
+        for ((s, e) in episodes) if (markWatched(ref, s, e, watched)) any = true
+        return any
+    }
 
     /** True when titles can be rated, 1 to 10 (#84). */
     val rates: Boolean get() = false

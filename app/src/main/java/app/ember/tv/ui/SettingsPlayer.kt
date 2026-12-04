@@ -164,6 +164,13 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
         "seek-mode" -> Section("Seeking", "How skipping forward and back lands.", id="seek-mode",
             info = "Fast jumps to nearby keyframes, so skipping is quicker but less exact. Saved resume positions stay precise either way.") {
             Choice(listOf("precise" to "Precise", "fast" to "Fast / nearby keyframe"), c.seekMode) { value -> vm.playerSettings.updatePlaybackConfig {it.copy(seekMode=value)} }
+            // #577: jump lengths.
+            StepSlider("Short jump (Left, Right, Rewind)", SeekSteps.short, SeekSteps.near(SeekSteps.short, c.seekStepSec), SeekSteps::label) { v ->
+                vm.playerSettings.updatePlaybackConfig { it.copy(seekStepSec = v) }
+            }
+            StepSlider("Long jump (Fast forward)", SeekSteps.long, SeekSteps.near(SeekSteps.long, c.seekLongStepSec), SeekSteps::label) { v ->
+                vm.playerSettings.updatePlaybackConfig { it.copy(seekLongStepSec = v) }
+            }
             // #420
             ToggleRow("Seek thumbnails", if (c.seekThumbnails) "Pictures above the progress bar while you seek. Streamed files are read in the background."
                 else "Off for streamed files; your media server's thumbnails still show.", c.seekThumbnails) {
@@ -381,6 +388,7 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
                 listOf("quality" to "Best quality", "language" to "My language, then quality", "default" to "File's default"),
                 c.audioPick,
             ) { m -> vm.playerSettings.updatePlaybackConfig { it.copy(audioPick = m) } }
+            if (c.audioPick == "language") AudioLanguages(c.audioLanguages) { list -> vm.playerSettings.updatePlaybackConfig { it.copy(audioLanguages = list) } }
         }
     }
         "trailers" -> Section(stringResource(R.string.ui_trailers), stringResource(R.string.ui_experimental), id = "trailers",
@@ -409,6 +417,33 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
         }
     }
 }
+/** #576: main and second sound language; none set means the TV's language. */
+@Composable
+private fun AudioLanguages(chosen: List<String>, onChange: (List<String>) -> Unit) {
+    Text(if (chosen.isEmpty()) "Using the TV's language. Add a main language and a second one if you like."
+        else "First is the main language; the second is used when a title has no sound in the first.", color = Mute, fontSize = 13.sp)
+    if (chosen.isNotEmpty()) {
+        ButtonRow(spacing = 10.dp) {
+            chosen.forEachIndexed { i, code ->
+                Chip("${if (i == 0) "Main" else "Second"}: ${app.ember.tv.data.Subtitles.languageName(code)} ✕") { onChange(chosen - code) }
+            }
+        }
+    }
+    if (chosen.size < 2) LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(6.dp)) {
+        items(app.ember.tv.data.Subtitles.LANGUAGE_CHOICES.filter { it.first !in chosen }, key = { it.first }) { (code, label) ->
+            Chip("+ $label") { onChange(chosen + code) }
+        }
+    }
+}
+
+/** #577: jump lengths in seconds. */
+internal object SeekSteps {
+    val short = listOf(5, 10, 15, 20, 30)
+    val long = listOf(20, 30, 45, 60, 90, 120)
+    fun near(values: List<Int>, v: Int): Int = values.minByOrNull { kotlin.math.abs(it - v) } ?: values.first()
+    fun label(secs: Int): String = if (secs < 60) "${secs} s" else if (secs % 60 == 0) "${secs / 60} min" else "${secs / 60} min ${secs % 60} s"
+}
+
 /** Next episode as slider steps (#217): 0 is off; the rest are countdown seconds. */
 internal object NextEpisodeSteps {
     val values = listOf(0, 5, 10, 15, 20, 30)

@@ -82,6 +82,11 @@ internal class WatchedStore(context:Context) {
         val before=load(profile);val after=before.changed(meta,value)
         save(profile,before,after)
     }
+    /** #579: several episodes at once, saved once. */
+    fun markAll(profile:String,metas:List<Meta>,value:Boolean):WatchedIndex=synchronized(lock) {
+        val before=load(profile);val after=metas.fold(before) {index,meta->index.changed(meta,value)}
+        save(profile,before,after)
+    }
     /** Drops watched marks for titles removed on your trackers (#90); unwatched marks stay. */
     fun forget(profile:String,keys:Set<String>):WatchedIndex=synchronized(lock) {
         val before=load(profile)

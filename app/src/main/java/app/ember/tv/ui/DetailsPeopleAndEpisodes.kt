@@ -163,7 +163,7 @@ internal fun GroupHeader(title: String, note: String?, noteIsWarning: Boolean = 
     }
 }
 @Composable
-internal fun EpisodeCard(ep: Episode, selected: Boolean, width: androidx.compose.ui.unit.Dp=230.dp, watched:Boolean=false, onClick: () -> Unit) {
+internal fun EpisodeCard(ep: Episode, selected: Boolean, width: androidx.compose.ui.unit.Dp=230.dp, watched:Boolean=false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val blurred=SpoilerPolicy.blur(LocalWatchedUi.current.blurEpisodes,watched,LocalWatchedUi.current.ready)
     val context=androidx.compose.ui.platform.LocalContext.current
     val fade=if(blurred)0 else PolishMotion.duration(TvTokens.Motion.Image,LocalRenderOptions.current,LocalReduceMotion.current)
@@ -171,7 +171,7 @@ internal fun EpisodeCard(ep: Episode, selected: Boolean, width: androidx.compose
         .apply {if(blurred)transformations(SpoilerBlurTransformation)}.build()}
     var imageReady by remember(image){mutableStateOf(false)}
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Focusable(onClick = onClick, modifier = Modifier.semantics {
+        Focusable(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.semantics {
             this.selected = selected
             contentDescription = "Season ${ep.season}, episode ${ep.episode}, ${ep.title}"
             stateDescription=if(watched)"Watched" else if(blurred)"Unwatched artwork blurred" else "Unwatched"
@@ -213,13 +213,13 @@ internal fun EpisodeCard(ep: Episode, selected: Boolean, width: androidx.compose
 }
 /** Compact vertical episode rows, with the same spoiler policy as the standard media page. */
 @Composable
-internal fun EmberXEpisodeRow(ep:Episode,selected:Boolean,watched:Boolean,modifier:Modifier=Modifier,onClick:()->Unit) {
+internal fun EmberXEpisodeRow(ep:Episode,selected:Boolean,watched:Boolean,modifier:Modifier=Modifier,onLongClick:(()->Unit)?=null,onClick:()->Unit) {
     val blurred=SpoilerPolicy.blur(LocalWatchedUi.current.blurEpisodes,watched,LocalWatchedUi.current.ready)
     val context=androidx.compose.ui.platform.LocalContext.current
     val request=remember(context,ep.thumbnail,blurred) {coil.request.ImageRequest.Builder(context).data(ep.thumbnail)
         .size(240,135).allowHardware(false).apply {if(blurred)transformations(SpoilerBlurTransformation)}.build()}
     var ready by remember(request){androidx.compose.runtime.mutableStateOf(false)}
-    Focusable(onClick,modifier.fillMaxWidth().semantics {
+    Focusable(onClick,onLongClick=onLongClick,modifier=modifier.fillMaxWidth().semantics {
         this.selected=selected;contentDescription="Season ${ep.season}, episode ${ep.episode}, ${ep.title}"
         stateDescription=if(watched)"Watched" else if(blurred)"Unwatched artwork blurred" else "Unwatched"
     },radius=TvTokens.Shape.Small,container=if(selected)EmberXColors.Selected.copy(alpha=.75f) else Color.Transparent,

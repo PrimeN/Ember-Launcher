@@ -131,11 +131,11 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                 }
                 @Composable fun transport() {
                     Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                        if(!s.live)control("rewind",Icons.Outlined.Replay10,stringResource(R.string.player_back_ten),enabled=s.duration>0){a.seekBy(-10_000)}
+                        if(!s.live)control("rewind",SeekIcons.back(s.seekShort),if(s.seekShort==10_000L)stringResource(R.string.player_back_ten) else "Back ${s.seekShort/1000} seconds",enabled=s.duration>0){a.seekBy(-s.seekShort)}
                         else control("chdown",Icons.Outlined.KeyboardArrowDown,"Channel down"){a.channel(-1)}
                         control("play",if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                             stringResource(if(s.playing)R.string.player_pause else R.string.player_play),large=true,action=a.playPause)
-                        if(!s.live)control("forward",Icons.Outlined.Forward30,stringResource(R.string.player_forward_thirty),enabled=s.duration>0){a.seekBy(30_000)}
+                        if(!s.live)control("forward",SeekIcons.forward(s.seekLong),if(s.seekLong==30_000L)stringResource(R.string.player_forward_thirty) else "Forward ${s.seekLong/1000} seconds",enabled=s.duration>0){a.seekBy(s.seekLong)}
                         else control("chup",Icons.Outlined.KeyboardArrowUp,"Channel up"){a.channel(1)}
                         if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)control("next",Icons.Outlined.SkipNext,
                             stringResource(if(s.fileQueueLabel!=null)R.string.player_next_file else R.string.ui_next_episode),action=a.next)
@@ -223,16 +223,17 @@ internal fun playbackEndTime(now:Long,position:Long,duration:Long,speed:Float):L
     return now+minOf(remaining,Long.MAX_VALUE-now)
 }
 
+/** #578: "Ends at" for every player look. */
 @Composable
-private fun PlaybackEndTime(s:ControlsState) {
-    if(!s.playing || s.duration<=0)return
+internal fun PlaybackEndTime(s:ControlsState,color:Color=Soft,fontSize:androidx.compose.ui.unit.TextUnit=12.sp) {
+    if(!s.playing || s.duration<=0 || s.live)return
     val context=LocalContext.current
     val format=remember(context){DateFormat.getTimeFormat(context)}
     // Position already updates with playback; sample the clock at the same time so the end
     // estimate does not drift between timer ticks, and only format when its minute changes.
     playbackEndTime(System.currentTimeMillis(),s.position,s.duration,s.playbackSpeed)?.let {end->
         val label=remember(end/60_000,format){format.format(Date(end))}
-        Text(stringResource(R.string.player_ends_at,label),color=Soft,fontSize=12.sp,maxLines=1)
+        Text(stringResource(R.string.player_ends_at,label),color=color,fontSize=fontSize,maxLines=1)
     }
 }
 

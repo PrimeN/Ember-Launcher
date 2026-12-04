@@ -132,6 +132,11 @@ class TrackerHub internal constructor(val trackers: List<Tracker>) {
         fanOut { t -> if (t.supportsHistory(ref)) t.markWatched(ref, season, episode, watched) else null }
             .also { queue(if (watched) "watched" else "unwatched", ref, season, episode, null, it.failedIds) }
 
+    /** #579: several episodes of one show at once. */
+    suspend fun markEpisodes(ref: TitleRef, episodes: List<Pair<Int, Int>>, watched: Boolean): Outcome =
+        fanOut { t -> if (t.supportsHistory(ref)) t.markEpisodes(ref, episodes, watched) else null }
+            .also { o -> episodes.forEach { (s, e) -> queue(if (watched) "watched" else "unwatched", ref, s, e, null, o.failedIds) } }
+
     /** Your rating, 1 to 10, or null to clear it (#84). */
     suspend fun rate(ref: TitleRef, rating: Int?): Outcome = fanOut { t -> if (t.rates && ref.hasIds) t.rate(ref, rating) else null }
         .also { queue("rate", ref, null, null, rating ?: 0, it.failedIds) }

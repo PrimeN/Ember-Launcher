@@ -90,7 +90,7 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
         urls=serverPlayback?.parts?.map {it.url} ?: listOf(url),title=title,key=resumeKey,
         durations=serverPlayback?.parts?.map {it.durationMs} ?: listOf(null),durationMs=serverPlayback?.durationMs,
         audio=audioUrl,headers=sourceHeaders,live=live,filename=release,
-        audioLanguages=listOfNotNull(showKey()?.let(memory::get)?.audio,java.util.Locale.getDefault().language).distinct(),
+        audioLanguages=(listOfNotNull(showKey()?.let(memory::get)?.audio)+Playback.audioLanguages(config)).distinct(),
         subtitleLanguages=app.ember.tv.data.Subtitles.wanted(prefs.subtitleConfig)))
     serverPartIndex = 0
     transcodeStopQueued = false

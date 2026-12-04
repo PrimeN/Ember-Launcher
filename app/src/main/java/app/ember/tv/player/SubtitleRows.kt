@@ -105,7 +105,8 @@ internal fun SubtitleChoiceRow(row: SubtitleRow, selected: Boolean, first: Boole
 
 /** The "Subtitle style" pill at the top of the subtitle sheets: size, colour, position and timing. */
 @Composable
-internal fun SubtitleStylePill(first: Boolean = false, onClick: () -> Unit) {
+internal fun SubtitleStylePill(first: Boolean = false, label: String = "Subtitle style and timing",
+    icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.TextFields, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
@@ -123,7 +124,7 @@ internal fun SubtitleStylePill(first: Boolean = false, onClick: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(Icons.Outlined.TextFields, null, Modifier.size(16.dp), tint = text)
-        Text("Subtitle style and timing", fontSize = 13.sp, color = text, maxLines = 1)
+        Icon(icon, null, Modifier.size(16.dp), tint = text)
+        Text(label, fontSize = 13.sp, color = text, maxLines = 1)
     }
 }

@@ -93,6 +93,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                 Text(d?.name ?: s.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                 val episode = listOfNotNull(s.seasonEpisode, d?.episodeTitle?.let { "“$it”" }).joinToString(" ")
                 if (episode.isNotBlank()) Text(episode, fontSize = 17.sp, color = Color.White.copy(alpha = .72f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+                PlaybackEndTime(s, Color.White.copy(alpha = .72f), 15.sp)
             }
 
             // Left, a little below the middle: the title's logo, or its name.

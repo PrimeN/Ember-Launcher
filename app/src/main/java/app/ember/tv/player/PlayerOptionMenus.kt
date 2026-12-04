@@ -246,6 +246,10 @@ private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
         }
         "subtitles" -> buildList {
             add(subRow)
+            // #580
+            if (subsInitialized) subs.nextLanguage()?.let { lang ->
+                add(OptionRow("Wrong subtitles?", "Try another ${app.ember.tv.data.Subtitles.languageName(lang)} one", action = { nextSubtitle(); changed() }))
+            }
             add(OptionRow("Load subtitle file", "SRT, VTT, ASS, TTML, SUP or IDX + SUB",action={pickFile("sub")}))
             playbackEngine?.compatibility?.let { native ->
                 val options=p.currentTracks.groups.filter {it.type==C.TRACK_TYPE_TEXT&&!it.isSelected}
@@ -276,6 +280,14 @@ private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
         }
         else -> emptyList()
     }
+}
+
+/** #580: the next-best subtitle in the language showing. */
+internal fun PlayerActivity.nextSubtitle() {
+    if (!subsInitialized) return
+    subsTouched = true
+    if (!subs.tryNext()) Toast.makeText(this, "No other subtitles in this language.", Toast.LENGTH_SHORT).show()
+    updateSubtitleSheet()
 }
 
 /** Subtitle size, position and style, changed while watching; kept for every video. */
