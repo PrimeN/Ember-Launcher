@@ -74,6 +74,8 @@ class ProfilesState(
 
     fun addProfile(kids: Boolean): String {
         val id = java.util.UUID.randomUUID().toString().take(8)
+        // #581: a new profile starts with a copy of this profile's addons.
+        prefs.saveProfileAddons(id, prefs.addons)
         val p = if (kids) {
             Profile(
                 id = id,

@@ -88,13 +88,14 @@ internal fun PlayerActivity.showUpNext(next: Episode) {
         series = seriesName; season = next.season; episode = next.episode; title = next.title
         // #228: the episode's own picture, else the show's.
         thumbnail = next.thumbnail ?: controls.details?.backdrop; rating = intent.getStringExtra(PlayRequest.EXTRA_AGE_RATING)
-        seconds = prefs.countdown; finding = false; visible = true
+        seconds = prefs.countdown; finding = false; manual = !prefs.autoplay; visible = true
     }
     upNext.visibility = View.VISIBLE
     upNext.requestFocus()
     secondsLeft = prefs.countdown
     handler.removeCallbacks(tick)
-    handler.post(tick)
+    // #583: with automatic play off the card waits for OK.
+    if (prefs.autoplay) handler.post(tick)
 }
 
 /** Back on a card shown before the end (#227): hide it and keep watching the credits; it returns when the video ends. */

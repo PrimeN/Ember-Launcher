@@ -69,6 +69,10 @@ internal object PreferenceKeys {
     val COLLECTIONS_OFF = PreferenceKey<Set<String>>("collectionsOff", PreferenceType.SET, emptySet())
     val CONTENT_DENSITY = PreferenceKey<String?>("contentDensity", PreferenceType.STRING, "standard")
     val COUNTDOWN = PreferenceKey<Int>("countdown", PreferenceType.INT, 10)
+    /** #583: without credit timings, seconds before the end that Up next shows; 0 is automatic (the countdown plus 5 s). */
+    val UP_NEXT_LEAD = PreferenceKey<Int>("upNextLead", PreferenceType.INT, 0)
+    /** #583: the Up next card, without a countdown, when automatic play is off. */
+    val UP_NEXT_MANUAL = PreferenceKey<Boolean>("upNextManual", PreferenceType.BOOLEAN, false)
     val CURRENT_PROFILE = PreferenceKey<String?>("currentProfile", PreferenceType.STRING, Profile.MAIN)
     val CUSTOM_PERFORMANCE = PreferenceKey<String?>("customPerformance", PreferenceType.STRING, "{}")
     val DEVICE_PERFORMANCE = PreferenceKey<String?>("devicePerformance", PreferenceType.STRING, "auto")
@@ -111,8 +115,18 @@ internal object PreferenceKeys {
     val PAUSED_ADDON_KEYS = PreferenceKey<Set<String>>("pausedAddonKeys", PreferenceType.SET, emptySet())
     val PIN_HASH = PreferenceKey<String?>("pinHash", PreferenceType.STRING, null)
     val PIN_SALT = PreferenceKey<String?>("pinSalt", PreferenceType.STRING, null)
+    /** #582: minutes a right PIN is remembered before it is asked again; 0 asks every time. */
+    val PIN_GRACE = PreferenceKey<Int>("pinGrace", PreferenceType.INT, 0)
+    /** #584: the watchlist page's order and filter. */
+    val WATCHLIST_SORT = PreferenceKey<String?>("watchlistSort", PreferenceType.STRING, "added")
+    val WATCHLIST_FILTER = PreferenceKey<String?>("watchlistFilter", PreferenceType.STRING, "all")
     val PLAY_RULES = PreferenceKey<String?>("playRules", PreferenceType.STRING, "{}")
     val SOURCE_RULES = PreferenceKey<String?>("sourceRules", PreferenceType.STRING, "{}")
+    /** #585 */
+    val SOURCE_PRESETS = PreferenceKey<String?>("sourcePresets", PreferenceType.STRING, "[]")
+    /** #587: the calendar link on the home network, and its secret. */
+    val CALENDAR_LINK = PreferenceKey<Boolean>("calendarLink", PreferenceType.BOOLEAN, false)
+    val CALENDAR_TOKEN = PreferenceKey<String?>("calendarToken", PreferenceType.STRING, null)
     val PLAYBACK_CONFIG = PreferenceKey<String?>("playbackConfig", PreferenceType.STRING, "{}")
     val PLAYER = PreferenceKey<String?>("player", PreferenceType.STRING, Prefs.PLAYER_BUILTIN)
     val POSTER_CONFIG = PreferenceKey<String?>("posterConfig", PreferenceType.STRING, "{}")
@@ -190,13 +204,13 @@ internal object PreferenceKeys {
         AUTOPLAY, SPARK_SEARCH, SPARK_SEARCH_AUTO, SPARK_KEEP_EVERYTHING, SPARK_AUTO_REFRESH, DEVICE_TUNED, LENGTH_CHECK, SKIP_DEAD_LINKS, EARLY_SOURCES, FREE_MEMORY_ON_PLAY, BACKGROUND_REFRESH, BADGE_MODE, BLUR_UNWATCHED_EPISODES, CACHE_CONFIG, CARD_FOCUS_STYLE, TILE_LABELS_OFF, CATALOG_DISCOVER_OFF,
         CATALOG_HOME, CATALOG_HOME_DEFAULTS_OFF, CATALOG_LIVE, CATALOG_NAMES, CATALOG_ORDER, CATALOGS_ON_HOME_FIXED,
         COLLECTION_AUTO_PAGE, COLLECTION_FOCUS_BACKGROUND, COLLECTION_FOLDERS_OFF, COLLECTION_HERO_PREVIEWS, COLLECTIONS_DISCOVER, COLLECTIONS_OFF,
-        CONTENT_DENSITY, COUNTDOWN, CURRENT_PROFILE, CUSTOM_PERFORMANCE, DETAILED_BADGE_CATEGORIES_OFF, DETAILED_BADGE_ORDER, BADGES_OFF, DEVICE_PERFORMANCE, DISCOVER_SECTIONS,
+        CONTENT_DENSITY, COUNTDOWN, UP_NEXT_LEAD, UP_NEXT_MANUAL, CURRENT_PROFILE, CUSTOM_PERFORMANCE, DETAILED_BADGE_CATEGORIES_OFF, DETAILED_BADGE_ORDER, BADGES_OFF, DEVICE_PERFORMANCE, DISCOVER_SECTIONS,
         EMBER_X_INTERFACE_MIGRATED, FAHRENHEIT, FEATURES_OFF, HERO_ARTWORK_MODE, HERO_CATALOG, HERO_ON,
         HIDDEN, HOME_APP_ROWS, HOME_AT_BOOT, HOME_HIDDEN_TITLES, HOME_LAYOUT, HOME_LIST_STYLE, HOME_ROW_SHAPES, PERSONAL_LIST_SOURCES_OFF,
         HOME_OVERRIDE, HOME_OVERRIDE_MODE, IPTV_FAVOURITES, IPTV_RECENT, IPTV_VIEW, LIGHT_WALLPAPER, LIGHT_HOME, PERSONAL_HOMES, LAUNCHER_EXTRAS,
         LISTS_ON_HOME_SET, MEDIA_FOCUS_BACKGROUND, MENU_POSITION, META_CONFIG, MODERN_CARDS, NAV,
         NAV_DEFAULTS2, NAVIGATION_GLASS, NAVIGATION_GLASS_METHOD, NAVBAR_STYLE, OLED, ORDER, PAUSED_ADDON_KEYS,
-        PIN_HASH, PIN_SALT, PLAY_RULES, SOURCE_RULES, PLAYBACK_CONFIG, PLAYER, POSTER_CONFIG,
+        PIN_HASH, PIN_SALT, PIN_GRACE, WATCHLIST_SORT, WATCHLIST_FILTER, PLAY_RULES, SOURCE_RULES, SOURCE_PRESETS, CALENDAR_LINK, CALENDAR_TOKEN, PLAYBACK_CONFIG, PLAYER, POSTER_CONFIG,
         PROFILES, RATINGS_OFF, RATINGS_ON, RATINGS_ORDER, REMOTE_SETTINGS_KEY, REMOTE_SOUNDS, SCREEN_MARGIN,
         SEEDED_TEST_ADDONS, SERVER_HERO_ON, SERVER_HERO_SOURCE, SERVER_SECTIONS_OFF, SERVICES_FETCHED_AT, SERVICES_JSON,
         SERVICES_OFF, SERVICES_ON, SERVICES_SOURCE, SETTINGS_STYLE, SETUP_CHECKLIST_HIDDEN, SHOW_WATCHED_BADGES, HIDE_FINISHED, HIDE_IN_CINEMAS,

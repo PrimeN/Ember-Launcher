@@ -94,3 +94,17 @@ data class SourceRules(
         }
     }
 }
+
+/** #585: a named set of hide rules, to switch between quickly. */
+@Serializable
+data class SourcePreset(val name: String, val rules: SourceRules) {
+    companion object {
+        const val MAX = 8
+        /** Saves [rules] as [name], replacing one of the same name (any case); the newest last. */
+        fun save(list: List<SourcePreset>, name: String, rules: SourceRules): List<SourcePreset> {
+            val clean = name.trim().take(24)
+            if (clean.isEmpty()) return list
+            return (list.filterNot { it.name.equals(clean, true) } + SourcePreset(clean, rules)).takeLast(MAX)
+        }
+    }
+}

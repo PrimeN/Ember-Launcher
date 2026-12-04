@@ -151,7 +151,7 @@ internal object SettingsFolds {
         SettingsTab.REMOTE to setOf("look:auto-load"),
         SettingsTab.POSTERS to setOf("look:row-addon-labels"),
         SettingsTab.PLAY_BUTTON to setOf("stremio"),
-        SettingsTab.TRACKERS to setOf("trackersources"),
+        SettingsTab.TRACKERS to setOf("trackersources", "trackercalendar"),
         SettingsTab.SERVERS to setOf("server-presentation"),
         SettingsTab.DEVICE_TOOLS to setOf("look:auto-load", "engineering", "system-access"),
     )

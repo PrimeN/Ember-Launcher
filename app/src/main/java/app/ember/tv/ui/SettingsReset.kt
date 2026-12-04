@@ -30,7 +30,7 @@ internal object SettingsReset {
         SettingsTab.DEFAULT_HOME -> listOf(K.HOME_AT_BOOT, K.HOME_OVERRIDE, K.HOME_OVERRIDE_MODE)
         // #320: launcher extras also hold app PIN locks and chosen media, so their pages reset only their own fields.
         SettingsTab.HOME_EXTRAS -> listOf(K.FAHRENHEIT, K.WEATHER_PROVIDER, K.WEATHER_FALLBACK, K.WEATHER_PLACE)
-        SettingsTab.PLAYER -> listOf(K.PLAYER, K.AUTOPLAY, K.COUNTDOWN)
+        SettingsTab.PLAYER -> listOf(K.PLAYER, K.AUTOPLAY, K.COUNTDOWN, K.UP_NEXT_LEAD, K.UP_NEXT_MANUAL)
         SettingsTab.SUBTITLES -> listOf(K.SUBTITLE_CONFIG, K.SUBTITLES_ON)
         SettingsTab.PLAY_BUTTON -> listOf(K.PLAY_RULES)
         SettingsTab.HIDE_SOURCES -> listOf(K.SOURCE_RULES)
@@ -54,7 +54,7 @@ internal object SettingsReset {
         return when (tab) {
             SettingsTab.PLAYER -> c.copy(playerLook = d.playerLook, playerInterface = d.playerInterface, resume = d.resume,
                 confirmExit = d.confirmExit, pip = d.pip, quickReturn = d.quickReturn, returnKey = d.returnKey, skipIntro = d.skipIntro,
-                introDb = d.introDb, rememberTracks = d.rememberTracks, trailersInApp = d.trailersInApp, infoOnStart = d.infoOnStart,
+                introDb = d.introDb, theIntroDb = d.theIntroDb, rememberTracks = d.rememberTracks, trailersInApp = d.trailersInApp, infoOnStart = d.infoOnStart,
                 seekMode = d.seekMode, seekStepSec = d.seekStepSec, seekLongStepSec = d.seekLongStepSec)
             SettingsTab.AUDIO_VIDEO -> c.copy(passthrough = d.passthrough, passthroughMode = d.passthroughMode, formats = d.formats, keepSurround = d.keepSurround,
                 audioDelayMs = d.audioDelayMs, engine = d.engine, deinterlacing = d.deinterlacing, ffmpeg = d.ffmpeg,

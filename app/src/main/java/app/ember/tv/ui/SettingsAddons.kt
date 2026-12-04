@@ -2,6 +2,7 @@ package app.ember.tv.ui
 
 import androidx.core.net.toUri
 import app.ember.tv.addAddon
+import app.ember.tv.guardAddons
 import app.ember.tv.addonLabel
 import app.ember.tv.pauseAddon
 import app.ember.tv.refreshAddon
@@ -177,7 +178,7 @@ internal fun AddonRow(vm: HomeViewModel, url: String) {
         ToolbarIcon("About $label", Icons.Outlined.Info) { details = true }
     }
     if (menu) OptionMenu(label, buildList {
-        add(MenuOption(if (on) "Turn off" else "Turn on", icon = Icons.Outlined.PowerSettingsNew) { vm.pauseAddon(url, on) })
+        add(MenuOption(if (on) "Turn off" else "Turn on", icon = Icons.Outlined.PowerSettingsNew) { vm.guardAddons { vm.pauseAddon(url, on) } })
         info?.configureUrl?.let { link ->
             add(MenuOption(if (info?.configurationRequired == true) "Set it up" else "Its settings", icon = Icons.Outlined.Settings) {
                 // #403: Google TV has no browser; its stand-in only says "no app can do this". Then the page opens on a phone.
@@ -191,7 +192,7 @@ internal fun AddonRow(vm: HomeViewModel, url: String) {
         add(MenuOption("Refresh", icon = Icons.Outlined.Refresh) { vm.refreshAddon(url) })
         // #267: the order addons are asked in.
         moveOptions(vm.addons.indexOf(url), vm.addons.lastIndex).forEach { (name, step) ->
-            add(MenuOption("Move: $name", icon = Icons.Outlined.OpenWith) { vm.moveAddon(url, step) })
+            add(MenuOption("Move: $name", icon = Icons.Outlined.OpenWith) { vm.guardAddons { vm.moveAddon(url, step) } })
         }
         add(MenuOption("Remove", icon = Icons.Outlined.Delete) { removing = true })
     }) { menu = false }
@@ -213,7 +214,7 @@ internal fun AddonRow(vm: HomeViewModel, url: String) {
     // #131: removing loses the addon's configured link, so it asks first.
     if (removing) ConfirmDestructive("Remove ${info?.name ?: "this addon"}?",
         "Its catalogs, streams and subtitles stop appearing. To add it back you'll need its link again.",
-        { removing = false }, stringResource(R.string.ui_remove)) { vm.removeAddon(url) }
+        { removing = false }, stringResource(R.string.ui_remove)) { vm.guardAddons { vm.removeAddon(url) } }
 }
 
 /** #403: a web page can open on this TV only with a real browser, not Google TV's placeholder. */
@@ -272,9 +273,13 @@ internal fun AddAddonField(vm: HomeViewModel) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             TextInput(link, { link = it; message = null }, "https://example.com/manifest.json", width = 760)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip(stringResource(R.string.ui_add_addon)) {
-                    message = vm.addAddon(link)
-                    if (message == null) link = ""
+                // #581: this profile's addons, or every profile's.
+                val several = vm.profiles.all.size > 1
+                Chip(if (several) "Add to this profile" else stringResource(R.string.ui_add_addon)) {
+                    vm.guardAddons { message = vm.addAddon(link); if (message == null) link = "" }
+                }
+                if (several) Chip("Add to all profiles") {
+                    vm.guardAddons { message = vm.addAddon(link, everyone = true); if (message == null) link = "" }
                 }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp) }
             }

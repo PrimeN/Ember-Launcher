@@ -30,6 +30,13 @@ internal data class IntroDbQuery(val imdb: String, val season: Int?, val episode
             season?.let { addQueryParameter("season", it.toString()) }
             episode?.let { addQueryParameter("episode", it.toString()) }
         }.build().toString()
+
+    /** #589: TheIntroDB (theintrodb.org), keyless: intro, recap and credits for movies and episodes. */
+    fun theIntroDbUrl(): String = "https://api.theintrodb.org/v4/media".toHttpUrl().newBuilder()
+        .addQueryParameter("imdb_id", imdb).apply {
+            season?.let { addQueryParameter("season", it.toString()) }
+            episode?.let { addQueryParameter("episode", it.toString()) }
+        }.build().toString()
 }
 
 /** Read-only public lookup. No account, API key, filename, URL or viewing position is sent. */
@@ -44,6 +51,8 @@ internal class IntroDbClient(
         }
     } },
     private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    private val url: (IntroDbQuery) -> String = IntroDbQuery::url,
+    private val parse: (String) -> List<Marker> = IntroDbSegments::parse,
 ) {
     private data class Cached(val at: Long, val markers: List<Marker>)
     private val cache = object : LinkedHashMap<IntroDbQuery, Cached>(64, .75f, true) {
@@ -55,7 +64,7 @@ internal class IntroDbClient(
             val age = now() - entry.at
             if (age in 0 until if (entry.markers.isEmpty()) 60_000L else 3_600_000L) return entry.markers
         } }
-        val result = try { fetch(query.url())?.let { body -> withContext(Dispatchers.Default) { IntroDbSegments.parse(body) } }.orEmpty() }
+        val result = try { fetch(url(query))?.let { body -> withContext(Dispatchers.Default) { parse(body) } }.orEmpty() }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) { emptyList() }
         currentCoroutineContext().ensureActive()
@@ -88,8 +97,31 @@ internal object IntroDbSegments {
         return (seconds * 1000).takeIf { it <= 86_400_000 }?.toLong()
     }
 
+    /**
+     * #589: TheIntroDB's grouped timings: the first of each kind. A missing start means the beginning;
+     * credits with a missing end run to the end of the video ([OPEN_END] until the length is known).
+     */
+    fun parseTheIntroDb(text: String): List<Marker> {
+        val root = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return emptyList()
+        return listOf("intro", "recap", "credits").mapNotNull { kind ->
+            val segment = (root[kind] as? JsonArray)?.firstOrNull() as? JsonObject ?: return@mapNotNull null
+            fun ms(key: String) = (segment[key] as? JsonPrimitive)?.longOrNull?.takeIf { it in 0..21_600_000 }
+            val start = if (segment["start_ms"] is JsonNull || segment["start_ms"] == null) 0L else ms("start_ms") ?: return@mapNotNull null
+            val end = if (segment["end_ms"] is JsonNull || segment["end_ms"] == null) { if (kind == "credits") OPEN_END else return@mapNotNull null }
+                else ms("end_ms") ?: return@mapNotNull null
+            if (end <= start || end != OPEN_END && end - start > if (kind == "credits") 1_800_000 else 600_000) null
+            else Marker(kind, start, end)
+        }.sortedBy { it.startMs }.fold(emptyList()) { accepted, marker ->
+            if (accepted.lastOrNull()?.endMs?.let { it > marker.startMs } == true) accepted else accepted + marker
+        }
+    }
+
+    /** Credits that run to the end of the video. */
+    const val OPEN_END = Long.MAX_VALUE
+
     /** Community timings can describe another cut. Unknown/out-of-range runtimes never trigger skips. */
-    fun forRuntime(markers: List<Marker>, duration: Long): List<Marker> = if (duration <= 0) emptyList() else markers.filter {
+    fun forRuntime(markers: List<Marker>, duration: Long): List<Marker> = if (duration <= 0) emptyList() else markers
+        .map { if (it.endMs == OPEN_END) it.copy(endMs = duration) else it }.filter {
         it.startMs >= 0 && it.endMs > it.startMs && it.endMs <= duration &&
             if (it.kind == "credits") it.startMs >= duration / 2
             else it.startMs < duration / 2 && it.endMs - it.startMs <= duration / 3

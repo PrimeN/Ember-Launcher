@@ -535,6 +535,24 @@ class TraktTracker(context: Context) : TraktLikeTracker(
         }.distinctBy { it.traktId }
     }
 
+    /** #587: upcoming episodes of the shows you follow, for the calendar feed. */
+    suspend fun calendar(days: Int = 45): List<app.ember.tv.data.CalendarFeed.Entry> {
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+            .format(java.util.Date(System.currentTimeMillis() - 86_400_000L))
+        val iso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        return authedGet("calendars/my/shows/$today/${days.coerceIn(1, 60)}?extended=full").list().mapNotNull { row ->
+            val ep = row.obj("episode")
+            val s = ep.int("season") ?: return@mapNotNull null
+            val n = ep.int("number") ?: return@mapNotNull null
+            val at = row.str("first_aired")?.take(19)?.let { runCatching { iso.parse(it) }.getOrNull() } ?: return@mapNotNull null
+            val show = row.obj("show")
+            val name = show.str("title") ?: return@mapNotNull null
+            val id = show.obj("ids").long("trakt") ?: show.obj("ids").str("imdb") ?: name
+            app.ember.tv.data.CalendarFeed.Entry("trakt-$id-$s-$n", name, s, n, ep.str("title"), at.time,
+                ep.int("runtime") ?: show.int("runtime") ?: 45)
+        }
+    }
+
     /** Recently watched movies and shows, newest first, one entry per title. */
     suspend fun history(limit: Int = 40): List<TrackedItem> =
         authedGet("sync/history?limit=$limit").list().mapNotNull { row ->

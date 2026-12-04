@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import app.ember.tv.data.mediaKey
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
@@ -102,16 +104,36 @@ fun ListScreen(vm: HomeViewModel, which: String, onOpen: (Meta) -> Unit) {
         app.ember.tv.data.NavTabs.RECENT -> "Recently watched"
         else -> "your watchlist"
     }
+    // #584: the watchlist can be ordered and filtered.
+    val watchlist = which == app.ember.tv.data.NavTabs.WATCHLIST
+    var sort by remember { mutableStateOf(vm.prefs.watchlistSort) }
+    var filter by remember { mutableStateOf(vm.prefs.watchlistFilter) }
+    val shown = if (!watchlist) items else remember(items, sort, filter, vm.recentItems, vm.inProgressItems, vm.watchedIndex) {
+        app.ember.tv.data.WatchlistView.apply(items, sort, filter, vm.recentItems.map { it.mediaKey() },
+            vm.inProgressItems.mapTo(HashSet()) { it.mediaKey() }) { vm.isWatched(it) }
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = TvTokens.Space.Page.dp, vertical = 12.dp)) {
         PageHeader(title, note + if (items.isNotEmpty()) " Hold OK on a title to remove it." else "")
+        if (watchlist && items.isNotEmpty()) {
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                items(app.ember.tv.data.WatchlistView.SORTS, key = { "s" + it.first }) { (id, label) ->
+                    Chip(label, selected = sort == id) { sort = id; vm.prefs.watchlistSort = id }
+                }
+                item(key = "gap") { Spacer(Modifier.width(18.dp)) }
+                items(app.ember.tv.data.WatchlistView.FILTERS, key = { "f" + it.first }) { (id, label) ->
+                    Chip(label, selected = filter == id) { filter = id; vm.prefs.watchlistFilter = id }
+                }
+            }
+        }
         if (which == app.ember.tv.data.NavTabs.RECENT && items.isNotEmpty()) {
             ButtonRow(spacing = 10.dp) { Chip(stringResource(R.string.ui_clear_recently_watched)) { vm.clearRecent() } }
         }
         SourceStatusButton("Tracker status", vm.trackerHealth, vm::retryTracker)
         if (items.isEmpty() && vm.trackerHealth.none { it.loading }) RecoveryPanel("Your $title is empty", note, "List sources") { vm.openSettingsPage(SettingsTab.HOME_ROWS.name) }
         if (items.isEmpty() && vm.trackerHealth.any { it.loading }) LoadingCards()
-        if (items.isNotEmpty()) {
-            TitleGrid(items, isSaved = { vm.isSaved(it) }, onOpen = onOpen, modifier = Modifier.fillMaxWidth().weight(1f), onLongPress = { options = it })
+        if (items.isNotEmpty() && shown.isEmpty()) Note("Nothing here matches this filter.")
+        if (shown.isNotEmpty()) {
+            TitleGrid(shown, isSaved = { vm.isSaved(it) }, onOpen = onOpen, modifier = Modifier.fillMaxWidth().weight(1f), onLongPress = { options = it })
         }
     }
     options?.let { m ->

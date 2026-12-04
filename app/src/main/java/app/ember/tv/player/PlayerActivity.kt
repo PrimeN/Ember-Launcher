@@ -228,6 +228,8 @@ class PlayerActivity : ComponentActivity() {
         internal val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         /** The player on screen (or in picture-in-picture); a new one closes it, so only one plays. */
         internal var current: java.lang.ref.WeakReference<PlayerActivity>? = null
+        /** #588: presses this close together add to the previous jump. */
+        const val SEEK_CHAIN_MS = 1_500L
         const val EXTRA_LIVE_SESSION = "ember.liveSession"
         const val EXTRA_LIVE = "ember.live"
         /** #554: the player in picture-in-picture, if any. */
@@ -255,6 +257,23 @@ class PlayerActivity : ComponentActivity() {
     /** #533: what the player's settings menu changed for this video only. */
     internal val videoOnly = VideoOnly()
     internal var audioPicked = false
+    /**
+     * #588: Left, Right, Fast forward and Rewind. Quick presses build on the jump still being made,
+     * not on a position the engine hasn't caught up to yet.
+     */
+    internal fun jumpBy(d: Long) {
+        if (live) return
+        val p = player ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val base = if (lastSeekTarget >= 0 && now - lastSeekAt < SEEK_CHAIN_MS) lastSeekTarget else p.currentPosition
+        val target = (base + d).coerceIn(0L, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
+        lastSeekTarget = target; lastSeekAt = now
+        navigateSeek(target)
+        showControls()
+    }
+    /** #588: the last jump asked for and when, so quick presses add up. */
+    internal var lastSeekTarget = -1L
+    internal var lastSeekAt = 0L
     internal var modeApplied = false
     /** #431: the file length was checked for this source. */
     internal var lengthChecked = false
@@ -452,7 +471,7 @@ class PlayerActivity : ComponentActivity() {
     internal val controlActions by lazy {
         ControlsActions(
             playPause = { player?.let { it.playWhenReady = !it.playWhenReady }; showControls() },
-            seekBy = { d -> if (!live) player?.let { p -> navigateSeek((p.currentPosition + d).coerceIn(0L, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))) }; showControls() },
+            seekBy = { d -> lastSeekTarget = -1L; if (!live) player?.let { p -> navigateSeek((p.currentPosition + d).coerceIn(0L, (p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE))) }; showControls() },
             skip = { doSkip() },
             openMenu = { which, tab -> openMenu(which, tab) },
             options = { which -> optionRows(which) },
@@ -544,7 +563,7 @@ class PlayerActivity : ComponentActivity() {
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_REWIND -> {
-                if (down) controlActions.seekBy(if (e.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) controls.seekLong else -controls.seekShort)
+                if (down) jumpBy(if (e.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) controls.seekLong else -controls.seekShort)
                 return true
             }
         }
@@ -562,7 +581,7 @@ class PlayerActivity : ComponentActivity() {
             return when (e.keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     // Hidden controls: Left and Right make the short jump (#577) and show where you are.
-                    if (down) controlActions.seekBy(if (e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) controls.seekShort else -controls.seekShort)
+                    if (down) jumpBy(if (e.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) controls.seekShort else -controls.seekShort)
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
@@ -627,6 +646,9 @@ class PlayerActivity : ComponentActivity() {
     internal var markerChapterState: Pair<List<app.ember.tv.mediaserver.Chapter>, Long>? = null
     internal var markersFromIntroDb = false
     internal val introDbClient = IntroDbClient()
+    internal val theIntroDbClient = IntroDbClient(url = IntroDbQuery::theIntroDbUrl, parse = IntroDbSegments::parseTheIntroDb)
+    /** #589: which community database gave [markers], for the stats. */
+    internal var markerSource: String? = null
     /** Markers already skipped automatically, so seeking back into one does not skip it again. */
     internal val autoSkipped = HashSet<app.ember.tv.mediaserver.Marker>()
     internal var skipTarget: app.ember.tv.mediaserver.Marker? = null

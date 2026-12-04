@@ -24,8 +24,17 @@ class PinState(
     /** A PIN request on screen: what it is for, and what happens when the right PIN is entered. */
     var pinPrompt by mutableStateOf<Pair<String, () -> Unit>?>(null)
 
-    fun withPin(reason: String, action: () -> Unit) {
-        if (!pinSet) action() else pinPrompt = reason to action
+    /** #582: in a Kids profile the PIN is always asked. */
+    internal var inKids: () -> Boolean = { false }
+    private var unlockedUntil = 0L
+    var grace by mutableIntStateOf(prefs.pinGrace); private set
+    fun updateGrace(minutes: Int) { grace = minutes; prefs.pinGrace = minutes; if (minutes == 0) unlockedUntil = 0L }
+
+    /** [always]: changing or removing the PIN itself never uses the remembered PIN. */
+    fun withPin(reason: String, always: Boolean = false, action: () -> Unit) {
+        if (!pinSet) action()
+        else if (!always && !inKids() && grace > 0 && nowMillis() < unlockedUntil) action()
+        else pinPrompt = reason to action
     }
 
     /** True and runs the waiting action when [pin] is right. */
@@ -45,7 +54,7 @@ class PinState(
             // Five wrong tries: wait a minute, then a little longer each time.
             pinLockedUntil = nowMillis() + 60_000L * (pinFails - 4)
         }
-        if (ok) pinFails = 0
+        if (ok) { pinFails = 0; unlockedUntil = if (grace > 0) nowMillis() + grace * 60_000L else 0L }
         if (ok && runPending) {
             val action = pinPrompt?.second
             pinPrompt = null
@@ -61,6 +70,7 @@ class PinState(
             return
         }
         prefs.pinHash = pin?.let { Pin.hash(it, prefs.pinSalt) }
+        unlockedUntil = 0L
         revision++
         notify(if (pin == null) "PIN removed." else "PIN saved.")
     }

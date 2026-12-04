@@ -247,6 +247,9 @@ private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
         "subtitles" -> buildList {
             add(subRow)
             // #580
+            // #586
+            if (subsInitialized && subs.syncReferences().isNotEmpty())
+                add(OptionRow("Sync subtitles", "Line up with a ★ subtitle made for this file", action = { closeMenu(); syncSubtitles() }))
             if (subsInitialized) subs.nextLanguage()?.let { lang ->
                 add(OptionRow("Wrong subtitles?", "Try another ${app.ember.tv.data.Subtitles.languageName(lang)} one", action = { nextSubtitle(); changed() }))
             }
@@ -279,6 +282,26 @@ private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
             add(OptionRow(getString(R.string.pl_get_more), action = { closeMenu(); showInfo() }))
         }
         else -> emptyList()
+    }
+}
+
+/** #586: lines the subtitle showing up with a ★ one made for this exact file. */
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
+internal fun PlayerActivity.syncSubtitles() {
+    if (!subsInitialized) return
+    Toast.makeText(this, "Syncing subtitles…", Toast.LENGTH_SHORT).show()
+    lifecycleScope.launch {
+        val r = subs.syncToReference()
+        val p = player
+        if (r == null || p == null) {
+            Toast.makeText(this@syncSubtitles, "Couldn't line these subtitles up. Try another one, or set the timing by hand.", Toast.LENGTH_LONG).show()
+            return@launch
+        }
+        subs.engine.speed = r.speed; p.subtitleSpeed = r.speed; playbackEngine?.compatibility?.subtitleSpeed(r.speed)
+        subs.engine.offsetMs = r.offsetMs; p.subtitleDelayMilliseconds = r.offsetMs; playbackEngine?.compatibility?.subtitleDelay(r.offsetMs)
+        refreshSubtitlePanel(); updateSubtitleSheet()
+        val speed = if (r.speed == 1f) "" else String.format(Locale.US, " · speed %.3f×", r.speed)
+        Toast.makeText(this@syncSubtitles, String.format(Locale.US, "Subtitles synced: %+.1f s", r.offsetMs / 1000.0) + speed, Toast.LENGTH_LONG).show()
     }
 }
 

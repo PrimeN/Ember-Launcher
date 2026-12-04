@@ -180,14 +180,26 @@ internal suspend fun HomeViewModel.loadAddonInfos(): List<AddonInfo> = coroutine
 }
 
 // ---- addons ----
+/** #581: changing a locked profile's addons asks for the PIN first. */
+internal fun HomeViewModel.guardAddons(action: () -> Unit) {
+    if (profiles.profile.addonsLocked && pin.pinSet) pin.withPin("Enter the PIN to change this profile's addons", action = action) else action()
+}
+/** #581: true when the phone may not change this profile's addons. */
+internal val HomeViewModel.addonsLockedForPhone: Boolean get() = profiles.profile.addonsLocked && pin.pinSet
+
 /** Returns an error message, or null when the addon was added. */
-internal fun HomeViewModel.addAddon(link: String): String? {
+internal fun HomeViewModel.addAddon(link: String, everyone: Boolean = false): String? {
     val url = link.trim().replace("stremio://", "https://")
     if (url.toHttpUrlOrNull()?.pathSegments?.lastOrNull() != "manifest.json") {
         return "The link should end in manifest.json."
     }
     ensureAddons()
-    if (url in addons) return "That addon is already added."
+    // #581: [everyone] adds it to every profile's list too.
+    if (everyone) profiles.all.filter { it.id != profiles.profileId }.forEach { p ->
+        val theirs = prefs.addonsOf(p.id)
+        if (url !in theirs) prefs.saveProfileAddons(p.id, theirs + url)
+    }
+    if (url in addons) return if (everyone) null else "That addon is already added."
     if (!prefs.saveAddons(addons + url)) return "Encrypted storage is unavailable. The addon was not added."
     addons = addons + url
     catalogs.addonAdded(url)

@@ -950,6 +950,32 @@ private fun PhoneRemoteSection(vm: HomeViewModel, accentHex: String) {
     }
 }
 
+/**
+ * #587: upcoming episodes from Trakt as a calendar a phone can subscribe to on the home network,
+ * or download as a file from Phone setup.
+ */
+@Composable
+internal fun CalendarLinkSection(vm: HomeViewModel) {
+    val trakt = vm.hub.trakt() != null
+    Section("Calendar of upcoming episodes", if (!trakt) "Connect Trakt first: the calendar lists new episodes of the shows you follow there."
+        else "New episodes of the shows you follow on Trakt, in your phone's calendar.", id = "calendar-link") {
+        ToggleRow("Calendar link on this network", if (vm.calendarLink) "On while Ember runs. Anyone on your home network with the link can see the list."
+            else "Off. You can still download the calendar as a file from Phone setup.", vm.calendarLink) { vm.updateCalendarLink(!vm.calendarLink) }
+        if (vm.calendarLink) {
+            val link = remember(vm.calendarToken) { app.ember.tv.system.CalendarServer.link(app.ember.tv.phone.PhoneSetup.localAddress(), vm.calendarToken) }
+            if (link == null) Note("This TV isn't on a home network right now.")
+            else Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                QrCode(link, 150.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.width(560.dp)) {
+                    Text(link, fontSize = 14.sp)
+                    Note("Scan with an iPhone to subscribe in Calendar. It updates while your phone is on the same Wi-Fi as this TV. Google Calendar fetches from the internet and can't reach your TV: use the file from Phone setup instead.")
+                    Chip("New link", maxLines = 1) { vm.renewCalendarLink() }
+                }
+            }
+        }
+    }
+}
+
 /** A QR code drawn with ZXing's encoder, dark on white with a quiet border. */
 @Composable
 internal fun QrCode(text: String, size: androidx.compose.ui.unit.Dp) {

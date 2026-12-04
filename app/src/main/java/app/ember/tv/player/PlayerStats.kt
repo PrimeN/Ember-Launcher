@@ -147,7 +147,7 @@ internal fun PlayerActivity.updateStats() {
         row(StatsGroup.VIDEO, "TV supports", types.toList().mapNotNull { when (it) { 1 -> "Dolby Vision"; 2 -> "HDR10"; 3 -> "HLG"; 4 -> "HDR10+"; else -> null } }
             .joinToString(", ").ifEmpty { "SDR (no HDR reported)" })
     }
-    if (markersFromIntroDb && markers.isNotEmpty() && full) row(StatsGroup.VIDEO, "Skip markers", "IntroDB (community timings)")
+    if (markersFromIntroDb && markers.isNotEmpty() && full) row(StatsGroup.VIDEO, "Skip markers", "${markerSource ?: "IntroDB"} (community timings)")
     if (full && mpv != null) {
         val diagnostic = mpv.diagnosticStatus()
         row(StatsGroup.VIDEO, "Renderer", live?.activeRenderer ?: "Unreported")

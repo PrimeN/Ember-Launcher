@@ -13,6 +13,7 @@ import app.ember.tv.moveAddon
 import app.ember.tv.ensureAddons
 import app.ember.tv.renameAddon
 import app.ember.tv.removeAddon
+import app.ember.tv.addonsLockedForPhone
 import app.ember.tv.saveApiKeyAndWait
 
 import android.app.Application
@@ -145,6 +146,7 @@ internal class PhoneSetupController(private val vm: HomeViewModel) {
                 }
             }
             override fun addAddon(url: String): String = onPhoneMain {
+                if (vm.addonsLockedForPhone) return@onPhoneMain "This profile's addons are locked. Change them on the TV with the PIN."
                 val err = vm.addAddon(url)
                 (if (err == null) "Added addon: $url" else "Not added ($url): $err").also { phoneNote(it) }
             }
@@ -156,6 +158,7 @@ internal class PhoneSetupController(private val vm: HomeViewModel) {
 
             // #458: the phone names an addon by its opaque ref; the link never leaves the TV.
             override fun changeAddon(ref: String, change: String, name: String): String = onPhoneMain {
+                if (vm.addonsLockedForPhone && change != "rename") return@onPhoneMain "This profile's addons are locked. Change them on the TV with the PIN."
                 ensureAddons()
                 val url = addons.firstOrNull { AddonAccess.key(it) == ref } ?: return@onPhoneMain "That addon was removed. Reload the phone page."
                 val label = addonLabel(url)

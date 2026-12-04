@@ -306,6 +306,12 @@ class PhoneSetup(
                 contentPage(ContentPhone.partOf(form["action"]), handler.proposeContent(form))
             }
             // #161: searches made by the widget editor; answers are names and numbers only.
+            // #587: upcoming episodes as a calendar file.
+            method == "GET" && path == "/calendar.ics" -> {
+                val ics = kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(20_000) { app.ember.tv.data.CalendarFeed.current() } }
+                if (ics == null) shell(Tab.ACCOUNTS, "Connect Trakt on the TV first: the calendar lists new episodes of the shows you follow there.")
+                else respondFile(c, ics.toByteArray(Charsets.UTF_8), "text/calendar; charset=utf-8", "ember-upcoming.ics")
+            }
             method == "GET" && path == "/lookup" -> {
                 // #165: a search that fails says why, instead of looking like "nothing found".
                 val found = runCatching { handler.lookup(query["kind"].orEmpty(), query["tab"].orEmpty(), query["q"].orEmpty().take(100)) }
@@ -352,6 +358,16 @@ class PhoneSetup(
         val out = c.getOutputStream()
         out.write(
             ("HTTP/1.1 $status $reason\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\n" +
+                "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n").toByteArray(),
+        )
+        out.write(bytes)
+        out.flush()
+    }
+
+    private fun respondFile(c: Socket, bytes: ByteArray, type: String, name: String) {
+        val out = c.getOutputStream()
+        out.write(
+            ("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nContent-Disposition: attachment; filename=\"$name\"\r\n" +
                 "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n").toByteArray(),
         )
         out.write(bytes)
@@ -721,6 +737,9 @@ class PhoneSetup(
             append("<button>Save ${esc(s.name)}</button></form></div></details>")
         }
         append("</div>")
+        // #587
+        append("<h2>Calendar</h2><p class=m>New episodes of the shows you follow on Trakt, for 45 days, as a file any calendar app can import. Download it again to update it.</p>")
+        append("<p><a class=btn href=\"/calendar.ics$auth\" download=ember-upcoming.ics>Download calendar (.ics)</a></p>")
     }
 
     private fun StringBuilder.backupTab(auth: String, handler: Handler, section: String?) {

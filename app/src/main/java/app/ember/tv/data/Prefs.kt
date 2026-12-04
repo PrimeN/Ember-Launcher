@@ -127,6 +127,7 @@ class Prefs(context: Context) {
     }
 
     internal fun removeProfileData(id: String) {
+        removeProfileAddons(id)
         val hash = HomeTitleVisibility.prefix(id)
         homeHiddenTitles = homeHiddenTitles.filterNot { it.startsWith(hash) }.toSet()
         val prefixes = listOf("search:$hash", "explore:$hash", "widgets:$hash")
@@ -162,10 +163,25 @@ class Prefs(context: Context) {
         read = { addonTokens.get("addons.config") }, writeEncrypted = { addonTokens.putEncrypted("addons.config", it) },
         legacy = { if (sp.contains(PreferenceKeys.ADDONS.name)) sp.read(PreferenceKeys.ADDONS).orEmpty().lines().filter { it.isNotBlank() } else listOf(DEFAULT_ADDON) },
         hasLegacy = { sp.contains(PreferenceKeys.ADDONS.name) }, removeLegacy = { sp.edit { remove(PreferenceKeys.ADDONS.name) } }) }
+    /**
+     * #581: each profile has its own addon list. A profile that has never changed its addons (or was
+     * made before #581) uses the shared list; its first change saves a list of its own.
+     */
     var addons: List<String>
-        get() = addonConfiguration.load()
+        get() = profileAddons(currentProfile) ?: addonConfiguration.load()
         set(value) { check(saveAddons(value)) { "Encrypted addon storage is unavailable." } }
-    fun saveAddons(value: List<String>): Boolean = addonConfiguration.save(value)
+    fun saveAddons(value: List<String>): Boolean = saveProfileAddons(currentProfile, value)
+    private fun profileAddonsKey(id: String) = "addons.config.$id"
+    fun profileAddons(id: String): List<String>? = runCatching {
+        addonTokens.get(profileAddonsKey(id))?.let { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) }
+    }.getOrNull()
+    /** The list [id] uses: its own, else the shared one. */
+    fun addonsOf(id: String): List<String> = profileAddons(id) ?: addonConfiguration.load()
+    fun saveProfileAddons(id: String, value: List<String>): Boolean = runCatching {
+        val text = kotlinx.serialization.json.Json.encodeToString(value)
+        addonTokens.putEncrypted(profileAddonsKey(id), text) && addonTokens.get(profileAddonsKey(id)) == text
+    }.getOrDefault(false)
+    fun removeProfileAddons(id: String) = runCatching { addonTokens.remove(profileAddonsKey(id)) }
 
     var collectionHeroPreviews: Boolean
         get() = sp.read(PreferenceKeys.COLLECTION_HERO_PREVIEWS)
@@ -270,6 +286,17 @@ class Prefs(context: Context) {
     var pinHash: String?
         get() = sp.read(PreferenceKeys.PIN_HASH)
         set(v) = sp.edit { putString(PreferenceKeys.PIN_HASH.name, v) }
+    /** #584 */
+    var watchlistSort: String
+        get() = sp.read(PreferenceKeys.WATCHLIST_SORT) ?: "added"
+        set(v) = sp.edit { putString(PreferenceKeys.WATCHLIST_SORT.name, v) }
+    var watchlistFilter: String
+        get() = sp.read(PreferenceKeys.WATCHLIST_FILTER) ?: "all"
+        set(v) = sp.edit { putString(PreferenceKeys.WATCHLIST_FILTER.name, v) }
+    /** #582 */
+    var pinGrace: Int
+        get() = sp.read(PreferenceKeys.PIN_GRACE)
+        set(v) = sp.edit { putInt(PreferenceKeys.PIN_GRACE.name, v) }
 
     val pinSalt: String
         get() = sp.read(PreferenceKeys.PIN_SALT) ?: java.util.UUID.randomUUID().toString().also { sp.edit { putString(PreferenceKeys.PIN_SALT.name, it) } }
@@ -283,6 +310,18 @@ class Prefs(context: Context) {
     var sourceRules: SourceRules
         get() = decodedOnce(PreferenceKeys.SOURCE_RULES.name, sp.read(PreferenceKeys.SOURCE_RULES)) { raw -> runCatching { json.decodeFromString<SourceRules>(raw!!) }.getOrDefault(SourceRules()) }
         set(v) = sp.edit { putString(PreferenceKeys.SOURCE_RULES.name, json.encodeToString(v)) }
+    /** #587 */
+    var calendarLink: Boolean
+        get() = sp.read(PreferenceKeys.CALENDAR_LINK)
+        set(v) = sp.edit { putBoolean(PreferenceKeys.CALENDAR_LINK.name, v) }
+    /** The link's secret, made the first time it is asked for. */
+    val calendarToken: String
+        get() = sp.read(PreferenceKeys.CALENDAR_TOKEN)?.takeIf { it.length >= 16 } ?: app.ember.tv.system.CalendarServer.newToken().also { t -> sp.edit { putString(PreferenceKeys.CALENDAR_TOKEN.name, t) } }
+    fun newCalendarToken() = sp.edit { putString(PreferenceKeys.CALENDAR_TOKEN.name, app.ember.tv.system.CalendarServer.newToken()) }
+    /** #585 */
+    var sourcePresets: List<SourcePreset>
+        get() = runCatching { json.decodeFromString<List<SourcePreset>>(sp.read(PreferenceKeys.SOURCE_PRESETS) ?: "[]") }.getOrDefault(emptyList())
+        set(v) = sp.edit { putString(PreferenceKeys.SOURCE_PRESETS.name, json.encodeToString(v)) }
 
     var playbackConfig: app.ember.tv.player.PlaybackConfig
         get() = decodedOnce(PreferenceKeys.PLAYBACK_CONFIG.name, sp.read(PreferenceKeys.PLAYBACK_CONFIG)) { raw -> runCatching { json.decodeFromString<app.ember.tv.player.PlaybackConfig>(raw!!) }.getOrDefault(app.ember.tv.player.PlaybackConfig()) }
@@ -489,6 +528,13 @@ class Prefs(context: Context) {
     var countdown: Int
         get() = sp.read(PreferenceKeys.COUNTDOWN)
         set(v) = sp.edit { putInt(PreferenceKeys.COUNTDOWN.name, v) }
+    /** #583 */
+    var upNextLead: Int
+        get() = sp.read(PreferenceKeys.UP_NEXT_LEAD)
+        set(v) = sp.edit { putInt(PreferenceKeys.UP_NEXT_LEAD.name, v) }
+    var upNextManual: Boolean
+        get() = sp.read(PreferenceKeys.UP_NEXT_MANUAL)
+        set(v) = sp.edit { putBoolean(PreferenceKeys.UP_NEXT_MANUAL.name, v) }
 
     /** Home rows (SmartRows ids) the user switched off. */
     var smartRowsOff: Set<String>

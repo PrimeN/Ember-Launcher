@@ -21,6 +21,7 @@ internal fun PlayerActivity.loadMarkers() {
     metadataLoads.reset()
     markers = emptyList()
     markersFromIntroDb = false
+    markerSource = null
     autoSkipped.clear()
     showSkip(null)
     controls.trickplay = null
@@ -33,12 +34,19 @@ internal fun PlayerActivity.loadMarkers() {
         metadataLoads.load({ s.trickplay(ref, sourceId) }) { controls.trickplay = it }
         metadataLoads.load({ s.chapters(ref) }) { chapters = it }
     }
-    if (trailer || config.skipIntro == "off") return
-    val query = if (config.introDb && !live) IntroDbQuery.from(item) else null
+    // #589: loaded even with Skip intro off, so Up next can still come at the credits.
+    if (trailer) return
+    val query = if ((config.theIntroDb || config.introDb) && !live) IntroDbQuery.from(item) else null
+    var source: String? = null
     metadataLoads.load({ resolveMarkers(
         server = { if (ref != null && s != null) s.markers(ref) else emptyList() },
-        database = { query?.let { introDbClient.markers(it) }.orEmpty() },
-    ) }) { markers = it.markers; markersFromIntroDb = it.introDb }
+        database = {
+            query?.let { q ->
+                (if (config.theIntroDb) theIntroDbClient.markers(q) else emptyList()).also { if (it.isNotEmpty()) source = "TheIntroDB" }
+                    .ifEmpty { if (config.introDb) introDbClient.markers(q).also { if (it.isNotEmpty()) source = "IntroDB" } else emptyList() }
+            }.orEmpty()
+        },
+    ) }) { markers = it.markers; markersFromIntroDb = it.introDb; markerSource = source }
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
@@ -56,7 +64,7 @@ internal fun PlayerActivity.checkMarkers() {
         }
     }
     // #227: with automatic play on, Up next shows by itself at the credits, or near the end without them.
-    val external = if (markers.isEmpty() || markersFromIntroDb && !config.introDb) emptyList()
+    val external = if (markers.isEmpty() || markersFromIntroDb && !config.introDb && !config.theIntroDb) emptyList()
         else if (markersFromIntroDb) IntroDbSegments.forRuntime(markers, p.duration) else markers
     // Without server or IntroDB timings, the file's own chapters named Intro, Recap or Credits.
     val eligible = external.ifEmpty {
@@ -65,9 +73,9 @@ internal fun PlayerActivity.checkMarkers() {
         chapterMarkers
     }
     val credits = eligible.firstOrNull { it.kind == "credits" }
-    val due = UpNextTiming.due(p.currentPosition, p.duration, credits?.startMs, credits?.endMs, prefs.countdown)
+    val due = UpNextTiming.due(p.currentPosition, p.duration, credits?.startMs, credits?.endMs, prefs.countdown, prefs.upNextLead)
     if (!due) upNextDismissed = false
-    val autoNext = prefs.autoplay && fileQueue == null && nextEpisodes.isNotEmpty() && liveSession == null && !trailer
+    val autoNext = (prefs.autoplay || prefs.upNextManual) && fileQueue == null && nextEpisodes.isNotEmpty() && liveSession == null && !trailer
     if (autoNext && due && !ended && !upNextDismissed && upNextInitialized && !upNextUi.visible) nextEpisodes.firstOrNull()?.let { showUpNext(it) }
     if (eligible.isEmpty() || ended || config.skipIntro == "off") return showSkip(null)
     val pos = p.currentPosition
@@ -86,10 +94,11 @@ internal fun PlayerActivity.checkMarkers() {
 internal object UpNextTiming {
     /** Without credit markers, this long before the end on top of the countdown. */
     const val MARGIN_MS = 5_000L
-    fun due(position: Long, duration: Long, creditsStart: Long?, creditsEnd: Long?, countdownSeconds: Int): Boolean {
+    fun due(position: Long, duration: Long, creditsStart: Long?, creditsEnd: Long?, countdownSeconds: Int, leadSeconds: Int = 0): Boolean {
         if (duration <= 0 || position < 0) return false
         if (creditsStart != null) return position >= creditsStart && (creditsEnd == null || position < creditsEnd + 60_000)
-        return duration - position <= countdownSeconds * 1000L + MARGIN_MS
+        // #583: a chosen lead, else the countdown plus a margin.
+        return duration - position <= if (leadSeconds > 0) leadSeconds * 1000L else countdownSeconds * 1000L + MARGIN_MS
     }
 }
 

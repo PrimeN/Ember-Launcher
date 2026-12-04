@@ -123,6 +123,7 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
     codecs.ffmpegVideo=decoderManager.videoMode==DecoderMode.FFMPEG
     codecs.preferSoftware=false
     audioPicked = false
+    lastSeekTarget = -1L
     modeApplied = false
     lengthChecked = false
     displaySettle?.cancel(); displaySettle = null

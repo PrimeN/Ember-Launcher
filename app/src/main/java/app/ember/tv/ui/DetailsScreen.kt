@@ -100,6 +100,10 @@ fun DetailsScreen(
     /** #471: why a hidden source is hidden, for the list of hidden ones. */
     hiddenReason: (StreamOption) -> String? = { null },
     onEditSourceRules: (() -> Unit)? = null,
+    /** #585: saved filter presets, the one in use, and switching. */
+    sourcePresets: List<String> = emptyList(),
+    activeSourcePreset: String? = null,
+    onSourcePreset: (String) -> Unit = {},
     listState: LazyListState,
     saved: Boolean,
     isContinue: Boolean,
@@ -245,6 +249,11 @@ fun DetailsScreen(
                     // An action, not a switch (#140): it never turns the Play button setting off.
                     if(split && onPlayBest!=null && (d.streams.isNotEmpty() || d.serverStreams.isNotEmpty()))
                         GlassControl("Play best",Icons.Outlined.AutoAwesome,Modifier.testTag("play_best"),onClick=onPlayBest)
+                    // #585: switch filter presets here.
+                    if (sourcePresets.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Filters", color = Mute, fontSize = 13.sp)
+                        sourcePresets.forEach { p -> Chip(p, selected = p == activeSourcePreset, maxLines = 1) { onSourcePreset(p) } }
+                    }
                     // #471: what the hide rules left out, one press away.
                     if (d.hiddenStreams.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Chip(if (showHidden) "Hide ${d.hiddenStreams.size} filtered" else "Show ${d.hiddenStreams.size} filtered",

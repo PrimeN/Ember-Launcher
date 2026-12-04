@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -28,7 +30,33 @@ import app.ember.tv.data.SourceRules
 @Composable
 internal fun HideSourcesSection(vm: HomeViewModel) {
     val addonNames = vm.addonInfo.values.filter { "stream" in it.provides }.map { it.name }.distinct().sorted()
-    HideSourcesSection(vm.sourceFormat.sourceRules, addonNames) { f -> vm.sourceFormat.updateSourceRules(f) }
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        HideSourcesSection(vm.sourceFormat.sourceRules, addonNames) { f -> vm.sourceFormat.updateSourceRules(f) }
+        SourcePresetsSection(vm)
+    }
+}
+
+/** #585: save the filters above under a name, and switch between saved sets; a title screen can switch too. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SourcePresetsSection(vm: HomeViewModel) {
+    val f = vm.sourceFormat
+    var name by remember { mutableStateOf("") }
+    Section("Filter presets", if (f.sourcePresets.isEmpty()) "Save the filters above under a name, such as \"4K only\" or \"Small files\", to switch between them."
+        else "OK uses a preset. A title screen's sources can switch presets too.", id = "source-presets") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (f.sourcePresets.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                f.sourcePresets.forEach { p ->
+                    Chip(p.name, selected = f.activePreset == p.name, maxLines = 1) { f.applyPreset(p.name) }
+                    Chip("✕", maxLines = 1, modifier = Modifier.semantics { contentDescription = "Delete ${p.name}" }) { f.deletePreset(p.name) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                TvTextField(name, { name = it.take(24) }, Modifier.width(320.dp), placeholder = "Preset name")
+                Chip("Save current filters", maxLines = 1) { if (name.isNotBlank()) { f.savePreset(name); name = "" } }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

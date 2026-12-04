@@ -225,6 +225,7 @@ class SubtitleController(
                 val got = Subtitles.download(s,query)
                 ensureActive()
                 if (got == null) continue
+                var loaded: String? = null
                 // #256: a file the player or the drawing engine cannot take moves on to the next one instead of
                 // ending playback (and the app) with it.
                 val native = try {
@@ -235,6 +236,7 @@ class SubtitleController(
                         else->got.first
                     }}
                     val format=if(got.second in setOf("microdvd","sami"))"srt" else got.second
+                    loaded=text
                     if(text==null)null
                     else if (nativeSubtitle(text,format,false)) { nativeText = NativeText(text, format); true }
                     else if (engine.load(text, format, fps, config.standardAss && authoredAssEnabled(config.authoredStyles, config.systemStyle))) false
@@ -243,6 +245,7 @@ class SubtitleController(
                 if (native != null) {
                     runCatching { if(native)engine.clear() else setMedia3Text(enabled = false) }
                     selection = Selection.External(s)
+                    currentText = loaded
                     status = "${s.languageName} · ${s.provider}" + if (s.hashMatch) " · ★ made for this file" else ""
                     onChange()
                     return@launch
@@ -251,6 +254,27 @@ class SubtitleController(
             status = "Could not load that subtitle. Try another one."
             onChange()
         }
+    }
+
+    /** #586: the text of the download showing, for syncing. */
+    private var currentText: String? = null
+
+    /** #586: downloads made for this exact file (★) that the one showing can be lined up against. */
+    fun syncReferences(): List<SubtitleCandidate> {
+        val current = (selection as? Selection.External)?.candidate ?: return emptyList()
+        if (currentText == null) return emptyList()
+        return candidates.filter { it.hashMatch && it != current && it.tryKey() != current.tryKey() }
+    }
+
+    /** #586: the speed and delay that line the subtitle showing up with a ★ reference, or null. */
+    suspend fun syncToReference(): SubtitleSync.Result? {
+        val text = currentText ?: return null
+        val lines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SubtitleSync.starts(text) }
+        for (ref in syncReferences().take(3)) {
+            val got = Subtitles.download(ref, query) ?: continue
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SubtitleSync.align(lines, SubtitleSync.starts(got.first)) }?.let { return it }
+        }
+        return null
     }
 
     /** #580: subtitles already tried with "Wrong subtitles?" for this video, so each press moves on. */

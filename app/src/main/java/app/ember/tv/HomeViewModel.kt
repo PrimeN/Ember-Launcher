@@ -798,7 +798,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         prefs,
         catalogs = { allCatalogs },
         apps = { apps },
-        withPin = { message, go -> pin.withPin(message, go) },
+        withPin = { message, go -> pin.withPin(message, action = go) },
         onNotice = { notice = it },
         onChanged = {
             homeFeatureAction=null;pendingAppLaunch=null
@@ -807,6 +807,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             hidden=prefs.hidden;appsPageOff=prefs.appsPageOff;homeAppRows=prefs.homeAppRows
             apps=AppRepository.sorted(allApps,prefs.order)
             LocalLibrary.selectScope(LocalActivity.scope(profiles.profile))
+            // #581: this profile's own addons.
+            addons = prefs.addons; addonsLoaded = true
             serverUserJob?.cancel()
             settingsAccess.revoke()
             pin.pinPrompt=null
@@ -832,6 +834,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         },
     ).apply {onRemoved=personalHomes::removeProfile}
     init {LocalLibrary.selectScope(LocalActivity.scope(profiles.profile))}
+    /** #587: the calendar feed comes from Trakt; its link runs while the setting is on. */
+    var calendarLink by mutableStateOf(prefs.calendarLink); private set
+    var calendarToken by mutableStateOf(prefs.calendarToken); private set
+    init {
+        app.ember.tv.data.CalendarFeed.source = { hub.trakt()?.calendar() }
+        syncCalendarServer()
+    }
+    private fun syncCalendarServer() { val on = calendarLink; val t = calendarToken
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { app.ember.tv.system.CalendarServer.update(on, t) } }
+    fun updateCalendarLink(on: Boolean) {
+        calendarLink = on; prefs.calendarLink = on
+        syncCalendarServer()
+    }
+    fun renewCalendarLink() {
+        prefs.newCalendarToken(); calendarToken = prefs.calendarToken
+        syncCalendarServer()
+    }
     internal val collectionExplore by lazy { CollectionExplore(exploreRepository, { profiles.profileId }, { !profiles.profile.kids }, { watch.watchRegion }) }
     internal val cacheGeneration=ConfigurationGeneration.current(getApplication<Application>().filesDir)
     val exploreRepository = ExploreRepository(java.io.File(getApplication<Application>().cacheDir, "discover/${cacheGeneration.ifEmpty {"legacy"}}"))
@@ -893,9 +912,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val otherSmartRows: List<CatalogRow> by derivedStateOf { if (personalOn) smartRows.filter { it.catalogKey != "smart:${SmartRows.UP_NEXT}" } else emptyList() }
 
     // ---- PIN (state/PinState.kt) ----
-    val pin = PinState(prefs) {notice=it}.apply {appLocks={launcherExtras.options.lockedApps.isNotEmpty()}}
+    val pin = PinState(prefs) {notice=it}.apply {appLocks={launcherExtras.options.lockedApps.isNotEmpty()};inKids={profiles.profile.kids}}
 
-    internal val settingsAccess=SettingsAccess({profile},{prefs.pinHash},{reason,go->pin.withPin(reason,go)},{notice=it})
+    internal val settingsAccess=SettingsAccess({profile},{prefs.pinHash},{reason,go->pin.withPin(reason,action=go)},{notice=it})
     val settingsAllowed:Boolean get()=settingsAccess.allowed
     fun revokeSettingsAccess()=settingsAccess.revoke()
     // ---- resume or start over, mark as watched ----

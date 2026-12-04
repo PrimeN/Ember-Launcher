@@ -39,6 +39,8 @@ class UpNextUi {
     var seconds by mutableIntStateOf(0)
     /** Looking for a source for the next episode: the card stays, the countdown gives way to this. */
     var finding by mutableStateOf(false)
+    /** #583: automatic play is off: no countdown, OK plays. */
+    var manual by mutableStateOf(false)
 
     companion object {
         /** #226: 300 × 84, about a third of the first card's 560 × 150 by area. */
@@ -46,7 +48,7 @@ class UpNextUi {
         const val HEIGHT = 84
         /** "S1:E4 Malware", or just "S1:E4" when the episode has no name. */
         fun line(season: Int, episode: Int, title: String): String = "S$season:E$episode" + title.trim().takeIf { it.isNotEmpty() }?.let { " $it" }.orEmpty()
-        fun heading(seconds: Int, finding: Boolean): String = if (finding) "FINDING A SOURCE…" else "UP NEXT IN ${seconds.coerceAtLeast(0)}"
+        fun heading(seconds: Int, finding: Boolean, manual: Boolean = false): String = if (finding) "FINDING A SOURCE…" else if (manual) "UP NEXT" else "UP NEXT IN ${seconds.coerceAtLeast(0)}"
     }
 }
 
@@ -64,7 +66,7 @@ internal fun UpNextCard(ui: UpNextUi, onPlay: () -> Unit) {
     // #226: about a third of its first size (66% less area); text stays at 12 sp or more.
     Box(Modifier.fillMaxSize().padding(end = 32.dp, bottom = 32.dp), contentAlignment = Alignment.BottomEnd) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(UpNextUi.heading(ui.seconds, ui.finding), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.sp,
+            Text(UpNextUi.heading(ui.seconds, ui.finding, ui.manual), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.sp,
                 modifier = Modifier.padding(start = 6.dp))
             val line = UpNextUi.line(ui.season, ui.episode, ui.title)
             Row(

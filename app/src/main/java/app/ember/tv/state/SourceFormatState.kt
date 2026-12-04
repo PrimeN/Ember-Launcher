@@ -32,6 +32,13 @@ class SourceFormatState(
         rulesChanged()
     }
 
+    /** #585: named sets of hide rules. */
+    var sourcePresets by mutableStateOf(prefs.sourcePresets); private set
+    val activePreset: String? get() = sourcePresets.firstOrNull { it.rules == sourceRules }?.name
+    fun savePreset(name: String) { sourcePresets = app.ember.tv.data.SourcePreset.save(sourcePresets, name, sourceRules); prefs.sourcePresets = sourcePresets }
+    fun deletePreset(name: String) { sourcePresets = sourcePresets.filterNot { it.name == name }; prefs.sourcePresets = sourcePresets }
+    fun applyPreset(name: String) { sourcePresets.firstOrNull { it.name == name }?.let { p -> updateSourceRules { p.rules } } }
+
     // ---- badges (data/Badges.kt) ----
     var badgeMode by mutableStateOf(prefs.badgeMode); private set
     var detailedBadgeCategoriesOff by mutableStateOf(prefs.detailedBadgeCategoriesOff); private set

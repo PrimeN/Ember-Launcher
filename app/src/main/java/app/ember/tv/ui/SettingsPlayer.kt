@@ -244,6 +244,10 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
             SettingDefinitions.skipIntro.options,
             c.skipIntro,
         ) { v -> vm.playerSettings.updatePlaybackConfig { it.copy(skipIntro = v) } }
+        // #589
+        ToggleRow("TheIntroDB community timings", "When your server has no markers. Also lets Up next come at the credits.", c.theIntroDb) {
+            vm.playerSettings.updatePlaybackConfig { it.copy(theIntroDb = !it.theIntroDb) }
+        }
         ToggleRow(stringResource(R.string.st_introdb_fallback), "When your server has no markers", c.introDb) {
             vm.playerSettings.updatePlaybackConfig { it.copy(introDb = !it.introDb) }
         }
@@ -414,9 +418,21 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
                 if (secs == 0) { if (vm.playing.autoplay) vm.playing.updateAutoplay(false) }
                 else { if (!vm.playing.autoplay) vm.playing.updateAutoplay(true); vm.playing.updateCountdown(secs) }
             }
+            // #583
+            StepSlider("Without credit timings, show Up next", UpNextLead.values, UpNextLead.near(vm.playing.upNextLead), UpNextLead::label,
+                width = androidx.compose.ui.unit.Dp.Unspecified) { vm.playing.updateUpNextLead(it) }
+            if (!vm.playing.autoplay) ToggleRow("Up next card when automatic play is off", "Shows the next episode near the end, without a countdown. OK plays it.",
+                vm.playing.upNextManual) { vm.playing.updateUpNextManual(!vm.playing.upNextManual) }
         }
     }
 }
+/** #583: how long before the end Up next shows when there are no credit timings; 0 is automatic. */
+internal object UpNextLead {
+    val values = listOf(0, 15, 30, 45, 60, 90, 120, 180)
+    fun near(v: Int): Int = values.minByOrNull { kotlin.math.abs(it - v) } ?: 0
+    fun label(secs: Int): String = if (secs == 0) "Automatic" else "${SeekSteps.label(secs)} before the end"
+}
+
 /** #576: main and second sound language; none set means the TV's language. */
 @Composable
 private fun AudioLanguages(chosen: List<String>, onChange: (List<String>) -> Unit) {

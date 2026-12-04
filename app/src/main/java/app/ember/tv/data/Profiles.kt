@@ -34,6 +34,8 @@ data class Profile(
     val activityMode:String=LocalActivity.SHARED,
     val kidsSetupComplete:Boolean=false,
     val kidsSetupRequired:Boolean=false,
+    /** #581: installing, removing, moving or pausing this profile's addons asks for the PIN. */
+    val addonsLocked:Boolean=false,
 ) {
     companion object {
         const val MAIN = "main"

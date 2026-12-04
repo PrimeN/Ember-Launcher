@@ -65,15 +65,25 @@ internal fun ProfilesPage(vm: HomeViewModel) {
         GroupLabel(stringResource(R.string.ui_pin))
         SettingActionRow(if (vm.pin.pinSet) stringResource(R.string.st_change_pin) else stringResource(R.string.st_set_a_pin),
             stringResource(R.string.ui_a_four_digit_pin_guards_kids), value = if (vm.pin.pinSet) "Set" else "Not set", chevron = true) {
-            if (vm.pin.pinSet) vm.pin.withPin("Enter the current PIN") { settingPin = true } else settingPin = true
+            if (vm.pin.pinSet) vm.pin.withPin("Enter the current PIN", always = true) { settingPin = true } else settingPin = true
         }
         if (vm.pin.pinSet && vm.profiles.all.none { KidsContentPolicy.restricted(it) })
-            SettingActionRow(stringResource(R.string.ui_remove_pin), null) { vm.pin.withPin("Enter the PIN to remove it") { vm.pin.setPin(null) } }
+            SettingActionRow(stringResource(R.string.ui_remove_pin), null) { vm.pin.withPin("Enter the PIN to remove it", always = true) { vm.pin.setPin(null) } }
+        // #582
+        if (vm.pin.pinSet) StepSlider("Ask for the PIN again", PinGrace.values, PinGrace.near(vm.pin.grace), PinGrace::label,
+            width = androidx.compose.ui.unit.Dp.Unspecified) { vm.pin.updateGrace(it) }
         if (vm.profiles.all.any { KidsContentPolicy.restricted(it) }) Note(stringResource(R.string.st_remove_kids_content_locks_before_removing))
         if (!vm.pin.pinSet && vm.profiles.all.any { it.kids }) Note(stringResource(R.string.ui_no_pin_yet_a_kids_profile))
     }
     if (managing) ManageProfilesScreen(vm) { managing = false }
     if (settingPin) PinPad("Choose a new PIN", onDone = { pin -> vm.pin.setPin(pin); settingPin = false; true }, onCancel = { settingPin = false })
+}
+
+/** #582: minutes a right PIN is remembered; Kids profiles always ask. */
+internal object PinGrace {
+    val values = listOf(0, 1, 5, 15, 30, 60)
+    fun near(v: Int): Int = values.minByOrNull { kotlin.math.abs(it - v) } ?: 0
+    fun label(m: Int): String = when (m) { 0 -> "Every time"; 60 -> "After 1 hour"; else -> "After $m min" }
 }
 
 /** A full-screen page over Settings, with the accent glowing softly behind it. */
@@ -230,6 +240,9 @@ internal fun ProfileEditorScreen(vm: HomeViewModel, id: String?, close: () -> Un
                         SettingActionRow("Apps", "Which apps it can open", value = p.apps?.let { "${it.size} on" } ?: "All", chevron = true) { sheet = "apps" }
                     }
                     if (p.kids) SettingActionRow("Content locks", "Rating limit and blocked genres", chevron = true) { sheet = "locks" }
+                    // #581
+                    ToggleRow("Lock addons", if (vm.pin.pinSet) "Installing, removing, moving or pausing this profile's addons asks for the PIN."
+                        else "Set a PIN first (Settings › Profiles).", p.addonsLocked) { if (vm.pin.pinSet) update { it.copy(addonsLocked = !it.addonsLocked) } }
                     SettingActionRow(stringResource(R.string.st_local_activity), stringResource(R.string.st_local_history_resume_positions_and_remembered),
                         value = if (p.activityMode == app.ember.tv.data.LocalActivity.SHARED) "Shared household" else "This profile", chevron = true) {
                         update { it.copy(activityMode = if (it.activityMode == app.ember.tv.data.LocalActivity.SHARED) app.ember.tv.data.LocalActivity.LOCAL else app.ember.tv.data.LocalActivity.SHARED) }

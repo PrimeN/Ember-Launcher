@@ -69,6 +69,12 @@ class PlayingState(
         prefs.countdown = seconds
     }
 
+    /** #583 */
+    var upNextLead by mutableIntStateOf(prefs.upNextLead); private set
+    fun updateUpNextLead(seconds: Int) { upNextLead = seconds; prefs.upNextLead = seconds }
+    var upNextManual by mutableStateOf(prefs.upNextManual); private set
+    fun updateUpNextManual(on: Boolean) { upNextManual = on; prefs.upNextManual = on }
+
     fun askPlayer(req: PlayRequest) { chooser = req }
     fun dismissChooser() { chooser = null }
 

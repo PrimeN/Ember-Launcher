@@ -78,6 +78,8 @@ data class PlaybackConfig(
     val parentalAdvisory: Boolean = true,
     /** Public IntroDB lookup only when server markers are absent; opt-in, and disabled together with Skip intro. */
     val introDb: Boolean = false,
+    /** #589: TheIntroDB community timings (credits for Up next, and Skip intro) when the server has none; on by default. */
+    val theIntroDb: Boolean = true,
     /** With a resume point: "ask" (Resume or Start over), "resume" or "start" (always from the beginning). */
     val resume: String = "ask",
     /** Shows start the next episode with the audio language and subtitles chosen last time. */

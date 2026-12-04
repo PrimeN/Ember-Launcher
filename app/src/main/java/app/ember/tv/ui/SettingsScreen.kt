@@ -207,6 +207,7 @@ fun SettingsScreen(vm: HomeViewModel) {
             "trackergrid" to @Composable { TrackersGrid(vm, openKeys) },
             "trackersync" to @Composable { TrackerSyncCard(vm) },
             "trackersources" to @Composable { TrackerSourcesCard(vm) },
+            "trackercalendar" to @Composable { CalendarLinkSection(vm) },
         )
         SettingsTab.SERVERS -> listOf(
             "serverstatus" to @Composable { SourceStatusButton("Media server status", vm.serverHealth, vm::retryServer) },
