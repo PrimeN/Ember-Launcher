@@ -507,7 +507,8 @@ fun DetailsScreen(
         }
         }
         if(split) {
-            val panelWidth=(detailsWidth*.42f).coerceIn(320.dp,520.dp)
+            // #573: a slimmer panel, about a quarter of the screen, so the page leads.
+            val panelWidth=(detailsWidth*.3f).coerceIn(300.dp,420.dp)
             val episodeList=rememberLazyListState()
             val sourceList=rememberLazyListState()
             val inSeason=remember(d.episodes,d.season,episodeQuery) {d.episodes.filter {it.season==d.season &&
@@ -661,11 +662,13 @@ private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:ap
 }
 
 /** #424: "Parents guide" with a chip per category, coloured by IMDb's community severity. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ParentsGuideRow(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>) {
     Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Parents guide", fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // #574: pills keep their full width and wrap to a second line instead of squeezing.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             guide.forEach { e ->
                 val (bg, fg) = when (e.severity) {
                     "Severe" -> Color(0x33FF6B5E) to Color(0xFFFFB4AB)
@@ -674,11 +677,11 @@ private fun ParentsGuideRow(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>
                 }
                 Row(Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.category, fontSize = 13.sp, color = Fg)
-                    Text(e.severity, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fg)
+                    Text(e.category, fontSize = 13.sp, color = Fg, maxLines = 1, softWrap = false)
+                    Text(e.severity, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
                 }
             }
-            Text("IMDb", fontSize = 12.sp, color = Mute)
+            Text("IMDb", fontSize = 12.sp, color = Mute, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
 }

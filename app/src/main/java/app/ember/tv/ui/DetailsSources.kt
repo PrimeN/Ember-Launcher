@@ -160,30 +160,31 @@ private fun EmberXSourceRow(s:StreamOption,formatted:Pair<String,String>?,allBad
         else app.ember.tv.data.DetailedBadgeCategories.textTags(s,hiddenCategories,badges=allBadges)
     var info by remember(s) {mutableStateOf(false)}
     val density=LocalDensity.current
-    val nameHeight=maxOf(28.dp,with(density){18.sp.toDp()})
-    val formatsHeight=maxOf(24.dp,with(density){18.sp.toDp()})
-    val badgesHeight=formatsHeight*2+6.dp
+    // #575: compact rows: the name and one line of pills.
+    val nameHeight=maxOf(20.dp,with(density){18.sp.toDp()})
+    val formatsHeight=maxOf(22.dp,with(density){16.sp.toDp()})
+    val badgesHeight=formatsHeight
     val playFocus=remember {FocusRequester()}
     val infoFocus=remember {FocusRequester()}
     val rtl=androidx.compose.ui.platform.LocalLayoutDirection.current==androidx.compose.ui.unit.LayoutDirection.Rtl
     // Playback and information are siblings: a clickable Surface must not own the info button's focus.
-    Row(Modifier.fillMaxWidth().height(nameHeight+badgesHeight+26.dp)
+    Row(Modifier.fillMaxWidth().height(nameHeight+badgesHeight+20.dp)
         .background(Panel.copy(alpha=.45f),RoundedCornerShape(14.dp)),verticalAlignment=Alignment.CenterVertically) {
         Focusable(onClick,onLongClick=onLongClick,focusedScale=TvTokens.Focus.None,modifier=Modifier.weight(1f).fillMaxHeight()
             .focusRequester(playFocus).focusProperties {if(rtl)left=infoFocus else right=infoFocus}
             .semantics {contentDescription=listOf(title,description,s.addonName,s.qualityLabel,s.kind.label).filter(String::isNotBlank).joinToString(". ")}) {
-            Row(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=10.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.width(64.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(s.qualityLabel,fontSize=18.sp,lineHeight=22.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Text(s.kind.label,fontSize=TvTokens.Type.Caption.sp,lineHeight=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
+            Row(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=7.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.width(52.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    Text(s.qualityLabel,fontSize=16.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(s.kind.label,fontSize=TvTokens.Type.Caption.sp,lineHeight=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
                         color=if(s.kind==SourceKind.UNCACHED)Mute else MaterialTheme.colorScheme.primary)
                 }
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    Text(title,fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=1,
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text(title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.SemiBold,maxLines=1,
                         overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth().height(nameHeight))
                     FlowRow(Modifier.fillMaxWidth().height(badgesHeight),horizontalArrangement=Arrangement.spacedBy(6.dp),
-                        verticalArrangement=Arrangement.spacedBy(6.dp),maxLines=2) {
+                        verticalArrangement=Arrangement.spacedBy(6.dp),maxLines=1) {
                         primaryPills.forEach {tag-> EmberXSourcePill(tag,formatsHeight) }
                         images.forEach {badge->
                             Box(Modifier.height(formatsHeight),contentAlignment=Alignment.Center){SourceBadge(badge)}
@@ -193,7 +194,7 @@ private fun EmberXSourceRow(s:StreamOption,formatted:Pair<String,String>?,allBad
                 }
             }
         }
-        Focusable(onClick={info=true},modifier=Modifier.padding(end=8.dp).size(32.dp)
+        Focusable(onClick={info=true},modifier=Modifier.padding(end=6.dp).size(28.dp)
             .focusRequester(infoFocus).focusProperties {if(rtl)right=playFocus else left=playFocus}
             .semantics {contentDescription="Source details for $title"},radius=TvTokens.Shape.Pill,
             container=Wash,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
