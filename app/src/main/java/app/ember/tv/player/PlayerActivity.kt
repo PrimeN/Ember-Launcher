@@ -77,6 +77,8 @@ class PlayerActivity : ComponentActivity() {
     internal lateinit var positions: PositionStore
     internal lateinit var prefs: Prefs
     internal lateinit var item: TrackedItem
+    /** #572: starts this video's seek pictures again after the player comes back. */
+    internal var restartThumbs: (() -> StreamSeekThumbs)? = null
     /** #562: the parental advisory has had its turn for this video. */
     internal var advisoryDone = false
     internal val hideAdvisory = Runnable { controls.advisoryShown = false }
@@ -330,6 +332,8 @@ class PlayerActivity : ComponentActivity() {
         if (!keptAlive) return
         keptAlive = false
         handler.removeCallbacks(closeKept)
+        // #572: the seek pictures stopped when the player was left; start them again (what was made is on disk).
+        if (controls.streamThumbs == null) controls.streamThumbs = restartThumbs?.invoke()
         subtitleTicker.refresh()
         handler.post(markerTicker)
         handler.postDelayed(saver, 5_000)

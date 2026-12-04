@@ -23,6 +23,8 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.media.MediaMetadataRetriever
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
@@ -91,7 +93,13 @@ object SeekThumbnails {
     fun stopSession() {
         session?.stop()
         session = null
+        status = ""; offForUhdHdr = false
     }
+
+    /** Ember #572: what the thumbnail maker is doing, for the stats HUD ("" when idle). */
+    var status by androidx.compose.runtime.mutableStateOf("")
+    /** Ember #572: this video is 4K or HDR and the setting for those is off, so none are made. */
+    var offForUhdHdr by androidx.compose.runtime.mutableStateOf(false)
 
     suspend fun startWhenEligible(
         context: Context,
@@ -109,7 +117,9 @@ object SeekThumbnails {
             return
         }
         val tPoll0 = SystemClock.elapsedRealtime()
-        val deadline = tPoll0 + 30_000L
+        // Ember #572: big debrid files can take well over 30 s to start; wait up to 3 minutes.
+        val deadline = tPoll0 + 180_000L
+        status = "Waiting for the video to start"; offForUhdHdr = false
         var width = 0
         var height = 0
         var colorTransfer: Int? = null
@@ -131,6 +141,7 @@ object SeekThumbnails {
         }
         if (!ready) {
             Log.i(TAG, "skip: player format/duration not available in time")
+            status = "Skipped: the video didn't start in time"
             return
         }
         Log.i(TAG, "eligible: format ready after ${SystemClock.elapsedRealtime() - tPoll0}ms")
@@ -138,6 +149,7 @@ object SeekThumbnails {
             (colorTransfer != C.COLOR_TRANSFER_ST2084 && colorTransfer != C.COLOR_TRANSFER_HLG)
         if (!allowUhdHdr && (height > 1080 || width > 1920 || !isSdr)) {
             Log.i(TAG, "skip: not <=1080p SDR (${width}x${height} ct=$colorTransfer)")
+            status = "Off for 4K/HDR (Settings › Player)"; offForUhdHdr = true
             return
         }
         stopSession()
@@ -233,10 +245,14 @@ object SeekThumbnails {
                     // sequential retriever access is preserved; on failure the lazy open
                     // inside extractFrame retries via the drop-and-reopen guard.
                     // The disk index is loaded in the same hop so hasDisk stays off-disk on Main.
+                    status = "Opening the file"
                     withContext(Dispatchers.IO) {
                         cache.loadDiskIndex()
                         runCatching { ensureRetrieverBlocking() }
                     }
+                    val total = (lastBucket + 1).toInt()
+                    var have = withContext(Dispatchers.IO) { (0..lastBucket).count { cache.hasDisk(it) } }
+                    status = "$have of $total made"
                     val remaining = ArrayDeque(order)
                     val attempted = HashSet<Long>()
                     while (remaining.isNotEmpty()) {
@@ -284,6 +300,7 @@ object SeekThumbnails {
                             Log.w(TAG, "bucket=$bucket failed after retry (streak=$failures)")
                             if (failures >= MAX_CONSECUTIVE_FAILURES) {
                                 Log.w(TAG, "aborting session after $failures consecutive failures")
+                                status = "Stopped: the file couldn't be read for pictures"
                                 break
                             }
                             continue
@@ -297,6 +314,8 @@ object SeekThumbnails {
                             cache.putMem(bucket, bmp)
                             tick.intValue++
                             generated++
+                            have++
+                            status = "$have of $total made"
                             // Divisor tracks the first coarse stride (head of the stride
                             // list); bump both together if the strides change. Log-only.
                             if (generated == ((lastBucket / 30L) + 1L).toInt()) {
@@ -368,6 +387,8 @@ object SeekThumbnails {
             var plateauSinceRt = 0L
             while (true) {
                 val p = playerProvider()
+                // Ember #572: paused and ready, the player isn't using the connection: make pictures freely.
+                if (p != null && !p.isPlaying && p.playbackState == androidx.media3.common.Player.STATE_READY) return
                 if (p != null && p.isPlaying) {
                     val ahead = p.bufferedPosition - p.currentPosition
                     val dur = p.duration

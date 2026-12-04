@@ -437,6 +437,14 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
         }
         // Read so the strip redraws as pictures arrive.
         app.ember.tv.player.nuvio.SeekThumbnails.tick.intValue
+        // #572: say why there are none when it's the 4K/HDR setting.
+        if (app.ember.tv.player.nuvio.SeekThumbnails.offForUhdHdr) {
+            Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Seek pictures are off for 4K and HDR. Turn them on in Settings › Player.", fontSize = 13.sp, color = Color.White,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC202226)).padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+            return
+        }
         if (s.localUri == null && times.all { stream.thumbFor(it) == null }) return
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {

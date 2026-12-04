@@ -207,6 +207,15 @@ internal fun PlayerActivity.updateStats() {
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { StreamStatsFormat.ping(host, port)?.let { st.pingMs = it } }
     }
 
+    // #572: the seek pictures being made from the file.
+    app.ember.tv.player.nuvio.SeekThumbnails.status.takeIf { it.isNotBlank() && controls.streamThumbs != null }?.let { st ->
+        row(StatsGroup.SOURCE, "Seek pictures", st, when {
+            st.startsWith("Stopped") || st.startsWith("Skipped") -> StatsDot.BAD
+            st.startsWith("Off") -> StatsDot.WARN
+            else -> StatsDot.GOOD
+        })
+    }
+
     // ---- System
     if (full) {
         st.cpu.percent()?.let { row(StatsGroup.SYSTEM, "App CPU", "$it %", StreamStatsFormat.cpu(it)) }
