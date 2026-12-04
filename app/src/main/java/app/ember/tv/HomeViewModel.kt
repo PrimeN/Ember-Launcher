@@ -73,6 +73,8 @@ import app.ember.tv.data.HomeShortcuts
 import android.app.Application
 import app.ember.tv.state.ServerBrowserState
 import androidx.compose.runtime.getValue
+import app.ember.tv.data.CalendarFeed
+import app.ember.tv.system.CalendarServer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -838,11 +840,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var calendarLink by mutableStateOf(prefs.calendarLink); private set
     var calendarToken by mutableStateOf(prefs.calendarToken); private set
     init {
-        app.ember.tv.data.CalendarFeed.source = { hub.trakt()?.calendar() }
+        CalendarFeed.source = { hub.trakt()?.calendar() }
         syncCalendarServer()
     }
     private fun syncCalendarServer() { val on = calendarLink; val t = calendarToken
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { app.ember.tv.system.CalendarServer.update(on, t) } }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { CalendarServer.update(on, t) } }
     fun updateCalendarLink(on: Boolean) {
         calendarLink = on; prefs.calendarLink = on
         syncCalendarServer()

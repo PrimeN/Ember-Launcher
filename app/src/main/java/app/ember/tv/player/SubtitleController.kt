@@ -267,7 +267,7 @@ class SubtitleController(
     }
 
     /** #586: the speed and delay that line the subtitle showing up with a ★ reference, or null. */
-    suspend fun syncToReference(): SubtitleSync.Result? {
+    internal suspend fun syncToReference(): SubtitleSync.Result? {
         val text = currentText ?: return null
         val lines = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SubtitleSync.starts(text) }
         for (ref in syncReferences().take(3)) {
