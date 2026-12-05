@@ -266,6 +266,8 @@ object LocalLibrary {
         synchronized(this) {finishInitialization()}
         val show = view(data,scope).plays.firstOrNull { it.key == previousKey }?.meta ?: return
         started(key, show.copy(season = season, episode = episode, badge = "S$season · E$episode" + (title?.takeIf { it.isNotBlank() }?.let { "  $it" } ?: "")),scope)
+        // #594: a sliver of progress, so the show stays on In progress (0% is hidden there) until the episode plays.
+        playedElsewhere(key, scope)
     }
 
     /** Takes a title off In progress (and Recently watched). */

@@ -151,6 +151,7 @@ internal fun PlayerActivity.playNext() {
         if (liveSession == null) applyStreamHeaders(stream.headers)
         reportedPlaying = false
         app.ember.tv.data.LocalLibrary.startedEpisode(resumeKey, next.id, next.season, next.episode, next.title,localActivityScope)
+        upNextStarted = true
         resumeKey = next.id
         resumeFraction = -1f
         resumed = false
@@ -286,4 +287,23 @@ internal fun PlayerActivity.scrobble(state: ScrobbleState, progress: Float) {
     // Runs outside the activity so a stop still goes out after the screen closes.
     val snapshot = item
     PlayerActivity.background.launch { hub.scrobble(snapshot, state, progress) }
+}
+
+/**
+ * #594: leaving a show at the credits, at the end, or just after Up next started the next episode
+ * keeps the show on In progress with the next episode, instead of dropping it as finished.
+ */
+internal fun PlayerActivity.keepShowInProgress() {
+    if (trailer || live || fileQueue != null) return
+    val p = player ?: return
+    val duration = p.duration.takeIf { it > 0 } ?: return
+    val position = p.currentPosition
+    val creditsAt = markers.firstOrNull { it.kind == "credits" }?.startMs
+    val done = ended || position >= duration * 0.92 || (creditsAt != null && position >= creditsAt)
+    val next = nextEpisodes.firstOrNull()
+    when {
+        done && next != null -> app.ember.tv.data.LocalLibrary.startedEpisode(resumeKey, next.id, next.season, next.episode, next.title, localActivityScope)
+        // The next episode Up next just started, left in its first moments: it stays listed.
+        upNextStarted && !done && position < duration * 0.01 -> app.ember.tv.data.LocalLibrary.playedElsewhere(resumeKey, localActivityScope)
+    }
 }

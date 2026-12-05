@@ -87,6 +87,8 @@ class PlayerActivity : ComponentActivity() {
     internal var resumeFraction = -1f
     internal var resumed = false
     internal var ended = false
+    /** #594: this episode was started by Up next. */
+    internal var upNextStarted = false
     /** True after START was sent and before PAUSE or STOP. */
     internal var reportedPlaying = false
 

@@ -224,6 +224,7 @@ internal fun PlayerActivity.endPlayback(finishActivity: Boolean = true) {
         // Close the server session even before the local history threshold.
         serverReport(ReportState.STOP)
     }
+    keepShowInProgress()
     nextServerJob?.cancel()
     platformSession?.release(); platformSession = null
     decoderManager.detach()
