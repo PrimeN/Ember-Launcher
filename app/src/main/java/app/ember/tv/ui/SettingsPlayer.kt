@@ -181,6 +181,7 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
                 else "Off: pictures for films up to 1080p only, so 4K and HDR playback keeps the decoder to itself.", c.seekThumbnailsUhdHdr) {
                 vm.playerSettings.updatePlaybackConfig { it.copy(seekThumbnailsUhdHdr = !it.seekThumbnailsUhdHdr) }
             }
+            SeekrKeyRow(vm)
         }
         "decoder-rules" -> Section("Decoder preferences", "Hints for choosing a decoder.", id="decoder-rules",
             info = paragraphs("Hints for automatic selection. Explicit in-player choices take priority.",
@@ -445,6 +446,44 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
         }
     }
 }
+/**
+ * #611: the user's own Seekr key (seekr.tv): seek pictures from the first second, made from Seekr's
+ * copy of the title, until Ember's own pictures from your file replace them.
+ */
+@Composable
+private fun SeekrKeyRow(vm: HomeViewModel) {
+    var saved by remember { mutableStateOf(vm.prefs.seekrKey) }
+    var typed by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    Text("Seekr pictures", fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    Text(if (saved == null) "Optional: with your own free key from seekr.tv, seek pictures show at once for films and episodes, " +
+            "then Ember's own pictures from your file take over. Seekr receives the key and which title and episode you're watching."
+        else "Key saved. Seekr's pictures come from its copy of the title: if they run ahead or behind, use Seekr picture timing in the player's menu.",
+        color = Mute, fontSize = 13.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (saved == null) {
+            TvTextField(typed, { typed = it.take(256) }, Modifier.width(360.dp), placeholder = "Seekr key")
+            Chip("Save key", maxLines = 1) {
+                val k = typed.trim()
+                if (k.length !in 8..256) { status = "That doesn't look like a Seekr key."; return@Chip }
+                status = "Checking the key…"
+                scope.launch {
+                    when (app.ember.tv.player.SeekrPictures.check(k)) {
+                        true -> { vm.prefs.seekrKey = k; saved = k; typed = ""; status = "Key works." }
+                        false -> status = "Seekr didn't accept that key."
+                        null -> { vm.prefs.seekrKey = k; saved = k; typed = ""; status = "Saved. Seekr couldn't be reached to check it just now." }
+                    }
+                }
+            }
+        } else {
+            Text("•••• " + saved!!.takeLast(4), fontSize = 14.sp)
+            Chip("Remove key", maxLines = 1) { vm.prefs.seekrKey = null; saved = null; status = null }
+        }
+    }
+    status?.let { Text(it, color = Mute, fontSize = 13.sp) }
+}
+
 /** #583: how long before the end Up next shows when there are no credit timings; 0 is automatic. */
 internal object UpNextLead {
     val values = listOf(0, 15, 30, 45, 60, 90, 120, 180)

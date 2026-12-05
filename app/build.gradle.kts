@@ -321,6 +321,8 @@ dependencies {
     implementation("androidx.media3:media3-decoder:1.8.0")
     implementation("androidx.media3:media3-container:1.8.0")
     implementation("androidx.media3:media3-database:1.8.0")
+    // #611: Seekr seek pictures (Apache 2.0), used only with the user's own key.
+    implementation("tv.seekr:seekr-android:0.2.0")
     implementation("com.google.guava:guava:33.3.1-android")
     implementation("androidx.annotation:annotation-experimental:1.3.1")
     // Styled ASS/SSA in the built-in engine: NuvioTV's nuvio-libass (atlas overlay, from Plezy and

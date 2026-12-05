@@ -265,9 +265,15 @@ object LocalLibrary {
     }
 
     /** The next episode started by auto-play: the same show, another episode. */
-    fun startedEpisode(previousKey: String, key: String, season: Int, episode: Int, title: String?,scope:String=selectedScope) {
+    fun startedEpisode(previousKey: String, key: String, season: Int, episode: Int, title: String?,scope:String=selectedScope,
+        showImdb: String? = null, fallback: Meta? = null) {
         synchronized(this) {finishInitialization()}
-        val show = view(data,scope).plays.firstOrNull { it.key == previousKey }?.meta ?: return
+        // #610: the episode just played may be kept under another key (or not at all, when it was opened
+        // from somewhere that doesn't record it); then the show's latest play, then what the player knows.
+        val plays = view(data,scope).plays
+        val show = plays.firstOrNull { it.key == previousKey }?.meta
+            ?: showImdb?.let { id -> plays.firstOrNull { it.meta.imdb == id && it.meta.type != "movie" }?.meta }
+            ?: fallback ?: return
         started(key, show.copy(season = season, episode = episode, badge = "S$season · E$episode" + (title?.takeIf { it.isNotBlank() }?.let { "  $it" } ?: "")),scope)
         // #594/#601: kept on In progress (0% is hidden there) as the next episode until it plays.
         updateActivity(scope) { d ->

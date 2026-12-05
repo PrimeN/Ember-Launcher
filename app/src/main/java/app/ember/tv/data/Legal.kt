@@ -58,6 +58,15 @@ object Legal {
                     "https://theintrodb.org",
                 ),
                 Item(
+                    "Seek pictures: Seekr",
+                    "Off unless you add your own Seekr key in ${SettingsTab.PLAYER.path}. With a key, when a film or episode starts $APP sends the key, " +
+                        "the title's IMDb or TMDB ID and, for episodes, the season and episode numbers to api.seekr.tv, and downloads picture sheets from it. " +
+                        "Seekr is an independent service, not run by or affiliated with $APP's developer; like any website it sees this network's public IP address, " +
+                        "and its own terms and privacy policy apply. The key is stored encrypted on this TV. No media URLs, filenames or account tokens are sent, " +
+                        "and $APP never uploads pictures to Seekr.",
+                    "https://seekr.tv",
+                ),
+                Item(
                     "Community skip timings: IntroDB",
                     "Off by default; nothing is sent until you turn it on in ${SettingsTab.PLAYER.path} › Skip intro. When it is on, a title with no skip markers from your server " +
                         "(and none from TheIntroDB, when that is on) sends its IMDb ID and, for episodes, the season and episode numbers to api.introdb.app. " +
@@ -300,6 +309,7 @@ object Legal {
             "Other",
             listOf(
                 Item("Stremio addons", "Catalogs, details, streams and subtitles come from the addons you add. Stremio is a trademark of Stremio; $APP is not affiliated with Stremio.", "https://www.stremio.com"),
+                Item("Seekr", "Optional seek pictures with your own key; the Seekr Android SDK is used under the Apache License 2.0. Not affiliated with or endorsed by Seekr.", "https://github.com/AKhalil609/seekr-android-sdk"),
                 Item("TheIntroDB", "Community intro, recap and credits timings, used when your server has no skip markers. On by default; can be turned off. Not affiliated with or endorsed by TheIntroDB.", "https://theintrodb.org"),
                 Item("IntroDB", "Optional community intro, recap and credits timings, used only when you turn it on and neither your server nor TheIntroDB has timings. Off by default. Not affiliated with or endorsed by IntroDB.", "https://introdb.app"),
                 Item("YouTube", "Trailers. YouTube is a trademark of Google LLC; not affiliated with or endorsed by Google.", "https://www.youtube.com"),

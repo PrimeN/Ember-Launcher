@@ -66,6 +66,7 @@ import java.util.Locale
 /** Loads a source into the player and starts it. Used for the first episode and every next one. */
 internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<SubtitleOption>, release: String?, playWhenReady: Boolean = true) {
     supplementarySubtitles?.cancel(); supplementarySubtitles = null
+    seekrJob?.cancel(); seekrJob = null; controls.seekrTrack = null; controls.seekrOffsetSec = 0
     cancelRecovery()
     cancelNextEpisodeLookup()
     playbackVisit++

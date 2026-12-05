@@ -310,6 +310,10 @@ class Prefs(context: Context) {
     var sourceRules: SourceRules
         get() = decodedOnce(PreferenceKeys.SOURCE_RULES.name, sp.read(PreferenceKeys.SOURCE_RULES)) { raw -> runCatching { json.decodeFromString<SourceRules>(raw!!) }.getOrDefault(SourceRules()) }
         set(v) = sp.edit { putString(PreferenceKeys.SOURCE_RULES.name, json.encodeToString(v)) }
+    /** #611: the user's Seekr key, encrypted; null when none. */
+    var seekrKey: String?
+        get() = runCatching { addonTokens.get("seekr.key") }.getOrNull()?.takeIf { it.isNotBlank() }
+        set(v) { runCatching { if (v.isNullOrBlank()) addonTokens.remove("seekr.key") else addonTokens.putEncrypted("seekr.key", v.trim()) } }
     /** #587 */
     var calendarLink: Boolean
         get() = sp.read(PreferenceKeys.CALENDAR_LINK)

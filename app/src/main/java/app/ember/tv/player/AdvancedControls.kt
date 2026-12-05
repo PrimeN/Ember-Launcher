@@ -170,6 +170,9 @@ class ControlsState {
     var trickplay by mutableStateOf<app.ember.tv.mediaserver.Trickplay?>(null)
     /** #420: pictures read from a streamed file, when no server made thumbnails. */
     var streamThumbs by mutableStateOf<StreamSeekThumbs?>(null)
+    /** #611: Seekr's pictures for this video, when a key is set and Seekr has them; and the timing nudge. */
+    var seekrTrack by mutableStateOf<tv.seekr.previews.android.SeekrTrack?>(null)
+    var seekrOffsetSec by mutableIntStateOf(0)
     /** #546: live TV. The bar is the programme on now (from [liveStart]) and can't be moved. */
     var live by mutableStateOf(false)
     /** #562: the parents guide for what's playing, and whether it's on screen now. */
@@ -265,6 +268,7 @@ internal object SeekGrid {
     fun of(s: ControlsState): Long {
         s.trickplay?.takeIf { it.valid && it.intervalMs in 1_000L..60_000L }?.let { return it.intervalMs }
         if (s.streamThumbs != null && !app.ember.tv.player.nuvio.SeekThumbnails.offForUhdHdr) return StreamSeekThumbs.GRID_MS
+        if (s.seekrTrack != null) return StreamSeekThumbs.GRID_MS
         return 0
     }
 
@@ -506,7 +510,8 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
     if (s.duration <= 0) return
     val trick = s.trickplay?.takeIf { it.valid }
     val stream = s.streamThumbs
-    if (trick == null && stream == null && s.localUri == null) return
+    val seekr = s.seekrTrack
+    if (trick == null && stream == null && s.localUri == null && seekr == null) return
     // #479: pictures are asked for here, and the strip waits for the first real one: no black boxes.
     if (trick == null && stream != null) {
         val at = (fraction * s.duration).toLong()
@@ -518,15 +523,15 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
         }
         // Read so the strip redraws as pictures arrive.
         app.ember.tv.player.nuvio.SeekThumbnails.tick.intValue
-        // #572: say why there are none when it's the 4K/HDR setting.
-        if (app.ember.tv.player.nuvio.SeekThumbnails.offForUhdHdr) {
+        // #572: say why there are none when it's the 4K/HDR setting (unless Seekr has pictures).
+        if (app.ember.tv.player.nuvio.SeekThumbnails.offForUhdHdr && seekr == null) {
             Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("Seek pictures are off for 4K and HDR. Turn them on in Settings › Player.", fontSize = 13.sp, color = Color.White,
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xCC202226)).padding(horizontal = 14.dp, vertical = 8.dp))
             }
             return
         }
-        if (s.localUri == null && times.all { stream.thumbFor(it) == null }) return
+        if (s.localUri == null && seekr == null && times.all { stream.thumbFor(it) == null }) return
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = if (s.localUri != null && trick == null) 240.dp else STRIP_WIDTH
@@ -542,7 +547,7 @@ private val STRIP_WIDTH = 584.dp
 @Composable
 private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickplay?, stream: StreamSeekThumbs?, fraction: Float) {
     val at = (fraction * s.duration).toLong()
-    if (trick == null && stream == null) { s.localUri?.let { LocalSeekPreview(it, at) }; return }
+    if (trick == null && stream == null && s.seekrTrack == null) { s.localUri?.let { LocalSeekPreview(it, at) }; return }
     val times = StreamSeekThumbs.strip(at, s.duration)
     val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x99202226)).padding(10.dp),
@@ -554,8 +559,13 @@ private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickpla
                 Box(Modifier.size(w, w * 9f / 16f).clip(RoundedCornerShape(10.dp)).background(Color.Black)
                     .then(if (big) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp)) else Modifier)) {
                     if (trick != null) TrickCell(trick, if (big) at else t, w)
-                    else stream?.thumbFor(t)?.let { frame ->
-                        androidx.compose.foundation.Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else {
+                        // #611: Ember's own picture for this exact spot, else Seekr's, else Ember's nearest.
+                        val own = stream?.exactFor(t)
+                        val fromSeekr = s.seekrTrack?.let { track -> seekrPicture(track, t, s.seekrOffsetSec) }
+                        (own ?: fromSeekr ?: stream?.thumbFor(t))?.let { frame ->
+                            androidx.compose.foundation.Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
                     }
                 }
                 Text(time(if (big) at else t), fontSize = if (big) 14.sp else 12.sp, color = if (big) Color.White else Soft,
@@ -563,6 +573,15 @@ private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickpla
             }
         }
     }
+}
+
+/** #611: Seekr's picture for [atMs], loaded off the main thread; null until it's ready. */
+@Composable
+private fun seekrPicture(track: tv.seekr.previews.android.SeekrTrack, atMs: Long, offsetSec: Int): android.graphics.Bitmap? {
+    val picture by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(null, track, atMs, offsetSec) {
+        value = runCatching { track.offsetMs = offsetSec * 1000L; track.thumbnailFor(atMs)?.bitmap }.getOrNull()
+    }
+    return picture
 }
 
 /** One cell of a server's thumbnail sheet, scaled to [w]. */

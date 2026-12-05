@@ -202,6 +202,14 @@ private fun PlayerActivity.allOptionRows(which: String): List<OptionRow> {
                 add(OptionRow(getString(R.string.pl_chapters), clock(chapters[cur].startMs), chapters.map { clock(it.startMs) + "   " + it.name }, cur, onPick = { i -> p.seekTo(chapters[i].startMs) }))
             }
             add(speedRow)
+            // #611: Seekr's pictures come from another copy of the title; this lines them up with yours.
+            if (controls.seekrTrack != null) {
+                val offsets = SeekrPictures.OFFSETS
+                val label = { s: Int -> if (s == 0) "In step" else (if (s > 0) "+" else "") + "$s s" }
+                add(OptionRow("Seekr picture timing", label(controls.seekrOffsetSec), offsets.map(label), offsets.indexOf(controls.seekrOffsetSec).coerceAtLeast(0),
+                    note = "If seek pictures run ahead of or behind the video, move them until they match.",
+                    onPick = { i -> controls.seekrOffsetSec = offsets[i]; changed() }))
+            }
             add(OptionRow("Seeking",if(SeekPreference.fast(config.seekMode))"Fast / nearby keyframe" else "Precise",listOf("Precise","Fast / nearby keyframe"),if(SeekPreference.fast(config.seekMode))1 else 0,
                 note="Resume positions and chapter/intro jumps stay precise.",onPick={config=config.copy(seekMode=if(it==1)"fast" else "precise");saveConfig()}))
             if(!live) {

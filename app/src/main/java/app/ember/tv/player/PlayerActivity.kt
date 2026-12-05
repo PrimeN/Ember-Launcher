@@ -275,6 +275,21 @@ class PlayerActivity : ComponentActivity() {
         navigateSeek(target)
         showControls()
     }
+    /** #611: loading Seekr's pictures for this video. */
+    internal var seekrJob: kotlinx.coroutines.Job? = null
+
+    /** #611: Seekr's pictures, when a key is set, for films and episodes (not live TV, trailers or local files). */
+    internal fun loadSeekr(p: Player) {
+        if (live || trailer || controls.seekrTrack != null || seekrJob?.isActive == true) return
+        val key = prefs.seekrKey ?: return
+        val duration = p.duration.takeIf { it > 0 } ?: return
+        val forItem = item
+        seekrJob = lifecycleScope.launch {
+            val track = SeekrPictures.load(key, forItem, duration)
+            if (item === forItem) controls.seekrTrack = track
+        }
+    }
+
     /** #593: the stream cache on storage for this player, its background download, and the link it follows. */
     internal var diskSource: androidx.media3.datasource.cache.CacheDataSource.Factory? = null
     internal var prefetcher: StreamPrefetcher? = null

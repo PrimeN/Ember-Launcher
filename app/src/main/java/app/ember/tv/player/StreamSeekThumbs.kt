@@ -25,6 +25,9 @@ class StreamSeekThumbs(context: Context, url: String, headers: Map<String, Strin
     /** The picture for a grid time: the nearest one made so far, or null. */
     fun thumbFor(atMs: Long): Bitmap? = SeekThumbnails.thumbFor(atMs)
 
+    /** #611: Ember's own picture for exactly this spot, or null (no nearest stand-in). */
+    fun exactFor(atMs: Long): Bitmap? = SeekThumbnails.exactFor(atMs)
+
     /** The spot being previewed is made next. */
     fun request(times: List<Long>) { times.firstOrNull()?.let { SeekThumbnails.notePriority(it) } }
 

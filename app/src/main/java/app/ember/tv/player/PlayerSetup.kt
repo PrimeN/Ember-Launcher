@@ -358,6 +358,7 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
                 if (advanced) showControls()
                 if (config.infoOnStart) showInfo(8_000)
                 if (subsInitialized) subs.onReady()
+                loadSeekr(p)
             }
             if (state == Player.STATE_ENDED && !ended) {
                 ended = true

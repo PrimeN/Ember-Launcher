@@ -150,9 +150,13 @@ internal fun PlayerActivity.playNext() {
         serverLifecycle = app.ember.tv.mediaserver.ServerReportLifecycle()
         if (liveSession == null) applyStreamHeaders(stream.headers)
         reportedPlaying = false
-        app.ember.tv.data.LocalLibrary.startedEpisode(resumeKey, next.id, next.season, next.episode, next.title,localActivityScope)
+        // #610: the key Ember opens this episode with elsewhere (its server link for a media-server show).
+        val nextKey = next.serverRef ?: next.id
+        app.ember.tv.data.LocalLibrary.startedEpisode(resumeKey, nextKey, next.season, next.episode, next.title, localActivityScope,
+            showImdb = item.imdbId, fallback = app.ember.tv.data.Meta(id = item.imdbId ?: resumeKey, type = "series", name = seriesName.ifBlank { item.title },
+                poster = item.poster, imdbId = item.imdbId, tmdbId = item.tmdbId))
         upNextStarted = true
-        resumeKey = next.id
+        resumeKey = nextKey
         resumeFraction = -1f
         resumed = false
         ended = false

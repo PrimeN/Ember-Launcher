@@ -69,6 +69,8 @@ object SeekThumbnails {
     private const val TAG = "ThumbWorker"
     const val SPACING_MS = 10_000L
     private const val TARGET_HEIGHT = 270
+    /** Ember #612: low-memory TVs make 320×180 pictures, about half the work of 480×270. */
+    private const val LOW_TIER_HEIGHT = 180
     // Neighbourhood priority: on settle, drain center +/- this many buckets (nearest-first,
     // forward-biased) before resuming the coarse sweep. 3 = +/-30 s at 10 s spacing (7 frames).
     private const val PRIORITY_RADIUS = 3
@@ -159,6 +161,8 @@ object SeekThumbnails {
     }
 
     fun thumbFor(positionMs: Long): Bitmap? = session?.thumbFor(positionMs)
+    /** Ember #611: the picture made for exactly this spot, or null. */
+    fun exactFor(positionMs: Long): Bitmap? = session?.exactFor(positionMs)
 
     /**
      * Build 12b (Lever 1): the player calls this on every held-seek step with the
@@ -177,7 +181,8 @@ object SeekThumbnails {
         private val headers: Map<String, String> = emptyMap(),
     ) {
         private val appContext = context.applicationContext
-        private val cache = ThumbnailCache(appContext, "$titleKey|s${SPACING_MS / 1000}|h$TARGET_HEIGHT", durationMs)
+        private val targetHeight = if (ThumbnailCache.isLowTier(appContext)) LOW_TIER_HEIGHT else TARGET_HEIGHT
+        private val cache = ThumbnailCache(appContext, "$titleKey|s${SPACING_MS / 1000}|h$targetHeight", durationMs)
         private var workerJob: Job? = null
         private val diskLoadsInFlight = HashSet<Long>()
         private var lastDiskLoadRequestAt = 0L
@@ -338,6 +343,12 @@ object SeekThumbnails {
             workerJob = null
         }
 
+        fun exactFor(positionMs: Long): Bitmap? {
+            val lastBucket = (durationMs - 1) / SPACING_MS
+            val bucket = (positionMs / SPACING_MS).coerceIn(0, lastBucket)
+            return cache.getMem(bucket) ?: run { requestDiskLoad(bucket); null }
+        }
+
         fun thumbFor(positionMs: Long): Bitmap? {
             val lastBucket = (durationMs - 1) / SPACING_MS
             val bucket = (positionMs / SPACING_MS).coerceIn(0, lastBucket)
@@ -474,7 +485,7 @@ object SeekThumbnails {
         private suspend fun extractFrame(positionMs: Long): Bitmap? =
             withContext(Dispatchers.IO) {
                 val r = ensureRetrieverBlocking()
-                val dstH = TARGET_HEIGHT
+                val dstH = targetHeight
                 val dstW = (dstH * srcAspect).toInt().coerceAtLeast(1)
                 // Build 12a: getScaledFrameAtTime is a blocking native call that
                 // coroutine cancellation cannot interrupt; a stalled range-read could
