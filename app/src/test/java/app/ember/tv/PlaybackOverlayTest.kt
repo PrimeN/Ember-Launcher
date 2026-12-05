@@ -93,6 +93,14 @@ class PlaybackOverlayTest {
         assertEquals(1,seeks.size);assertTrue(kotlin.math.abs(seeks.single()-20_000L)<=1L)
         assertEquals(-1f,s.seekPreview);assertEquals(0,plays)
     }
+    @Test fun okOnTheTimelinePausesAndDownGoesToPlay() {
+        val s=state();show(s)
+        compose.onNodeWithTag("player_timeline").assertIsFocused()
+        compose.onRoot().performKeyInput {keyDown(Key.DirectionCenter);keyUp(Key.DirectionCenter)}
+        assertEquals(1,plays);assertTrue(seeks.isEmpty())
+        compose.onRoot().performKeyInput {keyDown(Key.DirectionDown);keyUp(Key.DirectionDown)}
+        compose.onNodeWithTag("player_play").assertIsFocused()
+    }
     @Test fun pickingAudioAppliesTheTrackAndRestoresItsButtonFocus() {
         val s=state();show(s)
         click("player_audio")

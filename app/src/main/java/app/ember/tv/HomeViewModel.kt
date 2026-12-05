@@ -840,7 +840,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     var calendarLink by mutableStateOf(prefs.calendarLink); private set
     var calendarToken by mutableStateOf(prefs.calendarToken); private set
     init {
-        CalendarFeed.source = { hub.trakt()?.calendar() }
+        // #604: episodes and film releases.
+        CalendarFeed.source = { hub.trakt()?.let { t -> t.calendar() + runCatching { t.movieCalendar() }.getOrDefault(emptyList()) } }
         syncCalendarServer()
     }
     private fun syncCalendarServer() { val on = calendarLink; val t = calendarToken

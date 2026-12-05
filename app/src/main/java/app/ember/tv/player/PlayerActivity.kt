@@ -453,7 +453,21 @@ class PlayerActivity : ComponentActivity() {
         if (live) { updateLiveControls(); return }
         controls.position = p.currentPosition
         controls.duration = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-        controls.buffered = p.bufferedPosition
+        controls.buffered = maxOf(p.bufferedPosition, storedUntil(p))
+    }
+
+    /** #602: how far the video is on storage (the storage cache), checked every 2 s; 0 when unknown. */
+    private var storedUntilMs = 0L
+    private var storedCheckedAt = 0L
+    private fun storedUntil(p: Player): Long {
+        if (diskSource == null || playbackEngine?.compatibility != null) return 0L
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - storedCheckedAt >= 2_000) {
+            storedCheckedAt = now
+            val uri = p.currentMediaItem?.localConfiguration?.uri
+            storedUntilMs = uri?.let { StreamDiskCache.storedUntilMs(it, p.currentPosition, p.duration) } ?: 0L
+        }
+        return storedUntilMs
     }
 
     /** #546: on live TV the bar is the programme on now, the title the channel, and the line under it now and next. */

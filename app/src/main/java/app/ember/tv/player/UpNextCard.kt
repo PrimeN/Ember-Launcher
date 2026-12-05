@@ -58,7 +58,7 @@ class UpNextUi {
  * It is focused at once; OK plays the episode now. Back is the player's own (it stops).
  */
 @Composable
-internal fun UpNextCard(ui: UpNextUi, onPlay: () -> Unit) {
+internal fun UpNextCard(ui: UpNextUi, onWatchCredits: () -> Unit = {}, onPlay: () -> Unit) {
     if (!ui.visible) return
     val focus = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
@@ -69,6 +69,9 @@ internal fun UpNextCard(ui: UpNextUi, onPlay: () -> Unit) {
             Text(UpNextUi.heading(ui.seconds, ui.finding, ui.manual), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, letterSpacing = 1.sp,
                 modifier = Modifier.padding(start = 6.dp))
             val line = UpNextUi.line(ui.season, ui.episode, ui.title)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // #600: Left from the card: keep watching the credits (as Back does).
+            WatchCreditsButton(onWatchCredits)
             Row(
                 Modifier.width(UpNextUi.WIDTH.dp).height(UpNextUi.HEIGHT.dp)
                     .clip(RoundedCornerShape(12.dp))
@@ -105,6 +108,30 @@ internal fun UpNextCard(ui: UpNextUi, onPlay: () -> Unit) {
                     }
                 }
             }
+            }
         }
+    }
+}
+
+/** #600: "Watch credits": hides the card and keeps playing; it comes back when the video ends. */
+@Composable
+private fun WatchCreditsButton(onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(if (focused) Color.White else Color(0xD9505257))
+            .border(1.dp, Color.White.copy(alpha = if (focused) 1f else .25f), RoundedCornerShape(50))
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { e ->
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                if (ok && e.type == KeyEventType.KeyUp) onClick()
+                ok
+            }
+            .focusable()
+            .semantics { contentDescription = "Watch credits"; onClick { onClick(); true } }
+            .testTag("up_next_credits")
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Text("Watch credits", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Color(0xFF1F1F1F) else Color.White)
     }
 }

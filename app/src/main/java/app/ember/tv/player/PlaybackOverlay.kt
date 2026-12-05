@@ -117,7 +117,7 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                     else if(!narrow)PlaybackEndTime(s)
                 }
                 val positionLabel=stringResource(R.string.player_position)
-                SeekBar(s,a,cinematic=true,modifier=Modifier.testTag("player_timeline").focusRequester(timeline).focusProperties {canFocus=!modal && s.duration>0}
+                SeekBar(s,a,cinematic=true,down=requesters.getValue("play"),modifier=Modifier.testTag("player_timeline").focusRequester(timeline).focusProperties {canFocus=!modal && s.duration>0}
                     .semantics {
                         contentDescription=positionLabel
                         if(s.duration>0) {

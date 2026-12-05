@@ -30,6 +30,10 @@ class PhoneSetup(
     /** What the TV does with what the phone sends. Called on the server thread; each returns a message for the phone. */
     interface Handler {
         fun addAddon(url: String): String
+        /** #603: the same addon for every profile on the TV. */
+        fun addAddonEverywhere(url: String): String = addAddon(url)
+        /** #603: how many profiles the TV has; the "every profile" choice shows with more than one. */
+        fun profileCount(): Int = 1
         /** #458: the installed addons, in order; null when unavailable. */
         fun addons(): List<PhoneAddon>? = null
         /** #458: rename, pause, resume, move or remove one addon; [change] is rename, on, off, up, down or remove. */
@@ -337,7 +341,7 @@ class PhoneSetup(
     private fun handle(f: Map<String, String>, handler: Handler, access: PhoneSetupAccess): String = when (f["action"]) {
         "addon" -> f["url"].orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
             .ifEmpty { return "Paste an addon link first." }
-            .joinToString(" ") { access.requireActive(); handler.addAddon(it) }
+            .joinToString(" ") { access.requireActive(); if (f["all"] == "1") handler.addAddonEverywhere(it) else handler.addAddon(it) }
         "addon-change" -> { access.requireActive(); handler.changeAddon(f["addon"].orEmpty(), f["change"].orEmpty(), f["name"].orEmpty().take(60)) }
         "keys" -> {
             val saved = ApiKeys.ALL_IDS.mapNotNull { id ->
@@ -669,7 +673,10 @@ class PhoneSetup(
                 back(auth, Tab.ADDONS)
                 append("<form method=post action=\"/save$auth\"><input type=hidden name=action value=addon>")
                 append("<h2>Add addons</h2><p class=m>Stremio-compatible manifest links ending in manifest.json, one per line.</p>")
-                append("<textarea name=url rows=3 placeholder=\"https://…/manifest.json\"></textarea><button>Add</button></form>")
+                append("<textarea name=url rows=3 placeholder=\"https://…/manifest.json\"></textarea>")
+                // #603: addons go to the profile open on the TV, or to every profile.
+                if (handler.profileCount() > 1) append("<label class=chk><input type=checkbox name=all value=1> Add to every profile (otherwise only the profile open on the TV)</label>")
+                append("<button>Add</button></form>")
             }
             "installed" -> {
                 back(auth, Tab.ADDONS)
@@ -738,7 +745,7 @@ class PhoneSetup(
         }
         append("</div>")
         // #587
-        append("<h2>Calendar</h2><p class=m>New episodes of the shows you follow on Trakt, for 45 days, as a file any calendar app can import. Download it again to update it.</p>")
+        append("<h2>Calendar</h2><p class=m>New episodes of the shows you follow on Trakt, and release dates of films you follow there, for 45 days, as a file any calendar app can import. Download it again to update it.</p>")
         append("<p><a class=btn href=\"/calendar.ics$auth\" download=ember-upcoming.ics>Download calendar (.ics)</a></p>")
     }
 

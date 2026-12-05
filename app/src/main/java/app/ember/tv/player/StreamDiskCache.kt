@@ -50,9 +50,16 @@ internal object StreamDiskCache {
     /** The size to start with when the option is turned on: 2 GB, or the largest that fits. */
     fun defaultSize(freeBytes: Long): Int? = choices(freeBytes).let { list -> list.lastOrNull { it <= 2048 } ?: list.firstOrNull() }
 
+    /** #596/#597: only internet streams are cached; live TV and files on the TV, a drive or a share are not. */
+    fun internet(uri: String): Boolean = uri.substringBefore(':').lowercase() in setOf("http", "https")
+    fun cachesOnStorage(source: EngineSource): Boolean = !source.live && source.urls.isNotEmpty() && source.urls.all(::internet)
+
     fun label(mb: Int): String = if (mb >= 1024) "${mb / 1024} GB" else "$mb MB"
 
     @Synchronized private fun open(c: Context, bytes: Long, by: Any): SimpleCache {
+        // #599: still in use by the player before (closing behind this one): keep it, at its size, until it's free.
+        val held = cache
+        if (held != null && owner != null && owner !== by) { owner = by; return held }
         owner = by
         cache?.takeIf { cacheBytes == bytes }?.let { return it }
         close(c, by)
@@ -82,11 +89,28 @@ internal object StreamDiskCache {
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
+    /** #602: space the cache holds now. */
+    fun usedBytes(): Long = runCatching { cache?.cacheSpace }.getOrNull() ?: 0L
+
+    /**
+     * #602: how far from [positionMs] the video is on storage without a gap, as a playback time,
+     * estimated from the file's length (bytes spread evenly over the running time). Null if unknown.
+     */
+    fun storedUntilMs(uri: Uri, positionMs: Long, durationMs: Long): Long? {
+        val c = cache ?: return null
+        val length = contentLength(uri) ?: return null
+        if (durationMs <= 0) return null
+        val from = (length * (positionMs.toDouble() / durationMs)).toLong().coerceIn(0, length)
+        val stored = runCatching { c.getCachedLength(uri.toString(), from, length - from) }.getOrNull() ?: return null
+        if (stored <= 0) return null
+        return ((from + stored).toDouble() / length * durationMs).toLong().coerceAtMost(durationMs)
+    }
+
     /** The file's length once the player has opened it, or null. */
     fun contentLength(uri: Uri): Long? = cache?.getContentMetadata(uri.toString())?.let(ContentMetadata::getContentLength)?.takeIf { it > 0 }
 
     /** MPV's options for its cache on disk; [megabytes] 0 adds none. */
-    fun mpvOptions(c: Context, megabytes: Int): Map<String, String> = if (megabytes <= 0 || freeBytes(c) < 256 * MIB) emptyMap() else linkedMapOf(
+    fun mpvOptions(c: Context, megabytes: Int, source: EngineSource): Map<String, String> = if (megabytes <= 0 || freeBytes(c) < 256 * MIB || !cachesOnStorage(source)) emptyMap() else linkedMapOf(
         "cache-on-disk" to "yes",
         "cache-dir" to mpvDir(c).absolutePath,
         "demuxer-max-bytes" to (megabytes * MIB * 3 / 4).toString(),
@@ -104,14 +128,14 @@ internal class StreamPrefetcher(private val scope: CoroutineScope, private val s
     private var job: Job? = null
     @Volatile private var writer: CacheWriter? = null
 
-    /** Starts (or restarts, after a seek) from [fraction] of the way through [uri]. */
+    /** Starts (or restarts, after a seek) from [fraction] of the way through [uri]: where the player has read to. */
     fun startAt(uri: Uri, fraction: Float, delayMs: Long = 1_500) {
         stop()
         job = scope.launch(Dispatchers.IO) {
             delay(delayMs)
             val length = StreamDiskCache.contentLength(uri) ?: return@launch
-            // Past what the player reads into memory itself, so the two don't fetch the same bytes.
-            val start = ((length * fraction.coerceIn(0f, 1f)).toLong() + 64 * 1024 * 1024).coerceAtMost(length)
+            // From where the player has read to, so what's stored runs on from it without a gap.
+            val start = (length * fraction.coerceIn(0f, 1f)).toLong().coerceAtMost(length)
             val budget = megabytes * 1024L * 1024 * 4 / 5
             val spec = DataSpec.Builder().setUri(uri).setPosition(start).setLength(minOf(length - start, budget).takeIf { it > 0 } ?: return@launch).build()
             val w = CacheWriter(source.createDataSource(), spec, null, null)
@@ -125,5 +149,30 @@ internal class StreamPrefetcher(private val scope: CoroutineScope, private val s
         writer = null
         job?.cancel()
         job = null
+    }
+}
+
+/**
+ * #596: reads internet streams through the storage cache and everything else (files on the TV,
+ * a drive or a network share) straight from where it is.
+ */
+@OptIn(UnstableApi::class)
+internal class InternetOnlyCache(private val cached: DataSource.Factory, private val plain: DataSource.Factory) : DataSource.Factory {
+    override fun createDataSource(): DataSource = Source(cached.createDataSource(), plain.createDataSource())
+
+    private class Source(private val cached: DataSource, private val plain: DataSource) : DataSource {
+        private var current: DataSource? = null
+        override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
+            cached.addTransferListener(transferListener); plain.addTransferListener(transferListener)
+        }
+        override fun open(dataSpec: DataSpec): Long {
+            val use = if (StreamDiskCache.internet(dataSpec.uri.toString())) cached else plain
+            current = use
+            return use.open(dataSpec)
+        }
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int = current?.read(buffer, offset, length) ?: C.RESULT_END_OF_INPUT
+        override fun getUri(): Uri? = current?.uri
+        override fun getResponseHeaders(): Map<String, List<String>> = current?.responseHeaders ?: emptyMap()
+        override fun close() { val c = current; current = null; c?.close() }
     }
 }

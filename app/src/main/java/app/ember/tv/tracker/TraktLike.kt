@@ -553,6 +553,21 @@ class TraktTracker(context: Context) : TraktLikeTracker(
         }
     }
 
+    /** #604: release dates of films you follow (watchlist and collection), for the calendar feed. */
+    suspend fun movieCalendar(days: Int = 45): List<app.ember.tv.data.CalendarFeed.Entry> {
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = utc }
+            .format(java.util.Date(System.currentTimeMillis() - 86_400_000L))
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).apply { timeZone = utc }
+        return authedGet("calendars/my/movies/$today/${days.coerceIn(1, 60)}").list().mapNotNull { row ->
+            val at = row.str("released")?.take(10)?.let { runCatching { date.parse(it) }.getOrNull() } ?: return@mapNotNull null
+            val movie = row.obj("movie")
+            val name = movie.str("title") ?: return@mapNotNull null
+            val id = movie.obj("ids").long("trakt") ?: movie.obj("ids").str("imdb") ?: name
+            app.ember.tv.data.CalendarFeed.Entry("trakt-movie-$id", movie.int("year")?.let { "$name ($it)" } ?: name, null, null, null, at.time, 0, allDay = true)
+        }
+    }
+
     /** Recently watched movies and shows, newest first, one entry per title. */
     suspend fun history(limit: Int = 40): List<TrackedItem> =
         authedGet("sync/history?limit=$limit").list().mapNotNull { row ->

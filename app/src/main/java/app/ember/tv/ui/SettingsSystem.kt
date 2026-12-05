@@ -958,7 +958,7 @@ private fun PhoneRemoteSection(vm: HomeViewModel, accentHex: String) {
 internal fun CalendarLinkSection(vm: HomeViewModel) {
     val trakt = vm.hub.trakt() != null
     Section("Calendar of upcoming episodes", if (!trakt) "Connect Trakt first: the calendar lists new episodes of the shows you follow there."
-        else "New episodes of the shows you follow on Trakt, in your phone's calendar.", id = "calendar-link") {
+        else "New episodes of the shows you follow on Trakt, and release dates of films you follow there, in your phone's calendar.", id = "calendar-link") {
         ToggleRow("Calendar link on this network", if (vm.calendarLink) "On while Ember runs. Anyone on your home network with the link can see the list."
             else "Off. You can still download the calendar as a file from Phone setup.", vm.calendarLink) { vm.updateCalendarLink(!vm.calendarLink) }
         if (vm.calendarLink) {

@@ -75,7 +75,7 @@ internal fun PlayerActivity.startPrefetch(p: androidx.media3.common.Player, afte
     prefetchUri = uri
     val megabytes = prefs.playbackConfig.stream.diskCacheMb
     val fetcher = prefetcher ?: StreamPrefetcher(lifecycleScope, source, megabytes).also { prefetcher = it }
-    fetcher.startAt(uri, p.currentPosition.toFloat() / duration)
+    fetcher.startAt(uri, p.bufferedPosition.coerceAtLeast(p.currentPosition).toFloat() / duration)
 }
 
 @OptIn(UnstableApi::class)
@@ -92,7 +92,7 @@ internal fun PlayerActivity.mediaSourceFactory(http: DefaultDataSource.Factory):
     // #547: Plex live TV channels get a current Plex sign-in as they're tuned.
     // #593: through the stream cache on storage when it's on (not for live TV).
     val upstream: androidx.media3.datasource.DataSource.Factory = if (live) http
-        else StreamDiskCache.wrap(applicationContext, http, prefs.playbackConfig.stream.diskCacheMb, cacheToken)?.also { diskSource = it } ?: http
+        else StreamDiskCache.wrap(applicationContext, http, prefs.playbackConfig.stream.diskCacheMb, cacheToken)?.let { cache -> diskSource = cache; InternetOnlyCache(cache, http) } ?: http
     val hls = app.ember.tv.player.nuvio.HlsParameterSetInitDataSource.Factory(app.ember.tv.iptv.PlexLive.resolving(applicationContext, upstream))
     val ass = assHandler
     val factory = if (nativeAssSubtitles && ass != null) {

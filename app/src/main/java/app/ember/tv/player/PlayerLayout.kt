@@ -53,7 +53,7 @@ internal fun PlayerActivity.buildLayout(): View {
     upNext = androidx.compose.ui.platform.ComposeView(this).apply {
         visibility = View.GONE
         isFocusable = true
-        setContent { UpNextCard(upNextUi) { playNext() } }
+        setContent { UpNextCard(upNextUi, onWatchCredits = { if (!ended) dismissUpNext() }) { playNext() } }
     }
     info = TextView(this).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)

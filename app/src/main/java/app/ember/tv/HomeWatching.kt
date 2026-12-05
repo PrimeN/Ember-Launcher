@@ -104,20 +104,24 @@ internal fun HomeViewModel.markEpisodes(ep: app.ember.tv.data.Episode, earlierWa
     val d = details ?: return
     val m = d.meta
     fun order(e: app.ember.tv.data.Episode) = e.season * 100_000L + e.episode
-    // Specials (season 0) stay out unless the episode is a special itself.
-    val pick = d.episodes.distinctBy { it.season to it.episode }
-        .filter { (it.season == 0) == (ep.season == 0) }
-        .filter { if (earlierWatched) order(it) <= order(ep) else order(it) >= order(ep) }
-        .sortedBy(::order)
-    if (pick.isEmpty()) return
     val profile = profiles.profileId
     val serverIdentity = servers.accountFingerprint()
     val activityScope = LocalActivity.scope(profiles.profile)
-    if (earlierWatched) {
-        val positions = app.ember.tv.player.PositionStore(getApplication<Application>(), activityScope)
-        pick.forEach { positions.clear(m.playbackKey(it)) }
-    }
     viewModelScope.launch {
+        // #598: a media-server show loads one season at a time; the other seasons are fetched here.
+        val known = d.episodes + (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { serverEpisodes(m, ep, earlierWatched) }.getOrNull()
+        } ?: emptyList())
+        // Specials (season 0) stay out unless the episode is a special itself.
+        val pick = known.distinctBy { it.season to it.episode }
+            .filter { (it.season == 0) == (ep.season == 0) }
+            .filter { if (earlierWatched) order(it) <= order(ep) else order(it) >= order(ep) }
+            .sortedBy(::order)
+        if (pick.isEmpty() || profiles.profileId != profile) return@launch
+        if (earlierWatched) {
+            val positions = app.ember.tv.player.PositionStore(getApplication<Application>(), activityScope)
+            pick.forEach { positions.clear(m.playbackKey(it)) }
+        }
         val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             watchedStore.markAll(profile, pick.map { app.ember.tv.data.WatchedKeys.episode(m, it) }, earlierWatched)
         }
@@ -135,6 +139,25 @@ internal fun HomeViewModel.markEpisodes(ep: app.ember.tv.data.Episode, earlierWa
             if (profiles.profileId == profile) notice = done + sent.describe()
         }
     }
+}
+
+/** #598: every episode of the other seasons of a media-server show that [markEpisodes] covers; null for other shows. */
+private suspend fun HomeViewModel.serverEpisodes(m: Meta, ep: app.ember.tv.data.Episode, earlier: Boolean): List<app.ember.tv.data.Episode>? {
+    val ref = app.ember.tv.mediaserver.ServerRef.of(m)?.value ?: return null
+    val seasons = servers.seasons(ref).map { it.number }
+        .filter { (it == 0) == (ep.season == 0) && if (earlier) it <= ep.season else it >= ep.season }
+    val out = ArrayList<app.ember.tv.data.Episode>()
+    for (season in seasons) {
+        var offset = 0
+        var pages = 0
+        while (pages++ < 50) {
+            val page = servers.episodes(ref, season, offset)
+            out += page.items.map(app.ember.tv.mediaserver.ServerMetadata::episode)
+            if (page.end || page.items.isEmpty() || page.next <= offset) break
+            offset = page.next
+        }
+    }
+    return out
 }
 
 internal fun HomeViewModel.markTitleWatched(meta: Meta) {

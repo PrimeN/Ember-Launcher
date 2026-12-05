@@ -190,6 +190,13 @@ internal fun PlayerActivity.updateStats() {
     val bufferDot = if (mpv == null && p.playbackState == androidx.media3.common.Player.STATE_BUFFERING) StatsDot.BAD
         else StreamStatsFormat.buffer(aheadS, position, durationMs ?: 0, if (mpv != null) position + (aheadS * 1000).toLong() else p.bufferedPosition)
     row(StatsGroup.NETWORK, "Buffer", String.format(Locale.US, "%.1f s ahead", aheadS), bufferDot)
+    // #602: the storage cache, when it's on for this video.
+    if (diskSource != null && mpv == null) {
+        val used = StreamDiskCache.usedBytes()
+        val stored = p.currentMediaItem?.localConfiguration?.uri?.let { StreamDiskCache.storedUntilMs(it, p.currentPosition, p.duration) }
+        val ahead = stored?.let { ((it - p.currentPosition) / 1000).coerceAtLeast(0) }
+        row(StatsGroup.NETWORK, "On storage", android.text.format.Formatter.formatShortFileSize(this, used) + (ahead?.let { " · " + (if (it < 60) "$it s" else "${it / 60} min") + " ahead" } ?: ""))
+    }
     val speed = live?.speedBps ?: st.speed(streamTransfer.bytes.get(), p.isLoading, now) ?: loadSpeed.takeIf { it > 0 }
     speed?.let { row(StatsGroup.NETWORK, "Speed", StreamStatsFormat.mbps(it), StreamStatsFormat.speed(it, fileBitrate ?: declared)) }
     st.pingMs?.let { row(StatsGroup.NETWORK, "Server latency", "$it ms", StreamStatsFormat.ping(it)) }

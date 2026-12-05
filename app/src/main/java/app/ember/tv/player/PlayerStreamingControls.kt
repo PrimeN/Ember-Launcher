@@ -115,7 +115,7 @@ internal fun StreamingControls(s: ControlsState, a: ControlsActions) {
                     StreamingIcon(if (s.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (s.playing) "Pause" else "Play", null,
                         Modifier.focusRequester(play), size = 52.dp, onClick = a.playPause)
                     Text(positionLabel(s, if (s.seekPreview >= 0f) (s.seekPreview * s.duration).toLong() else s.position), fontSize = 17.sp, color = Color.White)
-                    Box(Modifier.weight(1f)) { SeekBar(s, a, Modifier.focusRequester(bar)) }
+                    Box(Modifier.weight(1f)) { SeekBar(s, a, Modifier.focusRequester(bar), down = play) }
                     Text(endLabel(s, ""), fontSize = 17.sp, color = Color.White)
                 }
                 // Sound and Subtitles are drop-ups: OK opens a short list above the button, and picking an

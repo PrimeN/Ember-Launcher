@@ -10,7 +10,9 @@ import java.util.TimeZone
  * calendar: from the TV's own link on the home network, or as a file from Phone setup.
  */
 object CalendarFeed {
-    data class Entry(val uid: String, val show: String, val season: Int, val episode: Int, val title: String?, val startUtcMs: Long, val minutes: Int)
+    /** An episode, or (#604) a film: no season or episode, [allDay] on its release date. */
+    data class Entry(val uid: String, val show: String, val season: Int?, val episode: Int?, val title: String?, val startUtcMs: Long, val minutes: Int,
+        val allDay: Boolean = false)
 
     /** Where the entries come from (Trakt, set by the app); null when no source is connected. */
     @Volatile var source: (suspend () -> List<Entry>?)? = null
@@ -50,13 +52,21 @@ object CalendarFeed {
         line("X-WR-CALNAME:Ember · Upcoming episodes")
         line("REFRESH-INTERVAL;VALUE=DURATION:PT6H")
         line("X-PUBLISHED-TTL:PT6H")
+        val day = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
         entries.sortedBy { it.startUtcMs }.forEach { e ->
-            val name = "${e.show} S${e.season}E${e.episode}" + e.title?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+            val name = if (e.season == null || e.episode == null) "${e.show} · film release"
+                else "${e.show} S${e.season}E${e.episode}" + e.title?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
             line("BEGIN:VEVENT")
             line("UID:${escape(e.uid)}@ember-launcher")
             line("DTSTAMP:${stamp.format(Date(now))}")
-            line("DTSTART:${stamp.format(Date(e.startUtcMs))}")
-            line("DTEND:${stamp.format(Date(e.startUtcMs + e.minutes.coerceIn(5, 300) * 60_000L))}")
+            if (e.allDay) {
+                line("DTSTART;VALUE=DATE:${day.format(Date(e.startUtcMs))}")
+                line("DTEND;VALUE=DATE:${day.format(Date(e.startUtcMs + 86_400_000L))}")
+                line("TRANSP:TRANSPARENT")
+            } else {
+                line("DTSTART:${stamp.format(Date(e.startUtcMs))}")
+                line("DTEND:${stamp.format(Date(e.startUtcMs + e.minutes.coerceIn(5, 300) * 60_000L))}")
+            }
             line("SUMMARY:${escape(name)}")
             line("END:VEVENT")
         }

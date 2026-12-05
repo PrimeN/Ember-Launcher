@@ -23,6 +23,8 @@ data class LibraryEntry(
     val finished: Boolean = false,
     /** When it was last played (ms). */
     val at: Long = 0,
+    /** #601: the next episode of a show you finished one of, not started yet: shown as "Next". */
+    val upNext: Boolean = false,
 )
 
 /** A watchlist change that has not reached your trackers yet (offline, or a tracker error). */
@@ -242,7 +244,8 @@ object LocalLibrary {
         if(!fraction.isFinite())return@updateActivity d
         val old = d.plays.firstOrNull { it.key == key } ?: return@updateActivity d
         val measured = durationMs?.takeIf { it > 0 }?.let { "${kotlin.math.ceil(it / 60_000.0).toInt()} min" }
-        val entry = old.copy(meta = old.meta.copy(runtime = measured ?: old.meta.runtime), progress = fraction.coerceIn(0f, 1f), finished = fraction >= 0.92f, at = System.currentTimeMillis())
+        val entry = old.copy(meta = old.meta.copy(runtime = measured ?: old.meta.runtime), progress = fraction.coerceIn(0f, 1f), finished = fraction >= 0.92f, at = System.currentTimeMillis(),
+            upNext = old.upNext && fraction < 0.01f)
         d.copy(plays = listOf(entry) + d.plays.filter { it.key != key })
     }
 
@@ -266,8 +269,12 @@ object LocalLibrary {
         synchronized(this) {finishInitialization()}
         val show = view(data,scope).plays.firstOrNull { it.key == previousKey }?.meta ?: return
         started(key, show.copy(season = season, episode = episode, badge = "S$season · E$episode" + (title?.takeIf { it.isNotBlank() }?.let { "  $it" } ?: "")),scope)
-        // #594: a sliver of progress, so the show stays on In progress (0% is hidden there) until the episode plays.
-        playedElsewhere(key, scope)
+        // #594/#601: kept on In progress (0% is hidden there) as the next episode until it plays.
+        updateActivity(scope) { d ->
+            val old = d.plays.firstOrNull { it.key == key } ?: return@updateActivity d
+            if (old.finished || old.progress >= 0.01f) return@updateActivity d
+            d.copy(plays = listOf(old.copy(progress = 0.02f, upNext = true)) + d.plays.filter { it.key != key })
+        }
     }
 
     /** Takes a title off In progress (and Recently watched). */
@@ -326,7 +333,11 @@ object LocalLibrary {
     val inProgress: List<Meta>
         get() = view(data).plays.distinctBy { it.meta.titleKey() } // the latest play of each title decides
             .filter { !it.finished && it.progress >= 0.01f && !isListHidden("continue", it.meta) }
-            .map { it.meta.copy(progress = it.progress, progressSource = it.meta.serverName ?: "Ember", badge = it.meta.badge ?: episodeLabel(it.meta)) }
+            .map {
+                // #601: a next episode not started yet shows "Next" instead of a progress bar.
+                if (it.upNext) it.meta.copy(progress = null, progressSource = it.meta.serverName ?: "Ember", badge = "Next · " + (it.meta.badge ?: episodeLabel(it.meta)).orEmpty())
+                else it.meta.copy(progress = it.progress, progressSource = it.meta.serverName ?: "Ember", badge = it.meta.badge ?: episodeLabel(it.meta))
+            }
 
     /** #435 Spark: every play on this profile (episodes one by one), as kept. */
     val plays: List<LibraryEntry> get() { version; return view(data).plays }

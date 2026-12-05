@@ -151,6 +151,14 @@ internal class PhoneSetupController(private val vm: HomeViewModel) {
                 (if (err == null) "Added addon: $url" else "Not added ($url): $err").also { phoneNote(it) }
             }
 
+            override fun addAddonEverywhere(url: String): String = onPhoneMain {
+                if (vm.addonsLockedForPhone) return@onPhoneMain "This profile's addons are locked. Change them on the TV with the PIN."
+                val err = vm.addAddon(url, everyone = true)
+                (if (err == null) "Added addon to every profile: $url" else "Not added ($url): $err").also { phoneNote(it) }
+            }
+
+            override fun profileCount(): Int = onPhoneMain { vm.profiles.all.size }
+
             override fun addons(): List<PhoneAddon> = onPhoneMain {
                 ensureAddons()
                 addons.mapIndexed { i, url -> PhoneAddon(AddonAccess.key(url), addonLabel(url), !addonAvailable(url), i == 0, i == addons.lastIndex) }

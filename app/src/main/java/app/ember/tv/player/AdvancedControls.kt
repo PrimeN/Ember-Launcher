@@ -76,6 +76,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -319,7 +320,7 @@ private fun IconButton(icon: ImageVector, label: String, big: Boolean = false, m
 
 /** The progress bar. Focused, Left and Right move a preview point; OK jumps there. */
 @Composable
-internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false) {
+internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false, down: FocusRequester? = null) {
     var focused by remember { mutableStateOf(false) }
     // #592: Left and Right seek: the point moves at once and playback jumps there a moment after the last press
     // (OK jumps straight away), so quick presses add up and the seek pictures can follow.
@@ -341,14 +342,17 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
                 if(cinematic && s.duration<=0)return@onKeyEvent false
                 // #546: live TV can't be moved through.
                 if (s.live) return@onKeyEvent false
+                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
                 if (e.type != KeyEventType.KeyDown) {
-                    if (e.type == KeyEventType.KeyUp && (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) && !e.nativeKeyEvent.isCanceled && s.seekPreview >= 0f) {
-                        a.seekBy((s.seekPreview * dur).toLong() - s.position)
-                        s.seekPreview = -1f
+                    if (e.type == KeyEventType.KeyUp && ok && !e.nativeKeyEvent.isCanceled) {
+                        // #595: OK jumps to the chosen point, or pauses and plays when none is chosen.
+                        if (s.seekPreview >= 0f) { a.seekBy((s.seekPreview * dur).toLong() - s.position); s.seekPreview = -1f }
+                        else a.playPause()
                         return@onKeyEvent true
                     }
                     return@onKeyEvent false
                 }
+                if (ok) return@onKeyEvent true
                 val step = when {
                     e.nativeKeyEvent.repeatCount > 20 -> maxOf(120_000L, s.seekLong)
                     e.nativeKeyEvent.repeatCount > 6 -> s.seekLong
@@ -365,6 +369,8 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
                     else -> false
                 }
             }
+            // #605: Down from the bar goes to Play.
+            .then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier)
             .focusable(enabled=!cinematic || s.duration>0),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -586,7 +592,7 @@ private fun EmberXControls(s:ControlsState,a:ControlsActions) {
             }
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=32.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 SeekStripPlaced(s)
-                SeekBar(s,a,Modifier.focusRequester(bar))
+                SeekBar(s,a,Modifier.focusRequester(bar),down=play)
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Text(positionLabel(s,if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position)+"  ·  "+endLabel(s,time(0)),
                         fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)

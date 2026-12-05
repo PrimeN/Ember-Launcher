@@ -140,7 +140,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             else {option("demuxer-max-bytes",(48L*1024*1024).toString());option("demuxer-max-back-bytes",(16L*1024*1024).toString())
                 option("network-timeout",config.stream.normalized().readSeconds.toString())}
             // #593: MPV's own cache on storage when it's on; skipped quietly if this build lacks an option.
-            StreamDiskCache.mpvOptions(context,config.stream.diskCacheMb).forEach {(key,value)->runCatching {native.setOptionString(key,value)}}
+            StreamDiskCache.mpvOptions(context,config.stream.diskCacheMb,source).forEach {(key,value)->runCatching {native.setOptionString(key,value)}}
             option("audio-pitch-correction","yes");option("volume-max","400")
             if(source.audioLanguages.isNotEmpty())option("alang",source.audioLanguages.joinToString(","))
             if(source.subtitleLanguages.isNotEmpty())option("slang",source.subtitleLanguages.joinToString(","))
