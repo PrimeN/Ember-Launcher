@@ -169,7 +169,9 @@ class ExploreRepository(
 
     /** #416: everything the person page shows, in one TMDB request (details, credits, ids, photos). */
     data class PersonCredit(val meta: Meta, val date: LocalDate?, val popularity: Double, val rating: Double, val votes: Int,
-        val role: String?, val department: String, val crew: Boolean)
+        val role: String?, val department: String, val crew: Boolean,
+        /** #614: billing order (cast), episodes they're in (shows) and TMDB genre ids, for "Known for". */
+        val order: Int? = null, val episodes: Int? = null, val genres: List<Int> = emptyList())
     data class PersonPage(
         val name: String, val biography: String?, val born: LocalDate?, val died: LocalDate?, val place: String?,
         val knownFor: String?, val photo: String?, val photoLarge: String?, val wikidata: String?, val imdb: String?,
@@ -187,8 +189,7 @@ class ExploreRepository(
         val titles: List<PersonCredit> get() = credits.distinctBy { it.meta.type to it.meta.tmdbId }
         val since: Int? get() = credits.mapNotNull { it.date?.year }.minOrNull()
         /** Their best known titles: well rated by many people, favouring acting roles for actors. */
-        val knownForTitles: List<PersonCredit> get() = titles.filter { it.votes >= 50 }
-            .sortedByDescending { kotlin.math.ln(1.0 + it.votes) * it.rating + it.popularity / 10 }.take(12)
+        val knownForTitles: List<PersonCredit> get() = KnownFor.pick(credits, knownFor)
     }
 
     suspend fun personPage(id: Long): PersonPage {
@@ -205,7 +206,9 @@ class ExploreRepository(
                     if (!crew && role.orEmpty().let { it.equals("Self", true) || it.startsWith("Himself", true) || it.startsWith("Herself", true) } && kind == ExploreKind.TV) return@mapNotNull null
                     PersonCredit(title.meta.copy(adult = false), title.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
                         title.popularity, title.rating, title.votes, role?.takeIf { it.isNotBlank() },
-                        credit.str("department") ?: "Acting", crew)
+                        credit.str("department") ?: "Acting", crew,
+                        order = credit.int("order"), episodes = credit.int("episode_count"),
+                        genres = credit.arr("genre_ids").list().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() })
                 }
             }
         }

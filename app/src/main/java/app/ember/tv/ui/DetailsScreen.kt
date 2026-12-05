@@ -162,6 +162,8 @@ fun DetailsScreen(
     var rating by remember(meta.id) { mutableStateOf(false) }
     var synopsis by remember(meta.id) { mutableStateOf(false) }
     var more by remember(meta.id) { mutableStateOf(false) }
+    // #616: the main play action, for the details sheet too.
+    val playHolder = remember { arrayOfNulls<() -> Unit>(1) }
     var episodeMenu by remember(meta.id) { mutableStateOf<Episode?>(null) }
     // Server sources: holding OK opens player choice, playback quality and server actions.
     var serverOptions by remember(meta.id) { mutableStateOf<StreamOption?>(null) }
@@ -397,9 +399,7 @@ fun DetailsScreen(
                         detailsSynopsis(d)?.let {
                             ReadableDescription(it,fontSize=if(flix)14.sp else 15.sp,lineHeight=19.sp,maxLines=if(flix)2 else 3,modifier=Modifier.padding(top=if(flix)6.dp else 0.dp))
                         }
-                        DetailsActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
-                            onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
-                            onPlay={when(primaryTarget) {
+                        val playPrimary: () -> Unit = {when(primaryTarget) {
                                 DetailsPlaybackTarget.SOURCE -> best?.let(onPlay)
                                 DetailsPlaybackTarget.SERVICE -> offers.singleOrNull()?.let(onOpenOffer)
                                 DetailsPlaybackTarget.CHOOSE -> scope.launch {
@@ -410,7 +410,11 @@ fun DetailsScreen(
                                         if(runCatching {sourcesFocus.requestFocus()}.getOrDefault(false))return@launch
                                     }
                                 }
-                            }},onTrailer={d.credits?.trailer?.let(onPlayTrailer)},
+                            }}
+                        playHolder[0] = playPrimary
+                        DetailsActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
+                            onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
+                            onPlay=playPrimary,onTrailer={d.credits?.trailer?.let(onPlayTrailer)},
                             modifier=Modifier.padding(top=8.dp).fillMaxWidth().onFocusChanged {headerActionsFocused=it.hasFocus}.focusGroup())
 
                     }
@@ -619,14 +623,20 @@ fun DetailsScreen(
             MenuActionRow(labels[1], Modifier, Icons.Outlined.VisibilityOff) { episodeMenu = null; onMarkEpisodes(ep, false) }
         }
     }
-    if(more)MediaDialog("About · ${meta.name}",{more=false}) {
-        Text(TitleInfoLine.text(meta.type,meta.releaseInfo,meta.genres,meta.runtime,d.facts,maxGenres=3),color=Mute,fontSize=14.sp)
-        d.episode?.let {ep->Text(stringResource(R.string.tx_season_episode, ep.season, ep.episode, ep.title),fontWeight=FontWeight.SemiBold)}
-        detailsSynopsis(d)?.let {Text(it,fontSize=16.sp,lineHeight=23.sp)}
-        if(!d.episode?.overview.isNullOrBlank() && !meta.description.isNullOrBlank())Chip("About the series") {more=false;synopsis=true}
-        if(d.metaSources.isNotEmpty())Text(stringResource(R.string.tx_details_from)+d.metaSources.joinToString(" and "),color=Mute,fontSize=12.sp)
-        if(isContinue)Chip("Remove from Continue watching") {more=false;onRemoveContinue()}
-        if(canRate)Chip(if(myRating!=null)"Your rating: $myRating/10 · change" else "Rate on your trackers") {more=false;rating=true}
+    if(more) {
+        // #616: a details sheet: title, story, rating, actions, top cast and titles like it.
+        val similarAll by produceState(emptyList<app.ember.tv.data.Meta>(), d.related) { value = d.related?.moreLikeThis?.let { filterPersonTitles(it) }.orEmpty() }
+        val similar = unfinished(similarAll).filter { it.tmdbId == null || it.tmdbId != meta.tmdbId }
+        val extras = buildList {
+            if(!d.episode?.overview.isNullOrBlank() && !meta.description.isNullOrBlank()) add(SheetAction("About the series") {more=false;synopsis=true})
+            if(isContinue) add(SheetAction("Remove from Continue watching") {more=false;onRemoveContinue()})
+            if(canRate) add(SheetAction(if(myRating!=null)"Your rating $myRating/10" else "Rate") {more=false;rating=true})
+        }
+        TitleInfoSheet(d, ratingSources,
+            play = playHolder[0]?.let { go -> SheetAction(playbackAction.label, enabled = playbackAction.enabled) { more=false; go() } },
+            trailer = d.credits?.trailer?.let { id -> { more=false; onPlayTrailer(id) } },
+            saved = saved, onToggleSaved = onToggleSaved, extras = extras, moreLikeThis = similar,
+            onPerson = { p -> more=false; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false })
     }
     if(rating)MediaDialog("Rate · ${meta.name}",{rating=false}) {
         Text(stringResource(R.string.tx_1_is_the_lowest_10_the),color=Mute,fontSize=14.sp)

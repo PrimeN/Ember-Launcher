@@ -257,16 +257,26 @@ private fun PersonTabs(page:ExploreRepository.PersonPage,titles:List<ExploreRepo
 
 @Composable
 private fun PersonOverview(page:ExploreRepository.PersonPage,titles:List<ExploreRepository.PersonCredit>,open:(Meta)->Unit) {
-    val known=remember(titles) {titles.filter {it.votes>=50}.sortedByDescending {kotlin.math.ln(1.0+it.votes)*it.rating+it.popularity/10}.take(12)}
+    // #614: their best known work, among the titles this profile may see.
+    val known=remember(titles,page) {
+        val allowed=titles.mapTo(HashSet()) {it.meta.mediaKey()}
+        app.ember.tv.discover.KnownFor.pick(page.credits.filter {it.meta.mediaKey() in allowed},page.knownFor)
+    }
     val today=LocalDate.now()
     val upcoming=remember(titles) {titles.filter {it.date==null || it.date.isAfter(today)}.sortedBy {it.date ?: LocalDate.MAX}.take(12)}
     val recent=remember(titles) {titles.filter {it.date!=null && !it.date.isAfter(today)}.sortedByDescending {it.date}.take(12)}
+    // #615: Latest, then Known for, then Coming up.
+    BoxWithConstraints {
+    val w=personPosterWidth(maxWidth,maxHeight,108.dp)
+    androidx.compose.runtime.CompositionLocalProvider(LocalCreditWidth provides w) {
     LazyColumn(verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(bottom=24.dp)) {
+        if(recent.isNotEmpty())item {CreditShelf("Latest",recent,open)}
         if(known.isNotEmpty())item {CreditShelf("Known for",known,open)}
         if(upcoming.isNotEmpty())item {CreditShelf("Coming up",upcoming,open)}
-        if(recent.isNotEmpty())item {CreditShelf("Latest",recent,open)}
         if(known.isEmpty() && upcoming.isEmpty() && recent.isEmpty())item {Text("No other movies or shows to show.",color=Mute,fontSize=14.sp)}
         item {Text(stringResource(R.string.tx_filmography_from_tmdb),fontSize=TvTokens.Type.Caption.sp,color=Mute)}
+    }
+    }
     }
 }
 
@@ -301,22 +311,39 @@ private fun PersonFilmography(titles:List<ExploreRepository.PersonCredit>,open:(
         Segments(listOf("All","Movies $movies","Shows ${titles.size-movies}"),kind) {kind=it}
         Chip(CreditSort.entries[sort].label) {sort=(sort+1)%CreditSort.entries.size}
     }
-    LazyVerticalGrid(GridCells.Adaptive(CARD_W+14.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),
-        verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(top=4.dp,bottom=24.dp,start=2.dp,end=2.dp)) {
-        items(shown,key={"grid:${it.meta.mediaKey()}"}) {CreditCard(it,open)}
+    // #613: the same poster size as the shelves, about 5.1 across.
+    BoxWithConstraints {
+        val w=personPosterWidth(maxWidth,maxHeight,72.dp)
+        androidx.compose.runtime.CompositionLocalProvider(LocalCreditWidth provides w) {
+            LazyVerticalGrid(GridCells.Adaptive(w+14.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),
+                verticalArrangement=Arrangement.spacedBy(14.dp),contentPadding=PaddingValues(top=4.dp,bottom=24.dp,start=2.dp,end=2.dp)) {
+                items(shown,key={"grid:${it.meta.mediaKey()}"}) {CreditCard(it,open)}
+            }
+        }
     }
 }
 
 private val CARD_W=128.dp
 private val CARD_H=192.dp
 
+/** #613: poster size on the person page: about 5.1 across and two rows on screen. */
+private val LocalCreditWidth=androidx.compose.runtime.compositionLocalOf {CARD_W}
+
+/** Width for posters so 5.1 fit across [width] and two rows (each with [extraPerRow] of text) fit in [height]. */
+internal fun personPosterWidth(width:androidx.compose.ui.unit.Dp,height:androidx.compose.ui.unit.Dp,extraPerRow:androidx.compose.ui.unit.Dp):androidx.compose.ui.unit.Dp {
+    val across=(width-4.dp-14.dp*5)/5.1f
+    val down=((height-extraPerRow*2-14.dp)/2)/1.5f
+    return minOf(across,down).coerceIn(84.dp,160.dp)
+}
+
 /** A poster with its rating, then the title, year, type and role. */
 @Composable
 private fun CreditCard(credit:ExploreRepository.PersonCredit,open:(Meta)->Unit) {
     val meta=credit.meta
-    Column(Modifier.width(CARD_W),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+    val w=LocalCreditWidth.current
+    Column(Modifier.width(w),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Focusable(onClick={open(meta)},card=true) {
-            Box(Modifier.width(CARD_W).height(CARD_H).background(PanelHi),contentAlignment=Alignment.Center) {
+            Box(Modifier.width(w).height(w*1.5f).background(PanelHi),contentAlignment=Alignment.Center) {
                 if(meta.poster!=null)ArtworkImage(meta.poster,meta.name,Modifier.fillMaxSize())
                 else Text(meta.name,fontSize=13.sp,color=Mute,maxLines=4,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(8.dp))
                 if(credit.votes>=20)Text("★ %.1f".format(Locale.US,credit.rating),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Color.White,
