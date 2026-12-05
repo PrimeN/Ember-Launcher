@@ -179,7 +179,7 @@ private fun SheetButton(label: String, icon: ImageVector?, primary: Boolean = fa
 @Composable
 private fun CastFace(p: Person, onClick: () -> Unit) {
     Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Focusable(onClick, radius = 100, container = PanelHi, focusedScale = TvTokens.Focus.Control) {
+        Focusable(onClick, radius = TvTokens.Shape.Pill, container = PanelHi, focusedScale = TvTokens.Focus.Control) {
             Box(Modifier.size(80.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
                 if (p.photo != null) ArtworkImage(p.photo, p.name, Modifier.fillMaxSize())
                 else Text(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString(""), fontSize = 22.sp, color = Mute)
