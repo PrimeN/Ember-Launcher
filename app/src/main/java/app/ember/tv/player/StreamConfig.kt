@@ -9,6 +9,8 @@ data class StreamConfig(
     val custom:Boolean=false,val connectSeconds:Int=20,val readSeconds:Int=30,
     val forwardMiB:Int=128,val rewindMiB:Int=16,val aheadSeconds:Int=120,
     val refillSeconds:Int=5,val pauseForBuffer:Boolean=true,val readAheadSeconds:Int=20,
+    /** #593: the stream cache on storage, in MB; 0 is off (the default). */
+    val diskCacheMb:Int=0,
 ) {
     fun normalized()=copy(connectSeconds=connectSeconds.coerceIn(5,120),readSeconds=readSeconds.coerceIn(5,300),
         forwardMiB=forwardMiB.coerceIn(8,512),rewindMiB=rewindMiB.coerceIn(0,128),aheadSeconds=aheadSeconds.coerceIn(10,600),

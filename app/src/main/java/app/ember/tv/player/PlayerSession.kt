@@ -227,8 +227,16 @@ internal fun PlayerActivity.endPlayback(finishActivity: Boolean = true) {
     nextServerJob?.cancel()
     platformSession?.release(); platformSession = null
     decoderManager.detach()
+    prefetcher?.stop(); prefetcher = null; prefetchUri = null
     p.release()
     player = null
+    // #593: what the stream cache held is deleted when the player closes.
+    if (diskSource != null || prefs.playbackConfig.stream.diskCacheMb > 0) {
+        diskSource = null
+        val app = applicationContext; val owner = cacheToken
+        cacheToken = Any()
+        Thread({ StreamDiskCache.close(app, owner) }, "ember-cache-clean").start()
+    }
     if (finishActivity) finish()
 }
 

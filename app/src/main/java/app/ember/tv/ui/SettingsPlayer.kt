@@ -383,6 +383,25 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
                 val plan = remember(c) { app.ember.tv.player.StreamConfig.plan(context, c) }
                 Note("Up to ${plan.forwardMiB} MiB ahead and ${plan.rewindMiB} MiB behind on this TV. Applies to the next video.")
             }
+            // #593: the stream cache on storage, off by default; sizes follow the free space.
+            val free = remember { app.ember.tv.player.StreamDiskCache.freeBytes(context) }
+            val sizes = remember(free) { app.ember.tv.player.StreamDiskCache.choices(free) }
+            val freeLabel = remember(free) { android.text.format.Formatter.formatShortFileSize(context, free) }
+            ToggleRow("Cache to storage", if (sizes.isEmpty()) "Needs at least 1 GB free; $freeLabel free now."
+                else "Keeps far more of the video than memory can, on the TV's storage. Off by default.", stream.diskCacheMb > 0) {
+                if (stream.diskCacheMb > 0) saveStream(stream.copy(diskCacheMb = 0))
+                else app.ember.tv.player.StreamDiskCache.defaultSize(free)?.let { saveStream(stream.copy(diskCacheMb = it)) }
+            }
+            if (stream.diskCacheMb > 0) {
+                val current = sizes.minByOrNull { kotlin.math.abs(it - stream.diskCacheMb) } ?: stream.diskCacheMb
+                if (sizes.isNotEmpty()) Choice(sizes.map { it.toString() to app.ember.tv.player.StreamDiskCache.label(it) }, current.toString(), "Cache size") { v ->
+                    saveStream(stream.copy(diskCacheMb = v.toInt()))
+                }
+                Note("$freeLabel free. Sizes up to half the free space are offered. The cache is deleted when the player closes. " +
+                    "Works best with direct links (such as debrid); live TV doesn't use it. Applies to the next video.")
+                Note("Heads-up: on TVs with slow storage this can make playback or the TV itself slower, especially with 4K files, " +
+                    "and writing several gigabytes per video adds wear to the storage over time. Turn it off if you notice stutter.")
+            }
         }
     }
         "audio_track" -> Section(stringResource(R.string.ui_audio_track), stringResource(R.string.ui_which_track_a_title_starts_with), id = "audio_track",

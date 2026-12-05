@@ -201,6 +201,14 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
         )
         .build()
     ass?.init(standard)
+    // #593: the background download follows playback.
+    standard.addListener(object : androidx.media3.common.Player.Listener {
+        override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_READY) startPrefetch(standard, afterSeek = false) }
+        override fun onPositionDiscontinuity(old: androidx.media3.common.Player.PositionInfo, new: androidx.media3.common.Player.PositionInfo, reason: Int) {
+            if (reason == androidx.media3.common.Player.DISCONTINUITY_REASON_SEEK) startPrefetch(standard, afterSeek = true)
+        }
+        override fun onMediaItemTransition(item: androidx.media3.common.MediaItem?, reason: Int) { prefetcher?.stop(); prefetchUri = null }
+    })
 
     playbackEngine=PlaybackEngine(this,standard,{config.copy(passthrough=config.passthrough&&!codecs.pcm)}, automaticSwitchAllowed = { userVideoMode in setOf(null, DecoderMode.AUTO) && userAudioMode in setOf(null, DecoderMode.AUTO) }) { compatible ->
         videoDecoder=if(compatible)"Compatibility engine" else null

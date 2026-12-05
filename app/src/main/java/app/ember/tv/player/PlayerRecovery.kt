@@ -61,6 +61,23 @@ import kotlinx.coroutines.ensureActive
 import java.util.Locale
 
 @OptIn(UnstableApi::class)
+/**
+ * #593: keeps the background download ahead of playback: started once the video is ready and again
+ * after each seek, for direct links only.
+ */
+internal fun PlayerActivity.startPrefetch(p: androidx.media3.common.Player, afterSeek: Boolean) {
+    val source = diskSource ?: return
+    if (live) return
+    val uri = p.currentMediaItem?.localConfiguration?.uri ?: return
+    if (uri.scheme !in setOf("http", "https") || PlaybackErrors.mimeHint(uri.toString()) != null) return
+    if (!afterSeek && prefetchUri == uri) return
+    val duration = p.duration.takeIf { it > 0 } ?: return
+    prefetchUri = uri
+    val megabytes = prefs.playbackConfig.stream.diskCacheMb
+    val fetcher = prefetcher ?: StreamPrefetcher(lifecycleScope, source, megabytes).also { prefetcher = it }
+    fetcher.startAt(uri, p.currentPosition.toFloat() / duration)
+}
+
 /** One retry owner for live streams: Media3 must not add hidden retries ahead of our budget. */
 internal fun PlayerActivity.mediaSourceFactory(http: DefaultDataSource.Factory): DefaultMediaSourceFactory {
     val defaults = androidx.media3.extractor.DefaultExtractorsFactory()
@@ -72,7 +89,10 @@ internal fun PlayerActivity.mediaSourceFactory(http: DefaultDataSource.Factory):
     val dv = nuvioDolbyVision(app.ember.tv.player.nuvio.AviTrackFormatExtractorsFactory(defaults))
     // NuvioTV: an HLS playlist whose later segments lack H.264 SPS/PPS gets an init segment, so seeks and resumes start.
     // #547: Plex live TV channels get a current Plex sign-in as they're tuned.
-    val hls = app.ember.tv.player.nuvio.HlsParameterSetInitDataSource.Factory(app.ember.tv.iptv.PlexLive.resolving(applicationContext, http))
+    // #593: through the stream cache on storage when it's on (not for live TV).
+    val upstream: androidx.media3.datasource.DataSource.Factory = if (live) http
+        else StreamDiskCache.wrap(applicationContext, http, prefs.playbackConfig.stream.diskCacheMb, cacheToken)?.also { diskSource = it } ?: http
+    val hls = app.ember.tv.player.nuvio.HlsParameterSetInitDataSource.Factory(app.ember.tv.iptv.PlexLive.resolving(applicationContext, upstream))
     val ass = assHandler
     val factory = if (nativeAssSubtitles && ass != null) {
         // Nuvio's libass path: ASS in Matroska and sidecar files go to libass.

@@ -273,6 +273,13 @@ class PlayerActivity : ComponentActivity() {
         navigateSeek(target)
         showControls()
     }
+    /** #593: the stream cache on storage for this player, its background download, and the link it follows. */
+    internal var diskSource: androidx.media3.datasource.cache.CacheDataSource.Factory? = null
+    internal var prefetcher: StreamPrefetcher? = null
+    internal var prefetchUri: android.net.Uri? = null
+    /** #593: owns the cache for one player; a new player gets a new one, so closing the old cache can't touch it. */
+    internal var cacheToken = Any()
+
     /** #591: the release of the press that moved focus to the Skip pill, swallowed. */
     internal var swallowKeyUp = -1
 
