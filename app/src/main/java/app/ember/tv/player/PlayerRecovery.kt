@@ -78,6 +78,7 @@ internal fun PlayerActivity.startPrefetch(p: androidx.media3.common.Player, afte
     fetcher.startAt(uri, p.currentPosition.toFloat() / duration)
 }
 
+@OptIn(UnstableApi::class)
 /** One retry owner for live streams: Media3 must not add hidden retries ahead of our budget. */
 internal fun PlayerActivity.mediaSourceFactory(http: DefaultDataSource.Factory): DefaultMediaSourceFactory {
     val defaults = androidx.media3.extractor.DefaultExtractorsFactory()
