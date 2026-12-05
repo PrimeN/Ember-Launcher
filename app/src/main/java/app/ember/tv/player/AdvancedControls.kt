@@ -256,6 +256,26 @@ fun AdvancedControls(s: ControlsState, a: ControlsActions) {
 /** The accent colour inside the player's controls and menus. */
 internal val LocalPlayerAccent = androidx.compose.runtime.staticCompositionLocalOf { Color(0xFFFF7A2F) }
 
+/**
+ * #608: when seek pictures are shown, steps on the progress bar move from picture to picture, so the
+ * time shown and the place you land are the picture's own time.
+ */
+internal object SeekGrid {
+    /** The spacing of the pictures in use, or 0 for none. */
+    fun of(s: ControlsState): Long {
+        s.trickplay?.takeIf { it.valid && it.intervalMs in 1_000L..60_000L }?.let { return it.intervalMs }
+        if (s.streamThumbs != null && !app.ember.tv.player.nuvio.SeekThumbnails.offForUhdHdr) return StreamSeekThumbs.GRID_MS
+        return 0
+    }
+
+    /** From the picture nearest [baseMs], [deltaMs] rounded to whole pictures (at least one). */
+    fun step(baseMs: Long, deltaMs: Long, grid: Long, durationMs: Long): Long {
+        val center = (baseMs.coerceAtLeast(0) + grid / 2) / grid * grid
+        val steps = kotlin.math.max(1L, kotlin.math.round(kotlin.math.abs(deltaMs).toDouble() / grid).toLong())
+        return (center + (if (deltaMs >= 0) steps else -steps) * grid).coerceIn(0L, durationMs)
+    }
+}
+
 /** #592: how long after the last Left or Right on the progress bar playback jumps to the chosen point. */
 internal const val SEEK_SETTLE_MS = 700L
 
@@ -362,7 +382,10 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
                     Key.DirectionLeft, Key.DirectionRight -> {
                         val base = if (s.seekPreview >= 0f) s.seekPreview * dur else s.position.toFloat()
                         val delta = if (e.key == Key.DirectionRight) step else -step
-                        s.seekPreview = ((base + delta) / dur).coerceIn(0f, 1f)
+                        // #608: with seek pictures, each press moves a whole picture and lands on its time.
+                        val grid = SeekGrid.of(s)
+                        s.seekPreview = if (grid > 0) SeekGrid.step(base.toLong(), delta, grid, dur).toFloat() / dur
+                            else ((base + delta) / dur).coerceIn(0f, 1f)
                         moves++
                         true
                     }
@@ -473,13 +496,20 @@ internal fun SheetRow(label: String, first: Boolean = false, onClick: () -> Unit
  */
 @Composable
 internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
-    if (s.seekPreview < 0f || s.duration <= 0) return
+    // #609: the strip stays a moment after you stop or land, so it doesn't flash between presses.
+    val last = remember { floatArrayOf(-1f) }
+    var linger by remember { mutableStateOf(false) }
+    val scrubbing = s.seekPreview >= 0f
+    LaunchedEffect(scrubbing) { if (scrubbing) linger = true else { kotlinx.coroutines.delay(SEEK_STRIP_LINGER_MS); linger = false } }
+    if (scrubbing) last[0] = s.seekPreview
+    val fraction = if (scrubbing) s.seekPreview else if (linger && last[0] >= 0f) last[0] else return
+    if (s.duration <= 0) return
     val trick = s.trickplay?.takeIf { it.valid }
     val stream = s.streamThumbs
     if (trick == null && stream == null && s.localUri == null) return
     // #479: pictures are asked for here, and the strip waits for the first real one: no black boxes.
     if (trick == null && stream != null) {
-        val at = (s.seekPreview * s.duration).toLong()
+        val at = (fraction * s.duration).toLong()
         val times = StreamSeekThumbs.strip(at, s.duration)
         val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
         LaunchedEffect(times) {
@@ -500,16 +530,18 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = if (s.localUri != null && trick == null) 240.dp else STRIP_WIDTH
-        val x = (maxWidth * s.seekPreview - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
-        Box(Modifier.offset(x = x)) { SeekStrip(s, trick, stream) }
+        val x = (maxWidth * fraction - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
+        Box(Modifier.offset(x = x)) { SeekStrip(s, trick, stream, fraction) }
     }
 }
+
+private const val SEEK_STRIP_LINGER_MS = 1_500L
 
 private val STRIP_WIDTH = 584.dp
 
 @Composable
-private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickplay?, stream: StreamSeekThumbs?) {
-    val at = (s.seekPreview * s.duration).toLong()
+private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickplay?, stream: StreamSeekThumbs?, fraction: Float) {
+    val at = (fraction * s.duration).toLong()
     if (trick == null && stream == null) { s.localUri?.let { LocalSeekPreview(it, at) }; return }
     val times = StreamSeekThumbs.strip(at, s.duration)
     val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
