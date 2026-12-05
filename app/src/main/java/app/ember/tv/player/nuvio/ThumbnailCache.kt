@@ -92,7 +92,23 @@ class ThumbnailCache(context: Context, titleKey: String, durationMs: Long) {
     fun getMem(bucket: Long): Bitmap? = memCache.get(bucket)
 
     fun putMem(bucket: Long, bitmap: Bitmap) {
-        memCache.put(bucket, bitmap)
+        memCache.put(bucket, opaque(bitmap))
+    }
+
+    /**
+     * Ember #607: some TVs' decoders hand back frames whose alpha is 0 (the colours are there,
+     * the picture is see-through), which the seek strip drew as black boxes. Pictures are made
+     * opaque, and a hardware bitmap is copied to an ordinary one, before they're shown.
+     */
+    private fun opaque(b: Bitmap): Bitmap {
+        var out = b
+        if (android.os.Build.VERSION.SDK_INT >= 26 && out.config == Bitmap.Config.HARDWARE) out = out.copy(Bitmap.Config.ARGB_8888, false) ?: out
+        if (out.hasAlpha()) {
+            runCatching { out.setHasAlpha(false) }.onFailure {
+                out = out.copy(Bitmap.Config.ARGB_8888, true)?.also { c -> c.setHasAlpha(false) } ?: out
+            }
+        }
+        return out
     }
 
     // Buckets present on disk for this title, so hasDisk (called on Main by the worker loop
