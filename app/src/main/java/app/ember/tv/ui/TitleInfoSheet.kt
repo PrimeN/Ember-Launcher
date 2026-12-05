@@ -21,6 +21,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.SportsMma
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.LocalBar
+import androidx.compose.material.icons.outlined.MoodBad
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,9 +68,6 @@ internal fun TitleInfoSheet(
     d: DetailsUi,
     ratingSources: List<RatingSource>,
     play: SheetAction?,
-    trailer: (() -> Unit)?,
-    saved: Boolean,
-    onToggleSaved: () -> Unit,
     extras: List<SheetAction>,
     moreLikeThis: List<Meta>,
     onPerson: (Person) -> Unit,
@@ -97,20 +101,20 @@ internal fun TitleInfoSheet(
                     Text(it, fontSize = 15.sp, lineHeight = 22.sp, color = Fg.copy(alpha = .85f), maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
-            RatingBox(d, ratingSources, accent)
+            // #617: the parents guide as icons, where the rating was.
+            d.parentsGuide?.takeIf { it.isNotEmpty() }?.let { AdvisoryBox(it) }
         }
         // Actions.
         Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             play?.let { SheetButton(it.label, it.icon ?: Icons.Outlined.PlayArrow, primary = true, enabled = it.enabled, modifier = Modifier.focusRequester(first)) { it.onClick() } }
-            trailer?.let { SheetButton("Watch trailer", Icons.Outlined.PlayArrow, onClick = it) }
-            SheetButton(if (saved) "In watchlist" else "Watchlist", if (saved) Icons.Outlined.Check else Icons.Outlined.Add, onClick = onToggleSaved,
-                modifier = if (play == null) Modifier.focusRequester(first) else Modifier)
-            extras.forEach { SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick) }
-            SheetButton("Close", null, onClick = close)
+            extras.forEachIndexed { i, it -> SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick,
+                modifier = if (play == null && i == 0) Modifier.focusRequester(first) else Modifier) }
+            SheetButton("Close", null, onClick = close, modifier = if (play == null && extras.isEmpty()) Modifier.focusRequester(first) else Modifier)
         }
         Box(Modifier.padding(vertical = 18.dp).fillMaxWidth().height(1.dp).background(Fg.copy(alpha = .12f)))
         // Top cast | more like this.
-        val cast = d.credits?.people.orEmpty().filterNot { it.isCrew }.take(5)
+        // #617: four, so each photo has its full size.
+        val cast = d.credits?.people.orEmpty().filterNot { it.isCrew }.take(4)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             if (cast.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetHeading("Top cast")
@@ -134,21 +138,37 @@ private fun kindLabel(type: String) = when (type) { "movie" -> "FILM"; "anime" -
 @Composable
 private fun SheetHeading(text: String) = Text(text.uppercase(), fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
 
-/** The main rating, large, in its own box (the first source the title has a rating from). */
+/**
+ * #617: the parents guide as small icons, one per category, coloured by severity (red severe,
+ * amber moderate, green mild); the category and severity are read out by screen readers.
+ */
 @Composable
-private fun RatingBox(d: DetailsUi, sources: List<RatingSource>, accent: Color) {
-    val source = sources.firstOrNull { d.ratings[it.id] != null } ?: return
+private fun AdvisoryBox(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>) {
     Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(18.dp))
-        .padding(horizontal = 22.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        RatingIcon(source, height = 18)
-        Text(d.ratings.getValue(source.id), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = accent)
-        sources.filter { it.id != source.id && d.ratings[it.id] != null }.take(2).forEach { other ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                RatingIcon(other, height = 14)
-                Text(d.ratings.getValue(other.id), fontSize = 13.sp, color = Mute)
+        .padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("PARENTS GUIDE", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            guide.forEach { e ->
+                val (bg, fg) = when (e.severity) {
+                    "Severe" -> Color(0x33FF6B5E) to Color(0xFFFFB4AB)
+                    "Moderate" -> Color(0x33F2C14E) to Color(0xFFF7D98A)
+                    else -> Color(0x337BD88F) to Color(0xFFB4EBC0)
+                }
+                Box(Modifier.size(36.dp).clip(CircleShape).background(bg)
+                    .semantics { contentDescription = "${e.category}: ${e.severity}" }, contentAlignment = Alignment.Center) {
+                    Icon(advisoryIcon(e.category), null, Modifier.size(20.dp), tint = fg)
+                }
             }
         }
     }
+}
+
+private fun advisoryIcon(category: String): ImageVector = when (category) {
+    "Sex & nudity" -> Icons.Outlined.FavoriteBorder
+    "Violence" -> Icons.Outlined.SportsMma
+    "Profanity" -> Icons.Outlined.ChatBubbleOutline
+    "Alcohol & drugs" -> Icons.Outlined.LocalBar
+    else -> Icons.Outlined.MoodBad
 }
 
 @Composable
@@ -178,9 +198,9 @@ private fun SheetButton(label: String, icon: ImageVector?, primary: Boolean = fa
 /** A round photo with the name and character under it. */
 @Composable
 private fun CastFace(p: Person, onClick: () -> Unit) {
-    Column(Modifier.width(104.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.width(100.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Focusable(onClick, radius = TvTokens.Shape.Pill, container = PanelHi, focusedScale = TvTokens.Focus.Control) {
-            Box(Modifier.size(80.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
                 if (p.photo != null) ArtworkImage(p.photo, p.name, Modifier.fillMaxSize())
                 else Text(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString(""), fontSize = 22.sp, color = Mute)
             }

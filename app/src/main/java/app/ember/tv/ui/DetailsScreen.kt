@@ -629,13 +629,11 @@ fun DetailsScreen(
         val similar = unfinished(similarAll).filter { it.tmdbId == null || it.tmdbId != meta.tmdbId }
         val extras = buildList {
             if(!d.episode?.overview.isNullOrBlank() && !meta.description.isNullOrBlank()) add(SheetAction("About the series") {more=false;synopsis=true})
-            if(isContinue) add(SheetAction("Remove from Continue watching") {more=false;onRemoveContinue()})
             if(canRate) add(SheetAction(if(myRating!=null)"Your rating $myRating/10" else "Rate") {more=false;rating=true})
         }
         TitleInfoSheet(d, ratingSources,
             play = playHolder[0]?.let { go -> SheetAction(playbackAction.label, enabled = playbackAction.enabled) { more=false; go() } },
-            trailer = d.credits?.trailer?.let { id -> { more=false; onPlayTrailer(id) } },
-            saved = saved, onToggleSaved = onToggleSaved, extras = extras, moreLikeThis = similar,
+            extras = extras, moreLikeThis = similar,
             onPerson = { p -> more=false; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false })
     }
     if(rating)MediaDialog("Rate · ${meta.name}",{rating=false}) {
