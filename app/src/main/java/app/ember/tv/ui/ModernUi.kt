@@ -175,12 +175,10 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
         viewport=HeroViewport(position.x,position.y,coordinates.size.width.toFloat(),coordinates.size.height.toFloat())
     }) {
         if(art.drawable==null)Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel,PanelHi))))
-        if(duration==0)FramedHeroImage(art,Modifier.fillMaxSize())
-        else {
-            // Metadata/logo refreshes do not restart a full-screen image crossfade.
-            Crossfade(targetState = art.drawable to art.focus, animationSpec = tween(duration), label = "backdrop") { layer ->
-                FramedHeroImage(ReadyArtwork(null,layer.first,layer.second),Modifier.fillMaxSize())
-            }
+        // #606: always a fade between pictures; Low fades one out and the next in rather than blending two large layers.
+        // Metadata/logo refreshes do not restart it.
+        HeroPictureFade(art.drawable to art.focus, crossfade = duration > 0, key = { it.first }) { layer ->
+            FramedHeroImage(ReadyArtwork(null,layer.first,layer.second),Modifier.fillMaxSize())
         }
         HeroArtworkShade(backgroundColor,shade,joinPage=false)
     }

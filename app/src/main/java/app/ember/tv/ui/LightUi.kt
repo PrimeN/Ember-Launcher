@@ -260,8 +260,8 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
             heroImage?.takeIf { (current != null || shelfArt != null) && it.drawable != null }?.let { shown ->
                 // Keep one full-window crop behind both the hero and drawer, including idle transitions.
                 val imageModifier = Modifier.fillMaxSize()
-                if (millis == 0) LightHeroImage(shown, imageModifier)
-                else androidx.compose.animation.Crossfade(shown, animationSpec = tween(millis * 3), label = "Light hero") { layer -> LightHeroImage(layer, imageModifier) }
+                // #606: always a fade between pictures (one at a time when animations are reduced).
+                HeroPictureFade(shown, crossfade = millis > 0, key = { it.drawable }) { layer -> LightHeroImage(layer, imageModifier) }
             }
             // Fade into the selected wallpaper below the dock without clipping the image at its edge.
             val heroFraction = if (windowHeight > 0.dp) (heroHeight / windowHeight).coerceIn(.3f, 1f) else 1f
