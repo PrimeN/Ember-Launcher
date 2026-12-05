@@ -80,6 +80,8 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
         loading=true;message=null;canRetry=false;choices=emptyList();page=null;credits=emptyList()
         try {
             if(!repo.configured) {message="Add a TMDB API key in ${SettingsTab.KEYS.path} to see their page.";return@LaunchedEffect}
+            // #620: never wait forever: a slow or stalled answer ends with a message and Try again.
+            kotlinx.coroutines.withTimeout(25_000L) {
             val known=selected ?: person.tmdbId?.takeIf {it>0}?.let {ExploreRef(it,person.name,person.photo)}
             val candidates=if(known!=null)listOf(known) else repo.search(person.name,false)
             val identity=known ?: ExploreRepository.personIdentity(person,candidates)
@@ -92,8 +94,11 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
                 val allowed=otherPersonTitles(current,filterTitles(loaded.titles.map {it.meta})).map {it.mediaKey()}.toSet()
                 credits=loaded.credits.filter {it.meta.mediaKey() in allowed}
                 page=loaded
+                if(credits.isEmpty())message="No titles to show for them here."
             }
-        } catch(e:CancellationException) {throw e}
+            }
+        } catch(_:kotlinx.coroutines.TimeoutCancellationException) {message="TMDB is taking too long to answer.";canRetry=true}
+        catch(e:CancellationException) {throw e}
         catch(_:Exception) {message="Could not load their page. Check the connection.";canRetry=true}
         finally {loading=false}
     }
