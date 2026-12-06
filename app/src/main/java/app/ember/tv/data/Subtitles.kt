@@ -396,22 +396,37 @@ object Subtitles {
 
     // ---- download ----
 
+    /** #625: why the last [download] gave nothing, in a few words for the subtitle sheet. */
+    @Volatile var lastFailure: String? = null; private set
+
     /** Downloads a subtitle as UTF-8 text, unzipping and fixing the encoding. Call off the main thread. */
     suspend fun download(s: SubtitleCandidate, target: Query? = null): Pair<String,String>? = kotlinx.coroutines.coroutineScope {
+        lastFailure = null
         try {
-            val url = s.url ?: s.fileId?.let { resolveOpenSubsCom(it) } ?: return@coroutineScope null
-            val call = http.newCall(Request.Builder().url(url).header("User-Agent", Net.USER_AGENT).build())
-            val bytes = withResponse(call) { response ->
-                if (!response.isSuccessful) return@coroutineScope null
-                withContext(Dispatchers.IO) { response.body.byteStream().use { SubtitleFiles.read(it) } }
+            val url = s.url ?: s.fileId?.let { resolveOpenSubsCom(it) } ?: run { lastFailure = "no download link"; return@coroutineScope null }
+            // #625: some subtitle hosts refuse unknown players; a second try uses a browser's name.
+            var bytes: ByteArray? = null
+            for (agent in listOf(Net.USER_AGENT, BROWSER_AGENT)) {
+                val call = http.newCall(Request.Builder().url(url).header("User-Agent", agent).build())
+                bytes = withResponse(call) { response ->
+                    if (!response.isSuccessful) { lastFailure = "the server answered ${response.code}"; null }
+                    else withContext(Dispatchers.IO) { response.body.byteStream().use { SubtitleFiles.read(it) } }
+                }
+                if (bytes != null) break
             }
-            val (name, raw) = if (s.zipped || SubtitleFiles.isZip(bytes)) SubtitleFiles.archive(bytes, SubtitleFiles.Target(target?.release ?: s.release,target?.season,target?.episode,s.lang)) ?: return@coroutineScope null else url.substringAfterLast('/') to bytes
+            val got = bytes ?: return@coroutineScope null
+            val (name, raw) = if (s.zipped || SubtitleFiles.isZip(got)) SubtitleFiles.archive(got, SubtitleFiles.Target(target?.release ?: s.release,target?.season,target?.episode,s.lang))
+                ?: run { lastFailure = "nothing usable in the archive"; return@coroutineScope null } else url.substringAfterLast('/') to got
             val text = decode(raw,s.lang)
             text to SubtitleFiles.format(name,text.toByteArray(Charsets.UTF_8))
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         // #256: an archive or file too large to read is skipped like any other bad download.
-        catch (_: Throwable) { null }
+        catch (e: java.net.UnknownHostException) { lastFailure = "the subtitle site could not be reached (a DNS or ad blocker?)"; null }
+        catch (e: java.io.IOException) { lastFailure = "the download failed (${e.javaClass.simpleName})"; null }
+        catch (_: Throwable) { lastFailure = "the file could not be read"; null }
     }
+
+    private const val BROWSER_AGENT = "Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
     private suspend fun resolveOpenSubsCom(fileId: Long): String? {
         osLogin()

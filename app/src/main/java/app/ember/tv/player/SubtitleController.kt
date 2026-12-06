@@ -218,13 +218,17 @@ class SubtitleController(
         loadJob?.cancel()
         status = "Loading ${c.languageName} subtitles from ${c.provider}…"
         onChange()
+        // #625: a pick that cannot be loaded moves on to the next best in the same language instead of doing nothing.
+        val tries = fallbacks.ifEmpty { candidates.filter { it.lang == c.lang && it != c }.take(4) }
+        var why: String? = null
         loadJob = activity.lifecycleScope.launch(kotlinx.coroutines.CoroutineExceptionHandler { _, _ ->
             status = "Could not load that subtitle. Try another one."; runCatching { onChange() }
         }) {
-            for (s in listOf(c) + fallbacks) {
+            for (s in listOf(c) + tries) {
                 val got = Subtitles.download(s,query)
                 ensureActive()
-                if (got == null) continue
+                if (got == null) { if (why == null) why = Subtitles.lastFailure; continue }
+                if (why == null && got.second in setOf("unknown", "bitmap")) why = "the file is not a text subtitle"
                 var loaded: String? = null
                 // #256: a file the player or the drawing engine cannot take moves on to the next one instead of
                 // ending playback (and the app) with it.
@@ -246,12 +250,13 @@ class SubtitleController(
                     runCatching { if(native)engine.clear() else setMedia3Text(enabled = false) }
                     selection = Selection.External(s)
                     currentText = loaded
-                    status = "${s.languageName} · ${s.provider}" + if (s.hashMatch) " · ★ made for this file" else ""
+                    status = "${s.languageName} · ${s.provider}" + (if (s.hashMatch) " · ★ made for this file" else "") +
+                        if (s != c) " · the one picked could not be loaded" else ""
                     onChange()
                     return@launch
-                }
+                } else if (why == null) why = "the file could not be read"
             }
-            status = "Could not load that subtitle. Try another one."
+            status = "Could not load that subtitle" + (why?.let { ": $it" } ?: "") + ". Try another one."
             onChange()
         }
     }

@@ -134,6 +134,8 @@ class ControlsState {
     var subtitleRows by mutableStateOf<List<SubtitleRow>>(emptyList())
     /** #580: the language "Wrong subtitles?" can try another subtitle in; null hides it. */
     var subtitleNext by mutableStateOf<String?>(null)
+    /** #625: Loading…, what is showing, or why a download could not be used. */
+    var subtitleStatus by mutableStateOf<String?>(null)
     /** Current subtitle timing shift, in ms. */
     var subtitleShift by mutableLongStateOf(0L)
     /** "Skip intro" / "Skip recap" / "Skip credits" while one is on screen, else null. */

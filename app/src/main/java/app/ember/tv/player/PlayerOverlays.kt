@@ -329,6 +329,7 @@ internal fun PlayerActivity.updateSubtitleSheet() {
     controls.subtitleRows = subtitleRowInfo()
     controls.subtitleOptions = rows
     controls.subtitleNext = subs.nextLanguage()?.let(app.ember.tv.data.Subtitles::languageName)
+    controls.subtitleStatus = subs.status
     controls.subtitleShift = subs.engine.offsetMs
     changed()
 }
