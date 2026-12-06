@@ -56,8 +56,10 @@ class BetaUpdateSecurityTest {
             assertArrayEquals(bytes, file.readBytes())
             assertEquals(216100000, found.versionCode)
             assertEquals(digest, found.sha256)
-            assertEquals(Updater.updateUrl(channel), requests[0].url.toString())
-            assertEquals("https://github.com/PrimeN/Ember-Launcher/releases/download/$tag/app.apk", requests[1].url.toString())
+            // #629: test releases also ask for the beta branch's Actions builds.
+            val asked = requests.filterNot { "/actions/" in it.url.encodedPath }
+            assertEquals(Updater.updateUrl(channel), asked[0].url.toString())
+            assertEquals("https://github.com/PrimeN/Ember-Launcher/releases/download/$tag/app.apk", asked[1].url.toString())
             assertEquals(listOf(1f), progress)
             requests.forEach {
                 assertNull(it.header("Authorization")); assertNull(it.header("Cookie"))
