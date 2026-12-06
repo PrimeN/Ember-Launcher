@@ -84,7 +84,7 @@ object SeekThumbnails {
     private const val FRAME_TIMEOUT_MS = 20_000L
     private const val MAX_CONSECUTIVE_FAILURES = 3
     private const val INTER_FRAME_DELAY_MS = 1_200L
-    private const val DISK_LOAD_DEBOUNCE_MS = 300L
+    private const val MAX_DISK_LOADS = 6
 
     /** Bumped whenever a bitmap lands in the memory cache; the pane keys recomposition on it. */
     val tick = mutableIntStateOf(0)
@@ -184,8 +184,7 @@ object SeekThumbnails {
         private val targetHeight = if (ThumbnailCache.isLowTier(appContext)) LOW_TIER_HEIGHT else TARGET_HEIGHT
         private val cache = ThumbnailCache(appContext, "$titleKey|s${SPACING_MS / 1000}|h$targetHeight", durationMs)
         private var workerJob: Job? = null
-        private val diskLoadsInFlight = HashSet<Long>()
-        private var lastDiskLoadRequestAt = 0L
+        private val diskLoadsInFlight: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
         // Build 11 instrumentation (log-only): elapsed anchor for t+ values.
         private val sessionStartRt = SystemClock.elapsedRealtime()
@@ -370,10 +369,9 @@ object SeekThumbnails {
 
         /** Rest-debounced async disk load: at most one dispatch per DISK_LOAD_DEBOUNCE_MS. */
         private fun requestDiskLoad(bucket: Long) {
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastDiskLoadRequestAt < DISK_LOAD_DEBOUNCE_MS) return
-            if (!cache.hasDisk(bucket) || !diskLoadsInFlight.add(bucket)) return
-            lastDiskLoadRequestAt = now
+            // Ember #626: one load per picture (a few at once) instead of one every 300 ms for all of them: the
+            // strip asks for three spots together, and a single shared timer left two of them on the nearest stand-in.
+            if (diskLoadsInFlight.size >= MAX_DISK_LOADS || !cache.hasDisk(bucket) || !diskLoadsInFlight.add(bucket)) return
             scope.launch {
                 val bmp = withContext(Dispatchers.IO) { cache.readDisk(bucket) }
                 diskLoadsInFlight.remove(bucket)

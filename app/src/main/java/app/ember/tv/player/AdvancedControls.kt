@@ -552,6 +552,9 @@ private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickpla
     if (trick == null && stream == null && s.seekrTrack == null) { s.localUri?.let { LocalSeekPreview(it, at) }; return }
     val times = StreamSeekThumbs.strip(at, s.duration)
     val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
+    // #626: read here too, so the strip itself redraws when a picture arrives from storage (the parent's
+    // read alone let Compose skip this part, leaving every spot on the same stand-in picture).
+    app.ember.tv.player.nuvio.SeekThumbnails.tick.intValue
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0x99202226)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
         times.forEach { t ->
