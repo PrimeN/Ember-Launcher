@@ -74,6 +74,19 @@ object Updater {
     suspend fun check(channel: String): Result<Release?> = check(channel, http)
 
     internal suspend fun check(channel: String, client: OkHttpClient): Result<Release?> = withContext(Dispatchers.IO) {
+        if (channel == "beta") {
+            // #629: the published "beta build" is only refreshed on some runs, so test releases also look at the
+            // beta branch's latest Actions build and offer whichever is newer.
+            val published = checkOne(channel, client)
+            val actions = checkOne(ActionsUpdates.CHANNEL, client)
+            val found = listOfNotNull(published.getOrNull(), actions.getOrNull()).maxByOrNull { it.versionCode ?: 0 }
+            return@withContext if (found != null || published.isSuccess) Result.success(found)
+                else if (actions.isSuccess) Result.success(null) else published
+        }
+        checkOne(channel, client)
+    }
+
+    private suspend fun checkOne(channel: String, client: OkHttpClient): Result<Release?> = withContext(Dispatchers.IO) {
         runCatching {
             if (channel == ActionsUpdates.CHANNEL) return@runCatching ActionsUpdates.check(client)
             val url = updateUrl(channel)
