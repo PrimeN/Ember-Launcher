@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
@@ -62,7 +62,6 @@ internal data class SheetAction(val label: String, val icon: ImageVector? = null
 internal fun TitleInfoSheet(
     d: DetailsUi,
     ratingSources: List<RatingSource>,
-    play: SheetAction?,
     extras: List<SheetAction>,
     moreLikeThis: List<Meta>,
     onPerson: (Person) -> Unit,
@@ -97,27 +96,31 @@ internal fun TitleInfoSheet(
                     Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Fg.copy(alpha = .85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
-            // #617: the parents guide as icons, where the rating was.
-            d.parentsGuide?.takeIf { it.isNotEmpty() }?.let { AdvisoryBox(it) }
+            // #623: the age rating, then the parents guide, in matching cards.
+            val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() }
+            val guide = d.parentsGuide.orEmpty()
+            if (rating != null || guide.isNotEmpty()) Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rating?.let { AgeRatingBox(it, Modifier.fillMaxWidth()) }
+                if (guide.isNotEmpty()) AdvisoryBox(guide, Modifier.fillMaxWidth())
+            }
         }
-        // Actions.
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            play?.let { SheetButton(it.label, it.icon ?: Icons.Outlined.PlayArrow, primary = true, enabled = it.enabled, modifier = Modifier.focusRequester(first)) { it.onClick() } }
+        // Actions; #622: no Play or Resume here, the details page has it.
+        if (extras.isNotEmpty()) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             extras.forEachIndexed { i, it -> SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick,
-                modifier = if (play == null && i == 0) Modifier.focusRequester(first) else Modifier) }
+                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) }
         }
         Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(Fg.copy(alpha = .12f)))
         // Top cast | more like this.
-        // #617: four, so each photo has its full size.
-        val cast = d.credits?.people.orEmpty().filterNot { it.isCrew }.take(4)
+        // #621: five faces and four smaller posters, each at its natural width so nothing squeezes.
+        val cast = d.credits?.people.orEmpty().filterNot { it.isCrew }.take(5)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            if (cast.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (cast.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetHeading("Top cast")
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { cast.forEach { p -> CastFace(p) { onPerson(p) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cast.forEach { p -> CastFace(p) { onPerson(p) } } }
             }
-            if (moreLikeThis.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (moreLikeThis.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetHeading("More like this")
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { moreLikeThis.take(4).forEach { m -> SheetPoster(m) { onOpen(m) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { moreLikeThis.take(4).forEach { m -> SheetPoster(m) { onOpen(m) } } }
             }
         }
         if (d.metaSources.isNotEmpty()) Text("Details from " + d.metaSources.joinToString(" and "), color = Mute, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
@@ -135,8 +138,8 @@ private fun SheetHeading(text: String) = Text(text.uppercase(), fontSize = 13.sp
  * red severe, amber moderate, green mild.
  */
 @Composable
-private fun AdvisoryBox(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>) {
-    Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(16.dp))
+private fun AdvisoryBox(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(16.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("PARENTS GUIDE", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
         guide.sortedBy { it.rank }.forEach { e ->
@@ -146,6 +149,17 @@ private fun AdvisoryBox(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>) {
                 Text(shortCategory(e.category), fontSize = 13.sp, maxLines = 1)
             }
         }
+    }
+}
+
+/** #623: the age rating in a card that matches the parents guide. */
+@Composable
+private fun AgeRatingBox(rating: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(16.dp))
+        .padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) { contentDescription = "Age rating $rating" },
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("AGE RATING", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+        Text(rating, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -189,9 +203,9 @@ private fun SheetButton(label: String, icon: ImageVector?, primary: Boolean = fa
 /** A round photo with the name and character under it. */
 @Composable
 private fun CastFace(p: Person, onClick: () -> Unit) {
-    Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Focusable(onClick, radius = TvTokens.Shape.Pill, container = PanelHi, focusedScale = TvTokens.Focus.Control) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
                 if (p.photo != null) ArtworkImage(p.photo, p.name, Modifier.fillMaxSize())
                 else Text(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString(""), fontSize = 22.sp, color = Mute)
             }
@@ -205,7 +219,7 @@ private fun CastFace(p: Person, onClick: () -> Unit) {
 private fun SheetPoster(m: Meta, onClick: () -> Unit) {
     Focusable(onClick, card = true) {
         // #618: a whole poster, 2:3.
-        Box(Modifier.width(72.dp).height(108.dp).background(PanelHi), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(64.dp).height(96.dp).background(PanelHi), contentAlignment = Alignment.Center) {
             if (m.poster != null) ArtworkImage(m.poster, m.name, Modifier.fillMaxSize())
             else Text(m.name, fontSize = 12.sp, color = Mute, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
         }

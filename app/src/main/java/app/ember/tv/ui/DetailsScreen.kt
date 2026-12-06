@@ -162,8 +162,6 @@ fun DetailsScreen(
     var rating by remember(meta.id) { mutableStateOf(false) }
     var synopsis by remember(meta.id) { mutableStateOf(false) }
     var more by remember(meta.id) { mutableStateOf(false) }
-    // #616: the main play action, for the details sheet too.
-    val playHolder = remember { arrayOfNulls<() -> Unit>(1) }
     var episodeMenu by remember(meta.id) { mutableStateOf<Episode?>(null) }
     // Server sources: holding OK opens player choice, playback quality and server actions.
     var serverOptions by remember(meta.id) { mutableStateOf<StreamOption?>(null) }
@@ -411,7 +409,6 @@ fun DetailsScreen(
                                     }
                                 }
                             }}
-                        playHolder[0] = playPrimary
                         DetailsActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
                             onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
                             onPlay=playPrimary,onTrailer={d.credits?.trailer?.let(onPlayTrailer)},
@@ -491,8 +488,6 @@ fun DetailsScreen(
             }
 
             }
-            // #424: IMDb's parents guide.
-            d.parentsGuide?.takeIf { it.isNotEmpty() }?.let { guide -> item(key = "parents-guide") { ParentsGuideRow(guide) } }
             // ---- directors and cast ----
             val people = d.credits?.people.orEmpty()
             if (people.isNotEmpty()) {
@@ -632,7 +627,6 @@ fun DetailsScreen(
             if(canRate) add(SheetAction(if(myRating!=null)"Your rating $myRating/10" else "Rate") {more=false;rating=true})
         }
         TitleInfoSheet(d, ratingSources,
-            play = playHolder[0]?.let { go -> SheetAction(playbackAction.label, enabled = playbackAction.enabled) { more=false; go() } },
             extras = extras, moreLikeThis = similar,
             onPerson = { p -> more=false; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false })
     }
@@ -690,27 +684,3 @@ private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:ap
     }
 }
 
-/** #424: "Parents guide" with a chip per category, coloured by IMDb's community severity. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ParentsGuideRow(guide: List<app.ember.tv.tracker.ParentsGuide.Entry>) {
-    Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Parents guide", fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg)
-        // #574: pills keep their full width and wrap to a second line instead of squeezing.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            guide.forEach { e ->
-                val (bg, fg) = when (e.severity) {
-                    "Severe" -> Color(0x33FF6B5E) to Color(0xFFFFB4AB)
-                    "Moderate" -> Color(0x33F2C14E) to Color(0xFFF7D98A)
-                    else -> Color(0x337BD88F) to Color(0xFFB4EBC0)
-                }
-                Row(Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.category, fontSize = 13.sp, color = Fg, maxLines = 1, softWrap = false)
-                    Text(e.severity, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, softWrap = false)
-                }
-            }
-            Text("IMDb", fontSize = 12.sp, color = Mute, modifier = Modifier.align(Alignment.CenterVertically))
-        }
-    }
-}
