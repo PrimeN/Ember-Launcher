@@ -32,7 +32,8 @@ internal fun artworkPhase(hasModel:Boolean,loaded:Boolean,failed:Boolean)=when {
 }
 
 @Composable internal fun ArtworkImage(model:Any?,description:String?,modifier:Modifier=Modifier,
-    contentScale:ContentScale=ContentScale.Crop,fade:Boolean=true,iconCache:Boolean=false,onError:()->Unit={},onSuccess:(Drawable)->Unit={}) {
+    contentScale:ContentScale=ContentScale.Crop,fade:Boolean=true,iconCache:Boolean=false,onError:()->Unit={},onSuccess:(Drawable)->Unit={},
+    alignment:androidx.compose.ui.Alignment=androidx.compose.ui.Alignment.Center) {
     var loaded by remember(model){mutableStateOf(false)}
     var failed by remember(model){mutableStateOf(false)}
     val phase=artworkPhase(model!=null,loaded,failed)
@@ -45,7 +46,7 @@ internal fun artworkPhase(hasModel:Boolean,loaded:Boolean,failed:Boolean)=when {
     Box(modifier.then(if(description.isNullOrBlank())Modifier else Modifier.semantics {contentDescription=description})) {
         if(phase!=ArtworkPhase.READY)ArtworkPlaceholder(null,Modifier.matchParentSize())
         if(model!=null && cacheReady)key(request) {
-            AsyncImage(request,null,imageLoader=loader,modifier=Modifier.matchParentSize(),contentScale=contentScale,
+            AsyncImage(request,null,imageLoader=loader,modifier=Modifier.matchParentSize(),contentScale=contentScale,alignment=alignment,
                 onSuccess={loaded=true;failed=false;onSuccess(it.result.drawable)},
                 onError={failed=true;onError()})
         }

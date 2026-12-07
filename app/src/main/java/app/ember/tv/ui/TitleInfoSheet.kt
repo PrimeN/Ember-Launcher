@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -82,8 +83,12 @@ internal fun TitleInfoSheet(
                         SheetPill(director.name.uppercase() + "  ›", accent) { onPerson(director) }
                     }
                 }
-                if (meta.logo != null) {
-                    ArtworkImage(meta.logo, meta.name, Modifier.heightIn(max = 72.dp).widthIn(max = 400.dp), contentScale = ContentScale.Fit)
+                // #631: the logo needs a real size to load (with only a maximum it measured as nothing);
+                // the name shows when there is no logo or it cannot be loaded.
+                var logoFailed by remember(meta.logo) { mutableStateOf(false) }
+                if (meta.logo != null && !logoFailed) {
+                    ArtworkImage(meta.logo, meta.name, Modifier.height(64.dp).width(380.dp), contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart, onError = { logoFailed = true })
                 } else {
                     Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -95,6 +100,13 @@ internal fun TitleInfoSheet(
                 (d.episode?.overview?.takeIf { it.isNotBlank() } ?: meta.description)?.let {
                     Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Fg.copy(alpha = .85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
+                // #632: who directed and wrote it, under the story.
+                val crew = d.credits?.people.orEmpty().filter { it.isCrew }
+                fun names(match: (String) -> Boolean) = crew.filter { p -> p.role?.lowercase()?.let(match) == true }.map { it.name }.distinct()
+                val directors = names { it.contains("director") && !it.contains("photography") && !it.contains("art ") && !it.contains("casting") }
+                val writers = names { it.contains("writ") || it.contains("screenplay") || it.contains("story") || it.contains("novel") || it.contains("creator") }
+                CrewLine(if (directors.size > 1) "Directors" else "Director", directors)
+                CrewLine(if (writers.size > 1) "Writers" else "Writer", writers)
             }
             // #623: the age rating, then the parents guide, in matching cards.
             val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() }
@@ -111,13 +123,16 @@ internal fun TitleInfoSheet(
         }
         Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(Fg.copy(alpha = .12f)))
         // Top cast | more like this.
-        // #621: five faces and four smaller posters, each at its natural width so nothing squeezes.
-        val cast = d.credits?.people.orEmpty().filterNot { it.isCrew }.take(5)
+        // #630: four posters at the right end; the cast takes all the room left, as many faces as fit.
+        val allCast = d.credits?.people.orEmpty().filterNot { it.isCrew }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            if (cast.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SheetHeading("Top cast")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { cast.forEach { p -> CastFace(p) { onPerson(p) } } }
-            }
+            if (allCast.isNotEmpty()) BoxWithConstraints(Modifier.weight(1f)) {
+                val fit = ((maxWidth + 10.dp) / (80.dp + 10.dp)).toInt().coerceIn(1, 12)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SheetHeading("Top cast")
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { allCast.take(fit).forEach { p -> CastFace(p) { onPerson(p) } } }
+                }
+            } else Spacer(Modifier.weight(1f))
             if (moreLikeThis.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SheetHeading("More like this")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { moreLikeThis.take(4).forEach { m -> SheetPoster(m) { onOpen(m) } } }
@@ -174,6 +189,15 @@ private fun shortCategory(category: String) = when (category) {
     "Alcohol & drugs" -> "Alcohol & drugs"
     "Frightening scenes" -> "Scary scenes"
     else -> category
+}
+
+@Composable
+private fun CrewLine(label: String, names: List<String>) {
+    if (names.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold)
+        Text(names.take(4).joinToString(", "), fontSize = 13.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
