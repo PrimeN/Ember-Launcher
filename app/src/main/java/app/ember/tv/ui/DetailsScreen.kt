@@ -623,12 +623,19 @@ fun DetailsScreen(
         val similarAll by produceState(emptyList<app.ember.tv.data.Meta>(), d.related) { value = d.related?.moreLikeThis?.let { filterPersonTitles(it) }.orEmpty() }
         val similar = unfinished(similarAll).filter { it.tmdbId == null || it.tmdbId != meta.tmdbId }
         val extras = buildList {
-            if(!d.episode?.overview.isNullOrBlank() && !meta.description.isNullOrBlank()) add(SheetAction("About the series") {more=false;synopsis=true})
             if(canRate) add(SheetAction(if(myRating!=null)"Your rating $myRating/10" else "Rate") {more=false;rating=true})
+        }
+        // #636: the show's logo opens About the series, in place of its own button.
+        val aboutSeries = if(!d.episode?.overview.isNullOrBlank() && !meta.description.isNullOrBlank()) ({ more=false; synopsis=true }) else null
+        // #637: the shown episode's directors and writers.
+        val episodeCrew by produceState(emptyList<app.ember.tv.data.Person>(), meta.tmdbId, meta.imdb, d.episode?.season, d.episode?.episode) {
+            val ep = d.episode ?: return@produceState
+            value = app.ember.tv.tracker.Tmdb.episodeCrew(meta.tmdbId, meta.imdb, ep.season, ep.episode)
         }
         TitleInfoSheet(d, ratingSources,
             extras = extras, moreLikeThis = similar,
-            onPerson = { p -> more=false; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false })
+            onPerson = { p -> more=false; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false },
+            onTitle = aboutSeries, episodeCrew = episodeCrew)
     }
     if(rating)MediaDialog("Rate · ${meta.name}",{rating=false}) {
         Text(stringResource(R.string.tx_1_is_the_lowest_10_the),color=Mute,fontSize=14.sp)

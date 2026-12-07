@@ -39,6 +39,25 @@ object Tmdb {
      * Directors (or a series' creators), the top ten cast with photos, and the best YouTube trailer.
      * Finds the TMDB title from [tmdbId], or from [imdbId] when that is all there is.
      */
+    /** #637: an episode's directors and writers, from TMDB's episode page. */
+    suspend fun episodeCrew(tmdbId: Long?, imdbId: String?, season: Int, episode: Int): List<app.ember.tv.data.Person> {
+        if (!available) return emptyList()
+        return runCatching {
+            val id = tmdbId ?: imdbId?.let { imdb ->
+                Http.metadata("https://api.themoviedb.org/3/find/$imdb?api_key=$key&external_source=imdb_id")
+                    .arr("tv_results").list().firstOrNull().long("id")
+            } ?: return emptyList()
+            val j = Http.metadata("https://api.themoviedb.org/3/tv/$id/season/$season/episode/$episode?api_key=$key")
+            val photo = { p: String? -> p?.let { "https://image.tmdb.org/t/p/w185$it" } }
+            val crew = j.arr("crew").list()
+            fun people(role: String, keep: (kotlinx.serialization.json.JsonElement?) -> Boolean) = crew.filter(keep)
+                .distinctBy { it.long("id") ?: it.str("name") }.take(4)
+                .map { app.ember.tv.data.Person(it.str("name") ?: "", role, photo(it.str("profile_path")), isCrew = true, tmdbId = it.long("id")) }
+            (people("Director") { it.str("job") == "Director" } + people("Writer") { it.str("department") == "Writing" })
+                .filter { it.name.isNotBlank() }
+        }.getOrDefault(emptyList())
+    }
+
     suspend fun credits(movie: Boolean, tmdbId: Long?, imdbId: String?): app.ember.tv.data.Credits? {
         if (!available) return null
         return runCatching {

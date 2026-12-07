@@ -346,7 +346,7 @@ class TitleState(
             }
 
             // TMDB is still asked when the addon's cast has no photos, for the faces only.
-            if (addonFirst && AddonCast.wantsTmdb(details?.addonCredits?.people)) loadTmdbCredits(full)
+            if (addonFirst && (AddonCast.wantsTmdb(details?.addonCredits?.people) || AddonCast.wantsCrew(details?.addonCredits?.people))) loadTmdbCredits(full)
             loadRatings(full, addonImdbRating)
             if (meta.playsDirectly || (episodes.isEmpty() && directVideoId != null)) {
                 details = details?.copy(meta = full, loadingEpisodes = false, loadingStreams = true)

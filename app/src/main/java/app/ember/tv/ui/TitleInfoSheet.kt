@@ -68,13 +68,17 @@ internal fun TitleInfoSheet(
     onPerson: (Person) -> Unit,
     onOpen: (Meta) -> Unit,
     close: () -> Unit,
+    /** #636: the show's logo or name opens About the series. */
+    onTitle: (() -> Unit)? = null,
+    /** #637: the shown episode's directors and writers, when known. */
+    episodeCrew: List<Person> = emptyList(),
 ) {
     val meta = d.meta
     val accent = Accents.getOrElse(LocalAccentIndex.current) { Accents[0] }.second
     val first = remember { FocusRequester() }
-    // #618: sized to fit a 960×540 TV screen; scrolls if a long title still needs more room.
-    TvDialog(close, width = 1120.dp, height = 640.dp, contentPadding = 28.dp, scrollContent = true) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    // #618: sized to fit a 960×540 TV screen. #634: no scrolling; the logo gives up height so all of it fits.
+    TvDialog(close, width = 1120.dp, height = 640.dp, contentPadding = 28.dp) {
+        Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Kind, then the director, who opens their page.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -86,11 +90,16 @@ internal fun TitleInfoSheet(
                 // #631: the logo needs a real size to load (with only a maximum it measured as nothing);
                 // the name shows when there is no logo or it cannot be loaded.
                 var logoFailed by remember(meta.logo) { mutableStateOf(false) }
-                if (meta.logo != null && !logoFailed) {
-                    ArtworkImage(meta.logo, meta.name, Modifier.height(64.dp).width(380.dp), contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart, onError = { logoFailed = true })
-                } else {
-                    Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // #634: measured last, so it shrinks to the room left rather than pushing the sheet off screen.
+                Box(Modifier.weight(1f, fill = false)) {
+                    TitleMark(onTitle, if (onTitle != null && extras.isEmpty()) Modifier.focusRequester(first) else Modifier) {
+                        if (meta.logo != null && !logoFailed) {
+                            ArtworkImage(meta.logo, meta.name, Modifier.height(64.dp).width(380.dp), contentScale = ContentScale.Fit,
+                                alignment = Alignment.CenterStart, onError = { logoFailed = true })
+                        } else {
+                            Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
                 Text(TitleInfoLine.text(meta.type, d.episode?.released ?: meta.releaseInfo, meta.genres, meta.runtime, d.facts, maxGenres = 3),
                     fontSize = 16.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -100,13 +109,20 @@ internal fun TitleInfoSheet(
                 (d.episode?.overview?.takeIf { it.isNotBlank() } ?: meta.description)?.let {
                     Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Fg.copy(alpha = .85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
-                // #632: who directed and wrote it, under the story.
-                val crew = d.credits?.people.orEmpty().filter { it.isCrew }
-                fun names(match: (String) -> Boolean) = crew.filter { p -> p.role?.lowercase()?.let(match) == true }.map { it.name }.distinct()
-                val directors = names { it.contains("director") && !it.contains("photography") && !it.contains("art ") && !it.contains("casting") }
-                val writers = names { it.contains("writ") || it.contains("screenplay") || it.contains("story") || it.contains("novel") || it.contains("creator") }
-                CrewLine(if (directors.size > 1) "Directors" else "Director", directors)
-                CrewLine(if (writers.size > 1) "Writers" else "Writer", writers)
+                // #632: who directed and wrote it, under the story. #635: each name opens their page, set apart
+                // from the story. #637: an episode's own directors and writers, else the show's creators.
+                val crew = (if (d.episode != null && episodeCrew.isNotEmpty()) episodeCrew else d.credits?.people.orEmpty()).filter { it.isCrew }
+                fun people(match: (String) -> Boolean) = crew.filter { p -> p.role?.lowercase()?.let(match) == true }.distinctBy { it.name }
+                val directors = people { it.contains("director") && !it.contains("photography") && !it.contains("art ") && !it.contains("casting") }
+                val writers = people { it.contains("writ") || it.contains("screenplay") || it.contains("story") || it.contains("novel") }
+                val creators = people { it.contains("creator") }
+                if (directors.isNotEmpty() || writers.isNotEmpty() || creators.isNotEmpty()) {
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CrewLine(if (directors.size > 1) "Directors" else "Director", directors, accent, onPerson)
+                        CrewLine(if (writers.size > 1) "Writers" else "Writer", writers, accent, onPerson)
+                        CrewLine("Created by", creators, accent, onPerson)
+                    }
+                }
             }
             // #623: the age rating, then the parents guide, in matching cards.
             val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() }
@@ -123,14 +139,13 @@ internal fun TitleInfoSheet(
         }
         Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(Fg.copy(alpha = .12f)))
         // Top cast | more like this.
-        // #630: four posters at the right end; the cast takes all the room left, as many faces as fit.
+        // #630: four posters at the right end; the cast takes all the room left. #638: and scrolls through everyone.
         val allCast = d.credits?.people.orEmpty().filterNot { it.isCrew }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            if (allCast.isNotEmpty()) BoxWithConstraints(Modifier.weight(1f)) {
-                val fit = ((maxWidth + 10.dp) / (80.dp + 10.dp)).toInt().coerceIn(1, 12)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SheetHeading("Top cast")
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { allCast.take(fit).forEach { p -> CastFace(p) { onPerson(p) } } }
+            if (allCast.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SheetHeading("Top cast")
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
                 }
             } else Spacer(Modifier.weight(1f))
             if (moreLikeThis.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -138,7 +153,8 @@ internal fun TitleInfoSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { moreLikeThis.take(4).forEach { m -> SheetPoster(m) { onOpen(m) } } }
             }
         }
-        if (d.metaSources.isNotEmpty()) Text("Details from " + d.metaSources.joinToString(" and "), color = Mute, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        // #633: shows leave out where the details came from.
+        if (meta.type == "movie" && d.metaSources.isNotEmpty()) Text("Details from " + d.metaSources.joinToString(" and "), color = Mute, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
@@ -192,11 +208,20 @@ private fun shortCategory(category: String) = when (category) {
 }
 
 @Composable
-private fun CrewLine(label: String, names: List<String>) {
-    if (names.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold)
-        Text(names.take(4).joinToString(", "), fontSize = 13.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun CrewLine(label: String, people: List<Person>, accent: Color, onPerson: (Person) -> Unit) {
+    if (people.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(80.dp))
+        people.take(4).forEach { p -> SheetPill(p.name, accent) { onPerson(p) } }
+    }
+}
+
+/** #636: the logo or name, which opens About the series when [onClick] is set. */
+@Composable
+private fun TitleMark(onClick: (() -> Unit)?, modifier: Modifier, content: @Composable () -> Unit) {
+    if (onClick == null) { content(); return }
+    Focusable(onClick, modifier, radius = TvTokens.Shape.Card, container = Color.Transparent, focusedScale = TvTokens.Focus.Control) {
+        Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { content() }
     }
 }
 

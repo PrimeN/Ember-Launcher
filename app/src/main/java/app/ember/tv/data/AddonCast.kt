@@ -46,6 +46,9 @@ object AddonCast {
     fun wantsTmdb(addon: List<Person>?): Boolean =
         addon.isNullOrEmpty() || addon.any { it.photo.isNullOrBlank() } || addon.count { !it.isCrew } < SHORT
 
+    /** #637: the addon names no director, writer or creator, so TMDB is asked for them. */
+    fun wantsCrew(addon: List<Person>?): Boolean = addon.isNullOrEmpty() || addon.none { it.isCrew }
+
     /**
      * The addon's people first, in its order, with TMDB's photo, character and id where the addon has
      * none; then the rest of TMDB's cast and crew, so a short addon list (#268) is not all there is.
