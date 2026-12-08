@@ -403,7 +403,7 @@ private fun RootContent(
                         onMarkEpisodes = { ep, earlier -> vm.markEpisodes(ep, earlier) },
                         hasAddons = vm.addons.isNotEmpty(),
                         onRetrySources = vm.title::retrySources,
-                        best = remember(d.streams,d.serverStreams,vm.playerSettings.playRules) {vm.playerSettings.bestSource(d)},
+                        best = remember(d.streams,d.serverStreams,vm.playerSettings.playRules,vm.sourceFormat.sourceRules) {vm.playerSettings.bestSource(d)},
                         bestReason = remember(d.streams,d.serverStreams,d.loadingStreams,vm.playerSettings.playRules) {
                             if (d.loadingStreams) null else app.ember.tv.data.PlayPicker.reason(d.streams, d.serverStreams, vm.playerSettings.rulesFor(d))
                         },

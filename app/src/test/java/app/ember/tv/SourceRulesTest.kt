@@ -30,6 +30,13 @@ class SourceRulesTest {
         assertEquals(1, r.count)
     }
 
+    @Test fun hidesTheAddonsSection() {
+        // #667: every addon source, but never your own media servers' copies.
+        val r = SourceRules(groups = setOf(SourceRules.ADDONS))
+        assertTrue(r.hides(uhd)); assertTrue(r.hides(fhd))
+        assertFalse(r.hides(uhd.copy(serverRef = "plex:1")))
+    }
+
     @Test fun nothingHiddenByDefault() {
         val (shown, hidden) = SourceRules().split(listOf(uhd, fhd, cam, torrent))
         assertEquals(4, shown.size); assertTrue(hidden.isEmpty())

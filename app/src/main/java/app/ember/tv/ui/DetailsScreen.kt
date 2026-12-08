@@ -162,6 +162,14 @@ fun DetailsScreen(
 ) {
     val meta = d.meta
     var filters by remember(meta.id) { mutableStateOf(false) }
+    // #667: hidden sections leave the list (and the Play button) too.
+    val allOffers = offers
+    val offers = if (app.ember.tv.data.SourceRules.SERVICES in sourceRules.groups) emptyList() else allOffers
+    val hideYourMedia = app.ember.tv.data.SourceRules.YOUR_MEDIA in sourceRules.groups
+    val sectionCounts = SourceSectionCounts(d.serverStreams.size, allOffers.size, d.streams.size + d.hiddenStreams.size)
+    val filterButton = remember { FocusRequester() }
+    var filtersInPanel by remember { mutableStateOf(false) }
+    val closeFilters = { filters = false; runCatching { filterButton.requestFocus() }; Unit }
     var rating by remember(meta.id) { mutableStateOf(false) }
     var synopsis by remember(meta.id) { mutableStateOf(false) }
     var more by remember(meta.id) { mutableStateOf(false) }
@@ -185,7 +193,6 @@ fun DetailsScreen(
     val latestDetails by androidx.compose.runtime.rememberUpdatedState(d)
     val availability = mediaSourcePresentation(d,offers.size)
     val primaryTarget = detailsPlaybackTarget(playButton,best!=null,offers.size,availability.loading,offers.singleOrNull()?.let(offerInstalled)==true)
-    if (filters && onSourceRules != null) SourceFilterSheet(d.streams + d.hiddenStreams, sourceRules, onSourceRules) { filters = false }
     val playbackAction = detailsPlaybackPresentation(playbackLabel,primaryTarget,best,availability,offers.singleOrNull()?.name,
         if(!playButton)null else bestReason)
     var headerHeightPx by remember(meta.mediaKey()) { mutableIntStateOf(0) }
@@ -219,6 +226,7 @@ fun DetailsScreen(
       BoxWithConstraints(Modifier.fillMaxSize()) {
         val largeText = LocalDensity.current.fontScale > 1.25f
         val split=app.ember.tv.data.MediaPageLayouts.split(LocalMediaPageLayout.current,maxWidth.value,LocalDensity.current.fontScale,maxHeight.value)
+        androidx.compose.runtime.SideEffect { filtersInPanel = split }
         val detailsWidth=maxWidth
     val sourceItems:androidx.compose.foundation.lazy.LazyListScope.()->Unit={
             // ---- sources: streaming services, then your media servers, then addons ----
@@ -233,8 +241,8 @@ fun DetailsScreen(
                                 .padding(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         // #663: filters beside refresh; a dot when some are on.
-                        if (onSourceRules != null && (d.streams.isNotEmpty() || d.hiddenStreams.isNotEmpty())) Focusable(onClick = { filters = true },
-                            modifier = Modifier.size(42.dp).semantics { contentDescription = "Filter sources" }, radius = TvTokens.Shape.Pill,
+                        if (onSourceRules != null && (d.streams.isNotEmpty() || d.hiddenStreams.isNotEmpty() || d.serverStreams.isNotEmpty() || allOffers.isNotEmpty())) Focusable(onClick = { filters = true },
+                            modifier = Modifier.focusRequester(filterButton).size(42.dp).semantics { contentDescription = "Filter sources" }, radius = TvTokens.Shape.Pill,
                             container = Wash, focusedContainer = PillColor, focusedContent = OnPillColor, outline = false) {
                             Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.FilterList, contentDescription = null, modifier = Modifier.size(22.dp))
@@ -273,7 +281,7 @@ fun DetailsScreen(
             }
 
             // Sources in a fixed order: your servers, then streaming apps, then addon links.
-            if (d.serverStreams.isNotEmpty()) {
+            if (d.serverStreams.isNotEmpty() && !hideYourMedia) {
                 item(key = "grp:servers") {
                     GroupHeader("Your media", null, contentPadding=if(split)0.dp else TvTokens.Space.Page.dp)
                 }
@@ -537,6 +545,12 @@ fun DetailsScreen(
                 }
             }
             androidx.activity.compose.BackHandler(enabled=panelSources && meta.type!="movie" && (d.episodes.isNotEmpty() || d.seasons.isNotEmpty()),onBack=returnToEpisodes)
+            // #665: the filters open in the panel itself, at its size.
+            androidx.activity.compose.BackHandler(enabled=filters,onBack=closeFilters)
+            if(filters && onSourceRules!=null) Column(Modifier.width(panelWidth).fillMaxHeight().padding(start=6.dp,end=24.dp,top=4.dp,bottom=16.dp)
+                .glassSurface(RoundedCornerShape(20.dp)).padding(12.dp)) {
+                SourceFilterContent(d.streams + d.hiddenStreams, sectionCounts, sourceRules, onSourceRules, closeFilters)
+            } else
             Column(Modifier.width(panelWidth).fillMaxHeight().padding(start=6.dp,end=24.dp,top=4.dp,bottom=16.dp)
                 .glassSurface(RoundedCornerShape(20.dp)).padding(12.dp)
                 .semantics {contentDescription="Episodes and playback sources"},verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -591,6 +605,7 @@ fun DetailsScreen(
             MenuOption("Server actions", icon=Icons.Outlined.Dns) { serverActions = playback.ref.value },
         )) { serverOptions = null }
     } }
+    if (filters && onSourceRules != null && !filtersInPanel) SourceFilterSheet(d.streams + d.hiddenStreams, sectionCounts, sourceRules, onSourceRules, closeFilters)
     qualitySource?.let { ServerQualityDialog(it, onPlay) { qualitySource = null } }
     serverActions?.let { ServerActionsDialog(it) { serverActions = null } }
     if (synopsis) SynopsisDialog(meta.name, meta.description.orEmpty()) { synopsis = false }

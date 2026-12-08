@@ -67,6 +67,8 @@ internal fun HideSourcesSection(r: SourceRules, addonNames: List<String>, update
         else "${r.count} ${if (r.count == 1) "filter" else "filters"} on. A title screen shows how many sources they hid, and can show them."
     Section("Hide sources", summary, id = "hide-sources") {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // #667: whole sections, as on the sources panel's filters.
+            FilterChips("Sections", SourceRules.GROUPS.map { it to it }, r.groups, "hide_group") { v -> change { it.copy(groups = it.toggle(it.groups, v)) } }
             ToggleRow("Hide un-cached and torrents", "Sources that have to download before they play.", r.uncached) { change { it.copy(uncached = !it.uncached) } }
             ToggleRow("Hide CAM and TS copies", "Recorded in a cinema: poor picture and sound.", r.cam) { change { it.copy(cam = !it.cam) } }
             FilterChips("Picture", SourceRules.QUALITIES.map { it to qualityName(it) }, r.qualities, "hide_quality") { q -> change { it.copy(qualities = it.toggle(it.qualities, q)) } }

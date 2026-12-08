@@ -38,7 +38,9 @@ class PlayerSettingsState(private val prefs: Prefs, private val context: android
 
     /** The source the title screen's Play button plays (Settings > Play button), or null. */
     fun bestSource(d: DetailsUi): StreamOption? =
-        if (!playRules.enabled) null else app.ember.tv.data.PlayPicker.pick(d.streams, d.serverStreams, rulesFor(d))
+        if (!playRules.enabled) null else app.ember.tv.data.PlayPicker.pick(d.streams,
+            // #667: a hidden Your media section isn't picked either.
+            if (app.ember.tv.data.SourceRules.YOUR_MEDIA in prefs.sourceRules.groups) emptyList() else d.serverStreams, rulesFor(d))
 
     /** The rules for a title: as set, or with Best for this TV, from this TV, its connection and the title's length. */
     fun rulesFor(d: DetailsUi): app.ember.tv.data.PlayRules {
