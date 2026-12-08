@@ -488,11 +488,8 @@ fun DetailsScreen(
             }
 
             }
-            // ---- directors and writers as lines ----
+            // #655: no Director/Writers lines here: directors lead the cast row, writers are in About and more.
             val people = d.credits?.people.orEmpty()
-            if (people.any { it.isCrew }) item(key = "crew") {
-                Box(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) { CrewLines(people.filter { it.isCrew }) { person = it } }
-            }
             // #653: Cast and crew, More like this, Collection and Trailer as tabs over one row.
             item(key="related") {
                 DetailsTabs(people,{ person = it },d.related,meta,filterPersonTitles,unfinished,onOpenPersonTitle,d.credits?.trailer,onPlayTrailer)
@@ -641,8 +638,15 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
     val collection by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=related?.let {filter(it.collection)}.orEmpty()}
     val similarAll by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=related?.let {filter(it.moreLikeThis)}.orEmpty()}
     val similar=unfinished(similarAll)
-    // #654: directors lead the cast row, a line after them.
-    val directors=remember(people) {people.filter {p->p.isCrew && p.role.orEmpty().lowercase(java.util.Locale.ROOT).let {"director" in it && "photography" !in it && "art " !in it && "casting" !in it}}.distinctBy {it.name}}
+    // #654: directors lead the cast row, a line after them. #656: with no director, the creators, else
+    // whoever the crew list names first, each under their own role.
+    val directors=remember(people) {
+        val crew=people.filter {it.isCrew}.distinctBy {it.name}
+        fun role(p:app.ember.tv.data.Person)=p.role.orEmpty().lowercase(java.util.Locale.ROOT)
+        crew.filter {p->role(p).let {"director" in it && "photography" !in it && "art " !in it && "casting" !in it}}.map {it.copy(role="Director")}
+            .ifEmpty {crew.filter {"creat" in role(it)}.map {it.copy(role=if(it.role.isNullOrBlank())"Creator" else it.role)}}
+            .ifEmpty {crew.take(3)}
+    }
     val cast=remember(people) {people.filterNot {it.isCrew}}
     val tabs=buildList {
         if(directors.isNotEmpty() || cast.isNotEmpty())add("Cast and crew")
@@ -653,12 +657,15 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
     if(tabs.isEmpty())return
     var tab by remember(tabs.size) {mutableIntStateOf(0)}
     val shown=tabs[tab.coerceIn(0,tabs.lastIndex)]
+    val firstTab=remember {FocusRequester()}
     Column(Modifier.padding(horizontal=TvTokens.Space.Page.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        // #657: coming down from the buttons always lands on the first tab (Cast and crew), not the one underneath.
+        Row(Modifier.focusProperties {onEnter={if(requestedFocusDirection==androidx.compose.ui.focus.FocusDirection.Down)runCatching {firstTab.requestFocus()}}}
+            .focusGroup(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             tabs.forEachIndexed {i,label->
                 if(i>0)Text("|",color=Mute,fontSize=TvTokens.Type.Section.sp)
                 val on=i==tab
-                Focusable(onClick={tab=i},modifier=Modifier.onFocusChanged {if(it.isFocused)tab=i}.semantics {selected=on},
+                Focusable(onClick={tab=i},modifier=(if(i==0)Modifier.focusRequester(firstTab) else Modifier).onFocusChanged {if(it.isFocused)tab=i}.semantics {selected=on},
                     radius=TvTokens.Shape.Pill,container=Color.Transparent,focusedContainer=PillColor,focusedContent=OnPillColor,
                     outline=false,focusedScale=TvTokens.Focus.Control) {
                     Text(label,Modifier.padding(horizontal=10.dp,vertical=4.dp),fontSize=TvTokens.Type.Section.sp,
@@ -670,7 +677,7 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
         when(shown) {
             "Cast and crew"->LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=bleedPadding(4.dp,glowRoom(10.dp)),
                 verticalAlignment=Alignment.Top) {
-                items(directors,key={"dir|${it.name}"}) {p->PersonCard(p.copy(role="Director")) {onPerson(p)}}
+                items(directors,key={"dir|${it.name}"}) {p->PersonCard(p) {onPerson(p)}}
                 if(directors.isNotEmpty() && cast.isNotEmpty())item(key="dir|line") {
                     Box(Modifier.padding(top=20.dp).width(1.dp).height(96.dp).background(Mute.copy(alpha=.5f)))
                 }
