@@ -242,7 +242,8 @@ private fun FactRow(icon:ImageVector,label:String,value:String) {
 
 private enum class PersonTab(val label:String) {OVERVIEW("Overview"),FILMOGRAPHY("Filmography"),AWARDS("Awards"),PHOTOS("Photos")}
 
-private enum class CreditSort(val label:String) {NEWEST("Release date ↓"),OLDEST("Release date ↑"),RATING("Rating"),POPULAR("Popularity")}
+// #644: short labels on one line, so the sort chip fits beside the filters.
+private enum class CreditSort(val label:String) {NEWEST("Newest"),OLDEST("Oldest"),RATING("Rating"),POPULAR("Popular")}
 
 @Composable
 private fun PersonTabs(page:ExploreRepository.PersonPage,titles:List<ExploreRepository.PersonCredit>,repo:ExploreRepository,
@@ -314,7 +315,7 @@ private fun PersonFilmography(titles:List<ExploreRepository.PersonCredit>,open:(
         Spacer(Modifier.weight(1f))
         val movies=titles.count {it.meta.type=="movie"}
         Segments(listOf("All","Movies $movies","Shows ${titles.size-movies}"),kind) {kind=it}
-        Chip(CreditSort.entries[sort].label) {sort=(sort+1)%CreditSort.entries.size}
+        Chip(CreditSort.entries[sort].label, maxLines=1) {sort=(sort+1)%CreditSort.entries.size}
     }
     // #613: the same poster size as the shelves, about 5.1 across.
     BoxWithConstraints {

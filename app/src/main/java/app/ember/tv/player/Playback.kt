@@ -539,7 +539,22 @@ object Playback {
         MimeTypes.AUDIO_AAC -> "AAC"
         MimeTypes.AUDIO_FLAC -> "FLAC"
         MimeTypes.AUDIO_OPUS -> "Opus"
-        else -> PlaybackFormats.audio(f.sampleMimeType) ?: f.sampleMimeType ?: "?"
+        // #643: plain names instead of the file type.
+        MimeTypes.AUDIO_MPEG -> "MP3"
+        MimeTypes.AUDIO_MPEG_L2 -> "MP2"
+        MimeTypes.AUDIO_VORBIS -> "Vorbis"
+        MimeTypes.AUDIO_RAW -> "PCM"
+        else -> PlaybackFormats.audio(f.sampleMimeType) ?: f.sampleMimeType?.substringAfter('/')?.uppercase() ?: "?"
+    }
+
+    /** #643: channels as people say them. */
+    fun channelName(channels: Int): String? = when (channels) {
+        0, -1 -> null
+        1 -> "Mono"
+        2 -> "Stereo"
+        6 -> "5.1"
+        8 -> "7.1"
+        else -> "$channels ch"
     }
 
     fun describeAudio(f: Format?, decoder: String?, passthrough: Boolean = false): String {

@@ -85,9 +85,12 @@ internal fun PlayerActivity.audioTracks(): List<Pair<String, Boolean>> {
     return p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.flatMap { g ->
         (0 until g.length).filter { g.isTrackSupported(it, true) }.map { i ->
             val f = g.getTrackFormat(i)
-            val lang = f.language?.let { Locale.forLanguageTag(it).displayLanguage.takeIf { d -> d.isNotBlank() } ?: it }
-            val label = listOfNotNull(lang, f.label, Playback.audioName(f), if (f.channelCount > 0) "${f.channelCount} ch" else null)
-                .distinct().joinToString(" · ").ifBlank { getString(R.string.pl_track_n, i + 1) }
+            // #643: an untagged track ("und" or none) is named by its number, never by its file type alone.
+            val lang = f.language?.takeIf { it.isNotBlank() && !it.equals("und", true) }
+                ?.let { Locale.forLanguageTag(it).displayLanguage.takeIf { d -> d.isNotBlank() } ?: it }
+            val name = lang ?: f.label?.takeIf { it.isNotBlank() } ?: getString(R.string.pl_track_n, i + 1)
+            val label = listOfNotNull(name, f.label?.takeIf { lang != null }, Playback.audioName(f), Playback.channelName(f.channelCount))
+                .distinct().joinToString(" · ")
             label to g.isTrackSelected(i)
         }
     }
