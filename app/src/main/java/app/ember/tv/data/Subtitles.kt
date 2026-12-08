@@ -408,10 +408,20 @@ object Subtitles {
             var bytes: ByteArray? = null
             for (agent in listOf(Net.USER_AGENT, BROWSER_AGENT)) {
                 val call = http.newCall(Request.Builder().url(url).header("User-Agent", agent).build())
-                bytes = withResponse(call) { response ->
-                    if (!response.isSuccessful) { lastFailure = "the server answered ${response.code}"; null }
-                    else withContext(Dispatchers.IO) { response.body.byteStream().use { SubtitleFiles.read(it) } }
+                var tries = 0
+                while (true) {
+                    var limited = false
+                    bytes = withResponse(call.clone()) { response ->
+                        limited = response.code == 429
+                        if (!response.isSuccessful) { lastFailure = "the server answered ${response.code}"; null }
+                        else withContext(Dispatchers.IO) { response.body.byteStream().use { SubtitleFiles.read(it) } }
+                    }
+                    // #646 (as NuvioTV does): one more try shortly after a "too many requests" answer.
+                    if (!limited || ++tries > 1) break
+                    kotlinx.coroutines.delay(900)
                 }
+                // #646: a gzip-compressed file sent without saying so is unpacked.
+                bytes = bytes?.let(SubtitleFiles::gunzipIfPacked)
                 // #642: a web page in place of the file (a block or limit page) counts as a failed download.
                 bytes?.let(SubtitleFiles::webPage)?.let { title ->
                     lastFailure = "the site sent a web page" + (if (title.isNotEmpty()) " (\"$title\")" else "") + " instead of the file"

@@ -81,9 +81,26 @@ class SubtitleEngine(private val view: SubtitleView, private val invalidate: () 
     private val srtDotTiming = Regex("(\\d{1,2}:\\d{2}:\\d{2})\\.(\\d{1,3})(?=\\s*-->|\\s*$)", RegexOption.MULTILINE)
 
     private fun parse(text:String,format:String,fps:Float?):Pair<List<CuesWithTiming>,CueIndex<CuesWithTiming>>? {
-        val source = when(format) {"microdvd"->SubtitleFiles.microDvd(text,fps) ?: return null;"sami"->app.ember.tv.data.SamiSubtitles.toSrt(text) ?: return null
+        // #646 (as NuvioTV does): the guessed format first, then every other text parser, then a lenient
+        // SubRip/WebVTT reader, so a mislabelled or slightly malformed file still shows.
+        val clean = text.replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n')
+        val order = (listOf(format) + listOf("srt", "vtt", "ass", "ttml")).distinct()
+        var parsed: List<CuesWithTiming> = emptyList()
+        for (f in order) {
+            parsed = parseAs(clean, f, fps)
+            if (parsed.isNotEmpty()) break
+        }
+        if (parsed.isEmpty()) parsed = LenientSubtitles.parse(clean)
+        if (parsed.isEmpty()) return null
+        val indexed = CueIndex(parsed, { it.startTimeUs }, { it.startTimeUs + if (it.durationUs == C.TIME_UNSET) 5_000_000 else it.durationUs })
+        return parsed to indexed
+    }
+
+    private fun parseAs(text:String,format:String,fps:Float?):List<CuesWithTiming> {
+        val source = when(format) {"microdvd"->SubtitleFiles.microDvd(text,fps) ?: return emptyList();"sami"->app.ember.tv.data.SamiSubtitles.toSrt(text) ?: return emptyList()
             // #642: SubRip timings written with a dot (00:01:02.345) are read like the usual comma.
             "srt"->srtDotTiming.replace(text) { "${it.groupValues[1]},${it.groupValues[2]}" }
+            "vtt"->if (text.trimStart().startsWith("WEBVTT")) text else "WEBVTT\n\n$text"
             else->text}
         val bytes = source.toByteArray(Charsets.UTF_8)
         val parser: SubtitleParser = when (format) {
@@ -91,15 +108,13 @@ class SubtitleEngine(private val view: SubtitleView, private val invalidate: () 
             "ass" -> SsaParser()
             "ttml" -> TtmlParser()
             "srt", "microdvd", "sami" -> SubripParser()
-            else -> return null
+            else -> return emptyList()
         }
         val out = ArrayList<CuesWithTiming>()
         runCatching {
             parser.parse(bytes, 0, bytes.size, SubtitleParser.OutputOptions.allCues()) { out += it }
         }
-        val parsed = out.filter { it.cues.isNotEmpty() }.sortedBy { it.startTimeUs }
-        val indexed = CueIndex(parsed, { it.startTimeUs }, { it.startTimeUs + if (it.durationUs == C.TIME_UNSET) 5_000_000 else it.durationUs })
-        return parsed to indexed
+        return out.filter { it.cues.isNotEmpty() }.sortedBy { it.startTimeUs }
     }
 
     fun clear() {

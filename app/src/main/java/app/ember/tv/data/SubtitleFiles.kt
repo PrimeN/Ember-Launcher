@@ -20,6 +20,10 @@ object SubtitleFiles {
             out.write(buffer, 0, n)
         }
     }
+    /** #646: unpacks a gzip body (1F 8B) that arrived without a Content-Encoding header. */
+    fun gunzipIfPacked(bytes: ByteArray): ByteArray =
+        if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte())
+            java.util.zip.GZIPInputStream(bytes.inputStream()).use { read(it) } else bytes
     fun isZip(bytes: ByteArray) = bytes.size >= 4 && bytes[0] == 80.toByte() && bytes[1] == 75.toByte()
     private val episode = Regex("(?i)(?:s(\\d{1,3})[ ._-]*e(\\d{1,4})|(\\d{1,3})x(\\d{1,4}))(?!\\d)")
     private fun episodeOf(name: String): Pair<Int,Int>? = episode.find(name)?.let {
