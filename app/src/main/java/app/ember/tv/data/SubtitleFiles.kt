@@ -31,7 +31,7 @@ object SubtitleFiles {
     }
     private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
     private val ttmlRoot = Regex("<(?:\\w+:)?tt(?:\\s|>)")
-    private val microDvdHead = Regex("^\\{\\d+}\\{\\d+}")
+    private val microDvdHead = Regex("^\\{\\d+\\}\\{\\d+\\}")
     /** #642: a real SubRip timing line, so an HTML comment's "-->" is not taken for one. */
     private val srtTiming = Regex("\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3}\\s*-->")
     private val pageTitle = Regex("(?is)<title[^>]*>(.*?)</title>")
@@ -43,7 +43,7 @@ object SubtitleFiles {
         if (!lower.startsWith("<!doctype html") && !lower.startsWith("<html") && !lower.startsWith("<head")) return null
         return pageTitle.find(head)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.trim()?.take(60).orEmpty()
     }
-    private val microDvdRow = Regex("^\\{(\\d+)}\\{(\\d+)}(.*)$")
+    private val microDvdRow = Regex("^\\{(\\d+)\\}\\{(\\d+)\\}(.*)$")
     private fun words(text: String?) = text.orEmpty().lowercase().split(wordBreak).filter { it.length > 1 }.toSet()
     private fun languages(value:String?):Set<String> {
         val base=value.orEmpty().lowercase().substringBefore('-').substringBefore('_')

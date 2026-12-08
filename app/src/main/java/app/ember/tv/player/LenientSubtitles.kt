@@ -12,7 +12,7 @@ import androidx.media3.extractor.text.CuesWithTiming
 @OptIn(UnstableApi::class)
 internal object LenientSubtitles {
     private val timing = Regex("""((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}(?:[,.]\d{1,3})?)""")
-    private val tags = Regex("""<[^>]+>|\{\\[^}]*}""")
+    private val tags = Regex("""<[^>]+>|\{\\[^\}]*\}""")
 
     fun parse(text: String): List<CuesWithTiming> {
         val out = ArrayList<CuesWithTiming>()

@@ -6,7 +6,7 @@ internal object SamiSubtitles {
     private val start=Regex("(?i)\\bstart\\s*=\\s*[\"']?(\\d+)")
     private val paragraph=Regex("(?is)<p\\b([^>]{0,4096})>(.*?)(?=<p\\b|$)")
     private val klass=Regex("(?i)\\bclass\\s*=\\s*[\"']?([\\w-]+)")
-    private val styles=Regex("(?is)\\.([\\w-]+)\\s*\\{([^}]{0,4096})}")
+    private val styles=Regex("(?is)\\.([\\w-]+)\\s*\\{([^\\}]{0,4096})\\}")
     private val language=Regex("(?i)\\blang\\s*:\\s*([\\w-]+)")
     private val ignored=Regex("(?is)<(script|style)\\b[^>]*>.*?</\\1\\s*>")
     private val tags=Regex("(?s)<[^>]{0,4096}>")
