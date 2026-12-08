@@ -84,15 +84,21 @@ class MediaPageUiTest {
         compose.onNodeWithText("Sources · 1 found").assertIsFocused()
     }
     @Test fun emberXEpisodeSourceAndBackRestoreTheSelectedEpisode() {
-        layout=MediaPageLayouts.EMBER_X;show()
+        // #659: Play best shows only while the Play button setting is off.
+        layout=MediaPageLayouts.EMBER_X;automatic=false;show()
         action("Episodes and playback sources").assertExists()
         click("Season 1, episode 2, Episode 2")
         compose.onNodeWithText("Sources · 1 found").assertExists()
         // Play best plays and leaves the Play button setting alone (#140).
-        click("Play best");assertEquals(1,playedBest);assertTrue(automatic)
+        click("Play best");assertEquals(1,playedBest);assertFalse(automatic)
         compose.runOnIdle {back.onBackPressed()}
         action("Season 1, episode 2, Episode 2").assertIsFocused()
         assertEquals("e2",details.episode?.id)
+    }
+    @Test fun playBestHidesWhileThePlayButtonPlaysTheBest() {
+        layout=MediaPageLayouts.EMBER_X;show();click("Season 1, episode 2, Episode 2")
+        compose.onNodeWithText("Sources · 1 found").assertExists()
+        action("Play best").assertDoesNotExist()
     }
     @Test fun nextEpisodeUpdatesSourceContextWithoutStartingPlayback() {
         layout=MediaPageLayouts.EMBER_X;show();click("Season 1, episode 2, Episode 2")
