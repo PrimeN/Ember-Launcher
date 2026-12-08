@@ -153,8 +153,6 @@ internal fun TitleInfoSheet(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { moreLikeThis.take(4).forEach { m -> SheetPoster(m) { onOpen(m) } } }
             }
         }
-        // #633: shows leave out where the details came from.
-        if (meta.type == "movie" && d.metaSources.isNotEmpty()) Text("Details from " + d.metaSources.joinToString(" and "), color = Mute, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
