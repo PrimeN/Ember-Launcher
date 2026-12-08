@@ -488,32 +488,14 @@ fun DetailsScreen(
             }
 
             }
-            // ---- directors and cast ----
+            // ---- directors and writers as lines ----
             val people = d.credits?.people.orEmpty()
-            if (people.isNotEmpty()) {
-                item(key = "people") {
-                    // Crew as label/value lines (Director, Writers, Created by), then the cast as
-                    // large round portraits with the character underneath.
-                    Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CrewLines(people.filter { it.isCrew }) { person = it }
-                        val cast = people.filterNot { it.isCrew }
-                        if (cast.isNotEmpty()) {
-                            Text(stringResource(R.string.tx_cast_2), fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg, modifier = Modifier.padding(top = 8.dp))
-                            LazyRow(
-                                Modifier.screenBleed(),
-                                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                                contentPadding = bleedPadding(4.dp, glowRoom(10.dp)),
-                            ) {
-                                items(cast, key = { "${it.name}|${it.role}" }) { p -> PersonCard(p) { person = p } }
-                            }
-                        }
-                    }
-                }
+            if (people.any { it.isCrew }) item(key = "crew") {
+                Box(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) { CrewLines(people.filter { it.isCrew }) { person = it } }
             }
-
-            // #419: the film's collection and titles like it.
-            d.related?.let {related->
-                item(key="related") {RelatedTitlesRows(related,meta,filterPersonTitles,unfinished,onOpenPersonTitle)}
+            // #653: Cast and crew, More like this, Collection and Trailer as tabs over one row.
+            item(key="related") {
+                DetailsTabs(people,{ person = it },d.related,meta,filterPersonTitles,unfinished,onOpenPersonTitle,d.credits?.trailer,onPlayTrailer)
             }
 
             if(!split)sourceItems()
@@ -652,21 +634,28 @@ fun DetailsScreen(
 
 /** #419: "Collection | More like this" tabs over one row of landscape cards, as on the title's page. */
 @Composable
-private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:app.ember.tv.data.Meta,
-    filter:suspend (List<app.ember.tv.data.Meta>)->List<app.ember.tv.data.Meta>,unfinished:(List<app.ember.tv.data.Meta>)->List<app.ember.tv.data.Meta>,open:(app.ember.tv.data.Meta)->Unit) {
-    val collection by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=filter(related.collection)}
-    val similarAll by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=filter(related.moreLikeThis)}
+private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.ember.tv.data.Person)->Unit,
+    related:app.ember.tv.data.RelatedTitles?,current:app.ember.tv.data.Meta,
+    filter:suspend (List<app.ember.tv.data.Meta>)->List<app.ember.tv.data.Meta>,unfinished:(List<app.ember.tv.data.Meta>)->List<app.ember.tv.data.Meta>,
+    open:(app.ember.tv.data.Meta)->Unit,trailer:String?,playTrailer:(String)->Unit) {
+    val collection by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=related?.let {filter(it.collection)}.orEmpty()}
+    val similarAll by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=related?.let {filter(it.moreLikeThis)}.orEmpty()}
     val similar=unfinished(similarAll)
+    // #654: directors lead the cast row, a line after them.
+    val directors=remember(people) {people.filter {p->p.isCrew && p.role.orEmpty().lowercase(java.util.Locale.ROOT).let {"director" in it && "photography" !in it && "art " !in it && "casting" !in it}}.distinctBy {it.name}}
+    val cast=remember(people) {people.filterNot {it.isCrew}}
     val tabs=buildList {
-        if(collection.isNotEmpty())add("Collection" to collection)
-        if(similar.isNotEmpty())add("More like this" to similar)
+        if(directors.isNotEmpty() || cast.isNotEmpty())add("Cast and crew")
+        if(similar.isNotEmpty())add("More like this")
+        if(collection.isNotEmpty())add("Collection")
+        if(trailer!=null)add("Trailer")
     }
     if(tabs.isEmpty())return
     var tab by remember(tabs.size) {mutableIntStateOf(0)}
     val shown=tabs[tab.coerceIn(0,tabs.lastIndex)]
     Column(Modifier.padding(horizontal=TvTokens.Space.Page.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            tabs.forEachIndexed {i,(label,_)->
+            tabs.forEachIndexed {i,label->
                 if(i>0)Text("|",color=Mute,fontSize=TvTokens.Type.Section.sp)
                 val on=i==tab
                 Focusable(onClick={tab=i},modifier=Modifier.onFocusChanged {if(it.isFocused)tab=i}.semantics {selected=on},
@@ -676,17 +665,50 @@ private fun RelatedTitlesRows(related:app.ember.tv.data.RelatedTitles,current:ap
                         fontWeight=if(on)FontWeight.SemiBold else FontWeight.Medium,color=if(on)androidx.tv.material3.LocalContentColor.current else Mute)
                 }
             }
-            if(shown.first=="Collection")related.collectionName?.let {Text(it,color=Mute,fontSize=TvTokens.Type.Caption.sp,modifier=Modifier.padding(start=8.dp))}
+            if(shown=="Collection")related?.collectionName?.let {Text(it,color=Mute,fontSize=TvTokens.Type.Caption.sp,modifier=Modifier.padding(start=8.dp))}
         }
-        LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
-            items(shown.second,key={"related:${shown.first}:${it.mediaKey()}"}) {m->
-                val here=m.tmdbId!=null && m.tmdbId==current.tmdbId
-                Box {
-                    WideCard(m,saved=false,width=248.dp) {if(!here)open(m)}
-                    if(here)Text("Now viewing",fontSize=12.sp,color=Color.White,modifier=Modifier.align(Alignment.TopStart).padding(8.dp)
-                        .background(Color(0xCC000000),RoundedCornerShape(8.dp)).padding(horizontal=6.dp,vertical=2.dp))
+        when(shown) {
+            "Cast and crew"->LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=bleedPadding(4.dp,glowRoom(10.dp)),
+                verticalAlignment=Alignment.Top) {
+                items(directors,key={"dir|${it.name}"}) {p->PersonCard(p.copy(role="Director")) {onPerson(p)}}
+                if(directors.isNotEmpty() && cast.isNotEmpty())item(key="dir|line") {
+                    Box(Modifier.padding(top=20.dp).width(1.dp).height(96.dp).background(Mute.copy(alpha=.5f)))
+                }
+                items(cast,key={"cast|${it.name}|${it.role}"}) {p->PersonCard(p) {onPerson(p)}}
+            }
+            "Trailer"->trailer?.let {id->
+                LazyRow(Modifier.screenBleed(),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
+                    item(key="trailer") {TrailerCard(id) {playTrailer(id)}}
                 }
             }
+            else->{
+                val list=if(shown=="Collection")collection else similar
+                LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
+                    items(list,key={"related:$shown:${it.mediaKey()}"}) {m->
+                        val here=m.tmdbId!=null && m.tmdbId==current.tmdbId
+                        Box {
+                            WideCard(m,saved=false,width=248.dp) {if(!here)open(m)}
+                            if(here)Text("Now viewing",fontSize=12.sp,color=Color.White,modifier=Modifier.align(Alignment.TopStart).padding(8.dp)
+                                .background(Color(0xCC000000),RoundedCornerShape(8.dp)).padding(horizontal=6.dp,vertical=2.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** #653: the trailer as a wide card with its YouTube picture; OK plays it. */
+@Composable
+private fun TrailerCard(id:String,onClick:()->Unit) {
+    Focusable(onClick=onClick,modifier=Modifier.width(320.dp).height(180.dp),radius=TvTokens.Shape.Card,container=PanelHi,outline=true,focusedScale=TvTokens.Focus.Card) {
+        Box(Modifier.fillMaxSize()) {
+            ArtworkImage("https://img.youtube.com/vi/$id/hqdefault.jpg","Trailer",Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+            Box(Modifier.align(Alignment.Center).size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),contentAlignment=Alignment.Center) {
+                androidx.compose.foundation.Image(Icons.Outlined.PlayArrow,null,colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(Color.White),modifier=Modifier.size(30.dp))
+            }
+            Text("Play trailer",fontSize=14.sp,color=Color.White,fontWeight=FontWeight.SemiBold,modifier=Modifier.align(Alignment.BottomStart).padding(10.dp)
+                .background(Color(0xCC000000),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=3.dp))
         }
     }
 }
