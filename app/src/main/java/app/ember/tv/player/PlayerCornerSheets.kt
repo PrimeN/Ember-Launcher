@@ -285,7 +285,7 @@ private fun SubtitleSheet(s: ControlsState, a: ControlsActions) {
     val on = options.indexOfFirst { it.second }.coerceAtLeast(0)
     Text("SUBTITLES", fontSize = 13.sp, letterSpacing = 2.5.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = .7f), modifier = Modifier.padding(start = 24.dp, top = 6.dp, bottom = 10.dp))
     // #625: says what is loading or why a download could not be used, so a pick never just does nothing.
-    s.subtitleStatus?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = .7f), maxLines = 2, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) }
+    s.subtitleStatus?.let { Text(it, fontSize = 12.sp, color = Color.White.copy(alpha = .7f), maxLines = 6, modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp)) }
     SheetLine()
     LazyColumn(state = rememberLazyListState((on - 2).coerceAtLeast(0))) {
         item("style") { SubtitleStylePill(first = options.isEmpty()) { s.sheet = null; a.openMenu("options", "subtitles") } }
