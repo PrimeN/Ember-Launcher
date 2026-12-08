@@ -235,9 +235,7 @@ fun DetailsScreen(
                             }
                         }
                     }
-                    if (d.streams.isNotEmpty() || d.serverStreams.isNotEmpty()) {
-                        Text(stringResource(R.string.ui_hold_ok_on_a_source_to), color = Mute, fontSize = 13.sp, lineHeight = 18.sp)
-                    }
+                    // #660: no "Hold OK on a source" hint here; it took room the sources need.
                     if (d.subtitles.isNotEmpty()) {
                         val langs = d.subtitles.map { it.lang }.distinct()
                         Text(
@@ -247,7 +245,8 @@ fun DetailsScreen(
                         )
                     }
                     // An action, not a switch (#140): it never turns the Play button setting off.
-                    if(split && onPlayBest!=null && (d.streams.isNotEmpty() || d.serverStreams.isNotEmpty()))
+                    // #659: only when the Play button doesn't already play the best source (its setting is off).
+                    if(split && onPlayBest!=null && !playButton && (d.streams.isNotEmpty() || d.serverStreams.isNotEmpty()))
                         GlassControl("Play best",Icons.Outlined.AutoAwesome,Modifier.testTag("play_best"),onClick=onPlayBest)
                     // #585: switch filter presets here.
                     if (sourcePresets.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
