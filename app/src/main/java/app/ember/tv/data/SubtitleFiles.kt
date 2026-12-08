@@ -28,6 +28,17 @@ object SubtitleFiles {
     private val wordBreak = Regex("[^\\p{L}\\p{N}]+")
     private val ttmlRoot = Regex("<(?:\\w+:)?tt(?:\\s|>)")
     private val microDvdHead = Regex("^\\{\\d+}\\{\\d+}")
+    /** #642: a real SubRip timing line, so an HTML comment's "-->" is not taken for one. */
+    private val srtTiming = Regex("\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3}\\s*-->")
+    private val pageTitle = Regex("(?is)<title[^>]*>(.*?)</title>")
+
+    /** #642: a web page (a block, a limit or a sign-in page) sent where a subtitle file was asked for. */
+    fun webPage(bytes: ByteArray): String? {
+        val head = String(bytes, 0, minOf(bytes.size, 4096), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+        val lower = head.lowercase()
+        if (!lower.startsWith("<!doctype html") && !lower.startsWith("<html") && !lower.startsWith("<head")) return null
+        return pageTitle.find(head)?.groupValues?.get(1)?.replace(Regex("\\s+"), " ")?.trim()?.take(60).orEmpty()
+    }
     private val microDvdRow = Regex("^\\{(\\d+)}\\{(\\d+)}(.*)$")
     private fun words(text: String?) = text.orEmpty().lowercase().split(wordBreak).filter { it.length > 1 }.toSet()
     private fun languages(value:String?):Set<String> {
@@ -70,7 +81,7 @@ object SubtitleFiles {
             ext in setOf("smi","sami") || head.contains("<sami",true) -> "sami"
             microDvdHead.containsMatchIn(head) -> "microdvd"
             bytes.size >= 4 && bytes[0] == 0.toByte() && bytes[1] == 0.toByte() && bytes[2] == 1.toByte() -> "bitmap"
-            ext == "srt" || head.contains("-->") -> "srt"
+            ext == "srt" || srtTiming.containsMatchIn(head) -> "srt"
             else -> "unknown"
         }
     }

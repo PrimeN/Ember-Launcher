@@ -78,8 +78,13 @@ class SubtitleEngine(private val view: SubtitleView, private val invalidate: () 
         nativeOutput = false
     }
 
+    private val srtDotTiming = Regex("(\\d{1,2}:\\d{2}:\\d{2})\\.(\\d{1,3})(?=\\s*-->|\\s*$)", RegexOption.MULTILINE)
+
     private fun parse(text:String,format:String,fps:Float?):Pair<List<CuesWithTiming>,CueIndex<CuesWithTiming>>? {
-        val source = when(format) {"microdvd"->SubtitleFiles.microDvd(text,fps) ?: return null;"sami"->app.ember.tv.data.SamiSubtitles.toSrt(text) ?: return null;else->text}
+        val source = when(format) {"microdvd"->SubtitleFiles.microDvd(text,fps) ?: return null;"sami"->app.ember.tv.data.SamiSubtitles.toSrt(text) ?: return null
+            // #642: SubRip timings written with a dot (00:01:02.345) are read like the usual comma.
+            "srt"->srtDotTiming.replace(text) { "${it.groupValues[1]},${it.groupValues[2]}" }
+            else->text}
         val bytes = source.toByteArray(Charsets.UTF_8)
         val parser: SubtitleParser = when (format) {
             "vtt" -> WebvttParser()

@@ -412,6 +412,11 @@ object Subtitles {
                     if (!response.isSuccessful) { lastFailure = "the server answered ${response.code}"; null }
                     else withContext(Dispatchers.IO) { response.body.byteStream().use { SubtitleFiles.read(it) } }
                 }
+                // #642: a web page in place of the file (a block or limit page) counts as a failed download.
+                bytes?.let(SubtitleFiles::webPage)?.let { title ->
+                    lastFailure = "the site sent a web page" + (if (title.isNotEmpty()) " (\"$title\")" else "") + " instead of the file"
+                    bytes = null
+                }
                 if (bytes != null) break
             }
             val got = bytes ?: return@coroutineScope null
