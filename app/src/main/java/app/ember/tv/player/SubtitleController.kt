@@ -245,7 +245,8 @@ class SubtitleController(
                     else if (nativeSubtitle(text,format,false)) { nativeText = NativeText(text, format); true }
                     else if (engine.load(text, format, fps, config.standardAss && authoredAssEnabled(config.authoredStyles, config.systemStyle))) false
                     else null
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) { null }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Throwable) { if (why == null) why = "showing it failed (${Subtitles.failureName(e)})"; null }
                 if (native != null) {
                     runCatching { if(native)engine.clear() else setMedia3Text(enabled = false) }
                     selection = Selection.External(s)

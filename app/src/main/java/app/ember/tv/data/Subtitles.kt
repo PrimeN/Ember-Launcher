@@ -428,8 +428,12 @@ object Subtitles {
         // #256: an archive or file too large to read is skipped like any other bad download.
         catch (e: java.net.UnknownHostException) { lastFailure = "the subtitle site could not be reached (a DNS or ad blocker?)"; null }
         catch (e: java.io.IOException) { lastFailure = "the download failed (${e.javaClass.simpleName})"; null }
-        catch (_: Throwable) { lastFailure = "the file could not be read"; null }
+        // #645: names what went wrong, so a failure that keeps happening can be traced.
+        catch (e: Throwable) { lastFailure = "the file could not be read (${failureName(e)})"; null }
     }
+
+    internal fun failureName(e: Throwable): String =
+        e.javaClass.simpleName + (e.message?.takeIf { it.isNotBlank() }?.let { ": " + it.replace(Regex("\\s+"), " ").take(70) } ?: "")
 
     private const val BROWSER_AGENT = "Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
