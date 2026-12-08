@@ -351,7 +351,12 @@ private fun RootContent(
         MaterialTheme(typography = app.ember.tv.ui.EmberTypography, colorScheme =app.ember.tv.ui.emberColorScheme(vm.look.accent,false,app.ember.tv.ui.Ui.isOled).copy(background=detailsBackground,
             surface=detailsBackground,onSurface=androidx.compose.ui.graphics.Color.White,onBackground=androidx.compose.ui.graphics.Color.White)) {
         Box(Modifier.fillMaxSize().background(detailsBackground)) {
-            app.ember.tv.ui.ModernBackdrop(d.meta,dim=detailsDim,backgroundColor=detailsBackground,heightFraction=if(mediaLayout == app.ember.tv.data.MediaPageLayouts.MODERN).78f else 1f)
+            // #668: Ember fills the screen with the picture, then turns it to blurred glass as the page scrolls down.
+            val heroPage = mediaLayout == app.ember.tv.data.MediaPageLayouts.MODERN
+            if (heroPage) {
+                app.ember.tv.ui.ModernBackdrop(d.meta,dim=0f,backgroundColor=detailsBackground,heightFraction=1f,fade=false,blur=detailsDim)
+                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0E0E14).copy(alpha=.58f*detailsDim)))
+            } else app.ember.tv.ui.ModernBackdrop(d.meta,dim=detailsDim,backgroundColor=detailsBackground,heightFraction=1f)
             app.ember.tv.ui.MediaPageRightFade(detailsBackground)
             Column(Modifier.fillMaxSize().sceneEnter("details:${d.meta.mediaKey()}")) {
                 Box(Modifier.fillMaxWidth().padding(start=TvTokens.Space.Page.dp,end=TvTokens.Space.Page.dp,top=12.dp,bottom=4.dp)) {

@@ -80,6 +80,7 @@ import app.ember.tv.streaming.Offer
 import coil.compose.AsyncImage
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -327,8 +328,11 @@ fun DetailsScreen(
             }
     }
 
+        // #668: on Ember the hero fills the screen.
+        val heroPage = !split && !flix && LocalMediaPageLayout.current == app.ember.tv.data.MediaPageLayouts.MODERN
         val headerHeight = when {
             split -> (maxHeight-24.dp).coerceAtLeast(280.dp)
+            heroPage -> (maxHeight-12.dp).coerceAtLeast(280.dp)
             else -> (maxHeight * 0.78f).coerceIn(280.dp,420.dp)
         }
         val headerFraction = if (split || largeText || maxWidth < 760.dp) 1f else 0.64f
@@ -349,12 +353,18 @@ fun DetailsScreen(
                 listState.animateScrollToItem(0)
             }
         }
+        // #668: Down from the hero goes all the way to the glass view, not just far enough to show the next row.
+        var listFocused by remember { mutableStateOf(false) }
+        LaunchedEffect(heroPage, listFocused, headerActionsFocused, headingFocused) {
+            if (heroPage && listFocused && !headerActionsFocused && !headingFocused && listState.firstVisibleItemIndex == 0)
+                listState.animateScrollToItem(1)
+        }
         Row(Modifier.fillMaxSize()) {
         // Rows sit in the page-margin columns; they may draw out to the screen edge.
         CompositionLocalProvider(LocalRowBleed provides ROW_BLEED) {
         LazyColumn(
             state = listState,
-            modifier = modifier.weight(1f).fillMaxSize().clipToBounds().focusGroup(),
+            modifier = modifier.weight(1f).fillMaxSize().clipToBounds().onFocusChanged { listFocused = it.hasFocus }.focusGroup(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -363,7 +373,7 @@ fun DetailsScreen(
                 // The header grows with long titles and wrapped buttons inside the content viewport.
                 Box(Modifier.fillMaxWidth().heightIn(min = headerHeight).onSizeChanged { headerHeightPx = it.height }) {
                     Column(
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,end=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,top=4.dp,bottom=12.dp).fillMaxWidth(headerFraction),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,end=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,top=4.dp,bottom=if(heroPage)40.dp else 12.dp).fillMaxWidth(headerFraction),
                         verticalArrangement = Arrangement.spacedBy(if(flix)4.dp else 6.dp),
                     ) {
                         // Oversized headers need a real focus stop above the actions so their
@@ -415,7 +425,7 @@ fun DetailsScreen(
                                 DetailsPlaybackTarget.CHOOSE -> scope.launch {
                                     panelSources=true
                                     repeat(2) {
-                                        if(!split)listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails))
+                                        if(!split)listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails,heroPage))
                                         withFrameNanos { }
                                         if(runCatching {sourcesFocus.requestFocus()}.getOrDefault(false))return@launch
                                     }
@@ -427,6 +437,15 @@ fun DetailsScreen(
                             modifier=Modifier.padding(top=8.dp).fillMaxWidth().onFocusChanged {headerActionsFocused=it.hasFocus}.focusGroup())
 
                     }
+                    // #668: a small arrow: there is more below.
+                    if(heroPage)Icon(Icons.Outlined.KeyboardArrowDown,contentDescription=null,tint=Color.White.copy(alpha=.8f),
+                        modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp).size(30.dp))
+                }
+            }
+            // #668: the glass view opens on the logo (or the title), centred.
+            if(heroPage)item(key="glassTitle") {
+                Box(Modifier.fillMaxWidth().padding(top=16.dp,bottom=4.dp),contentAlignment=Alignment.Center) {
+                    DetailsHeroTitle(meta,largeText,Modifier.fillMaxWidth(.5f))
                 }
             }
 

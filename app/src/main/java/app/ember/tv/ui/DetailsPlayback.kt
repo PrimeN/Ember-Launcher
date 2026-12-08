@@ -36,9 +36,10 @@ internal fun detailsPlaybackPresentation(
 }
 
 /** Index of the actual keyed Sources header, including conditional episode/cast sections. */
-internal fun detailsSourceHeaderIndex(d:DetailsUi):Int = 1+
+/** The sources heading's row: header, [glass] title (#668), episodes, then the tabbed section (always there since #653). */
+internal fun detailsSourceHeaderIndex(d:DetailsUi,glass:Boolean=false):Int = 1+(if(glass)1 else 0)+
     (if(d.loadingEpisodes)1 else 0)+(if(d.seasons.size>1)1 else 0)+
-    (if(d.episodes.isNotEmpty())1 else 0)+(if(!d.credits?.people.isNullOrEmpty())1 else 0)
+    (if(d.episodes.isNotEmpty())1 else 0)+1
 
 internal fun detailsSynopsis(d:DetailsUi):String? = d.episode?.overview?.takeIf(String::isNotBlank)
     ?: d.meta.description?.takeIf(String::isNotBlank)

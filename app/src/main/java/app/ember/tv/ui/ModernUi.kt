@@ -98,6 +98,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.blur
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -151,7 +152,9 @@ private val CardH = 151.dp
  * left so text stays readable. [dim] goes from 0 (full picture) to 1 (almost hidden).
  */
 @Composable
-fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, heightFraction: Float = .78f, shade: Float = 1f, onPresented: (Meta?) -> Unit = {}) {
+fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, heightFraction: Float = .78f, shade: Float = 1f, onPresented: (Meta?) -> Unit = {},
+    /** #668: full-screen use: no fade into the page at the bottom, and a blur (0..1) for the glass view. */
+    fade: Boolean = true, blur: Float = 0f) {
     val art = rememberReadyArtwork(meta)
     val presented by androidx.compose.runtime.rememberUpdatedState(onPresented)
     val sink = LocalArtworkPresented.current
@@ -164,10 +167,11 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
     // whatever lies below (the page colour, theme glow or tile colours) instead of ending in a line.
     val fadeFrom = HeroFade.start(Ui.isDay && !LocalNight.current)
     Box(Modifier.fillMaxWidth().fillMaxHeight(heightFraction.coerceIn(.5f,1f)).alpha(a)
+        .then(if (blur > 0.01f) Modifier.blur((28f * blur).dp) else Modifier)
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
-            drawRect(Brush.verticalGradient(0f to Color.Black, fadeFrom to Color.Black, 1f to Color.Transparent),
+            if (fade) drawRect(Brush.verticalGradient(0f to Color.Black, fadeFrom to Color.Black, 1f to Color.Transparent),
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         }
         .onGloballyPositioned {coordinates->

@@ -32,7 +32,8 @@ class MediaDetailsDesignTest {
     }
     @Test fun sourceHandoffAccountsForEpisodeLoadingAndCastSections() {
         val movie=DetailsUi(Meta(id="movie",type="movie"))
-        assertEquals(1,detailsSourceHeaderIndex(movie))
+        assertEquals(2,detailsSourceHeaderIndex(movie))
+        assertEquals(3,detailsSourceHeaderIndex(movie,glass=true))
         val episodes=listOf(Episode("e1",1,1,"Pilot",null,null),Episode("e2",2,1,"Return",null,null))
         val show=movie.copy(episodes=episodes,loadingEpisodes=true,addonCredits=Credits(listOf(Person("Actor","Cast")),null))
         assertEquals(5,detailsSourceHeaderIndex(show))
