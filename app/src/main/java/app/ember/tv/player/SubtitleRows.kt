@@ -72,10 +72,11 @@ internal fun SubtitleChoiceRow(row: SubtitleRow, selected: Boolean, first: Boole
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    val text = if (focused) Ink else Color.White
-    val soft = if (focused) Ink.copy(alpha = .62f) else Color.White.copy(alpha = .6f)
+    // #650: dimmed until focused, as the other player menus.
+    val text = rowText(focused)
+    val soft = rowSoft(focused)
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp).clip(RoundedCornerShape(12.dp))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 4.dp, vertical = 1.dp).clip(RoundedCornerShape(RowCorner.dp))
             .background(if (focused) Color.White else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
