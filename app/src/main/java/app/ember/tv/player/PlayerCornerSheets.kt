@@ -232,7 +232,7 @@ private fun ChoiceRow(label: String, selected: Boolean, first: Boolean, pick: ()
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, fontSize = 13.sp, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (selected) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(16.dp), tint = fg)
+        if (selected) androidx.compose.foundation.Image(Icons.Outlined.Check, null, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(fg), modifier = Modifier.size(16.dp))
     }
 }
 
