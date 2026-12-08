@@ -29,10 +29,12 @@ data class SourceRules(
     val words: List<String> = emptyList(),
     /** Addons whose sources are hidden, by name. */
     val addons: Set<String> = emptySet(),
+    /** #664: sound to hide, as StreamParser.audio names it: "Atmos", "DTS-HD MA", "DD+", "AAC"… */
+    val audio: Set<String> = emptySet(),
 ) {
     /** How many rules are on, for the summary line. */
     val count: Int get() = listOf(uncached, cam, maxSizeGb > 0, minSizeGb > 0).count { it } +
-        qualities.size + hdr.size + codecs.size + releases.size + words.size + addons.size
+        qualities.size + hdr.size + codecs.size + releases.size + words.size + addons.size + audio.size
     val active: Boolean get() = count > 0
 
     /** Why [s] is hidden, in a few words, or null when it shows. */
@@ -47,6 +49,7 @@ data class SourceRules(
             hdr.isNotEmpty() && hdrKey(s.hdr) in hdr -> hdrKey(s.hdr)
             codecs.isNotEmpty() && s.codec.isNotBlank() && s.codec in codecs -> s.codec
             releases.isNotEmpty() && s.source.isNotBlank() && s.source in releases -> s.source
+            audio.isNotEmpty() && s.audio.isNotBlank() && s.audio in audio -> s.audio
             maxSizeGb > 0 && (s.sizeGb ?: 0.0) > maxSizeGb -> "Over $maxSizeGb GB"
             minSizeGb > 0 && s.sizeGb != null && s.sizeGb < minSizeGb -> "Under $minSizeGb GB"
             else -> words.firstOrNull { w -> matches(w, text, s.releaseGroup) }
@@ -66,6 +69,8 @@ data class SourceRules(
         val HDR = listOf("DV", "HDR", "SDR")
         val CODECS = listOf("AV1", "HEVC", "H.264", "VP9", "XviD")
         val RELEASES = listOf("Remux", "BluRay", "WEB-DL", "WEBRip", "HDTV", "DVDRip")
+        /** #664: as StreamParser.audio names them, best first. */
+        val AUDIO = listOf("Atmos", "DTS:X", "TrueHD", "DTS-HD MA", "DTS-HD", "DTS", "DD+", "DD 5.1", "AAC")
         val MAX_SIZES = listOf(0, 5, 10, 20, 40, 80)
         val MIN_SIZES = listOf(0, 1, 2, 5)
         /** Ready-made tags people often hide; any other word can be typed. */

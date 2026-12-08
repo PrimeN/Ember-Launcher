@@ -20,6 +20,16 @@ class SourceRulesTest {
     private val cam = stream("720p", "Film.2024.720p.HDCAM.x264")
     private val torrent = stream("1080p", "Film.2024.1080p.WEBRip", url = "magnet:?xt=urn:btih:abc")
 
+    @Test fun hidesByAudio() {
+        // #664
+        val atmos = stream("4K", "Film.2024.2160p.WEB-DL.DDP5.1.Atmos.HEVC-GRP")
+        val aac = stream("1080p", "Film.2024.1080p.WEBRip.AAC.x264-GRP")
+        assertEquals("Atmos", atmos.audio); assertEquals("AAC", aac.audio)
+        val r = SourceRules(audio = setOf("AAC"))
+        assertTrue(r.hides(aac)); assertFalse(r.hides(atmos)); assertFalse(r.hides(cam))
+        assertEquals(1, r.count)
+    }
+
     @Test fun nothingHiddenByDefault() {
         val (shown, hidden) = SourceRules().split(listOf(uhd, fhd, cam, torrent))
         assertEquals(4, shown.size); assertTrue(hidden.isEmpty())

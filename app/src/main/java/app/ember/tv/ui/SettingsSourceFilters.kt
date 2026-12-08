@@ -73,6 +73,8 @@ internal fun HideSourcesSection(r: SourceRules, addonNames: List<String>, update
             FilterChips("HDR", SourceRules.HDR.map { it to when (it) { "DV" -> "Dolby Vision"; "HDR" -> "HDR10 / HDR10+"; else -> "SDR" } }, r.hdr, "hide_hdr") { h -> change { it.copy(hdr = it.toggle(it.hdr, h)) } }
             FilterChips("Codec", SourceRules.CODECS.map { it to it }, r.codecs, "hide_codec") { c -> change { it.copy(codecs = it.toggle(it.codecs, c)) } }
             FilterChips("Release", SourceRules.RELEASES.map { it to it }, r.releases, "hide_release") { v -> change { it.copy(releases = it.toggle(it.releases, v)) } }
+            // #664: sound, as on the sources panel's filters.
+            FilterChips("Audio", SourceRules.AUDIO.map { it to it }, r.audio, "hide_audio") { v -> change { it.copy(audio = it.toggle(it.audio, v)) } }
             SizeChips("Bigger than", SourceRules.MAX_SIZES, r.maxSizeGb, "hide_max") { v -> change { it.copy(maxSizeGb = v) } }
             SizeChips("Smaller than", SourceRules.MIN_SIZES, r.minSizeGb, "hide_min") { v -> change { it.copy(minSizeGb = v) } }
             val shownAddons = (addonNames + r.addons).distinct()

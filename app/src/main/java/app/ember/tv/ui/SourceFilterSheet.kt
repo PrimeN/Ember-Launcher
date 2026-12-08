@@ -49,6 +49,7 @@ internal fun SourceFilterSheet(streams: List<StreamOption>, rules: SourceRules, 
             all.map(key).filter { it.isNotBlank() }.distinct().sortedBy { order.indexOf(it).let { i -> if (i < 0) Int.MAX_VALUE else i } }
         section("Resolution", present({ it.qualityLabel }, SourceRules.QUALITIES), rules.qualities, { v -> all.count { it.qualityLabel == v } }) { v -> change { it.copy(qualities = it.toggle(it.qualities, v)) } }
         section("HDR", present({ SourceRules.hdrKey(it.hdr) }, SourceRules.HDR), rules.hdr, { v -> all.count { SourceRules.hdrKey(it.hdr) == v } }) { v -> change { it.copy(hdr = it.toggle(it.hdr, v)) } }
+        section("Audio", present({ it.audio }, SourceRules.AUDIO), rules.audio, { v -> all.count { it.audio == v } }) { v -> change { it.copy(audio = it.toggle(it.audio, v)) } }
         section("Source", present({ it.source }, SourceRules.RELEASES), rules.releases, { v -> all.count { it.source == v } }) { v -> change { it.copy(releases = it.toggle(it.releases, v)) } }
         section("Codec", present({ it.codec }, SourceRules.CODECS), rules.codecs, { v -> all.count { it.codec == v } }) { v -> change { it.copy(codecs = it.toggle(it.codecs, v)) } }
         section("Addon", present({ it.addonName }, emptyList()), rules.addons, { v -> all.count { it.addonName == v } }) { v -> change { it.copy(addons = it.toggle(it.addons, v)) } }
@@ -61,7 +62,7 @@ internal fun SourceFilterSheet(streams: List<StreamOption>, rules: SourceRules, 
         }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip("Show all", maxLines = 1) {
-                change { it.copy(uncached = false, cam = false, qualities = emptySet(), hdr = emptySet(), codecs = emptySet(), releases = emptySet(), addons = emptySet()) }
+                change { it.copy(uncached = false, cam = false, qualities = emptySet(), hdr = emptySet(), codecs = emptySet(), releases = emptySet(), addons = emptySet(), audio = emptySet()) }
             }
             Spacer(Modifier.weight(1f))
             Chip("Done", maxLines = 1, onClick = close)
