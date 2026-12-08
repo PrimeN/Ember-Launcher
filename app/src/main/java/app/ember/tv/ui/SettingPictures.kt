@@ -70,11 +70,15 @@ private fun PlayerPicture(style: String, ink: Color) {
                         Box(Modifier.weight(1f).height(2.dp).block(dim)) }
                 }
             }
-            app.ember.tv.player.PlayerInterfaces.EMBER_X -> Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.fillMaxWidth().height(3.dp).block(dim)) { Box(Modifier.fillMaxWidth(.4f).fillMaxHeight().block(white)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(dim)); Box(Modifier.size(11.dp).clip(CircleShape).background(white)); Box(Modifier.size(6.dp).clip(CircleShape).background(dim))
+            // #651: title and round buttons over a thin bar, text tabs under it.
+            app.ember.tv.player.PlayerInterfaces.EMBER_X -> Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Box(Modifier.width(30.dp).height(6.dp).block(white))
+                    Spacer(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { repeat(3) { i -> Box(Modifier.size(5.dp).clip(CircleShape).background(if (i == 0) white else dim)) } }
                 }
+                Box(Modifier.fillMaxWidth().height(2.dp).block(dim)) { Box(Modifier.fillMaxWidth(.4f).fillMaxHeight().block(white)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(3) { Box(Modifier.width(9.dp).height(3.dp).block(dim)) } }
             }
             else -> {
                 val glass = style == app.ember.tv.player.PlayerInterfaces.MODERN

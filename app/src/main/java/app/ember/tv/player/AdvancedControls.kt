@@ -82,6 +82,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -353,7 +358,7 @@ private fun IconButton(icon: ImageVector, label: String, big: Boolean = false, m
 
 /** The progress bar. Focused, Left and Right move a preview point; OK jumps there. */
 @Composable
-internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false, down: FocusRequester? = null) {
+internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false, down: FocusRequester? = null, thin:Boolean=false) {
     var focused by remember { mutableStateOf(false) }
     // #592: Left and Right seek: the point moves at once and playback jumps there a moment after the last press
     // (OK jumps straight away), so quick presses add up and the seek pictures can follow.
@@ -412,6 +417,24 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
     ) {
         if(cinematic) {
             CinematicTimeline(played,(s.buffered.toFloat()/dur).coerceIn(0f,1f),focused,s.accent)
+            return@Box
+        }
+        if(thin) {
+            // #651: Apple TV style: a thin white line; while seeking the span to the point is lighter and a tick marks it.
+            val now=(s.position.toFloat()/dur).coerceIn(0f,1f)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+                val line=(if(focused)5 else 4).dp.toPx()
+                val y=size.height/2
+                fun x(f:Float)=size.width*f.coerceIn(0f,1f)
+                val cap=androidx.compose.ui.graphics.StrokeCap.Round
+                drawLine(Color.White.copy(alpha=.26f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(size.width,y),line,cap)
+                drawLine(Color.White.copy(alpha=.36f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(x((s.buffered.toFloat()/dur)),y),line,cap)
+                drawLine(Color.White,androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(x(minOf(now,played)),y),line,cap)
+                if(s.seekPreview>=0f) {
+                    drawLine(Color.White.copy(alpha=.6f),androidx.compose.ui.geometry.Offset(x(minOf(now,played)),y),androidx.compose.ui.geometry.Offset(x(maxOf(now,played)),y),line,cap)
+                    drawLine(Color.White,androidx.compose.ui.geometry.Offset(x(played),0f),androidx.compose.ui.geometry.Offset(x(played),size.height),2.dp.toPx(),cap)
+                } else if(focused) drawCircle(Color.White,line*1.3f,androidx.compose.ui.geometry.Offset(x(played),y))
+            }
             return@Box
         }
         val h = if (focused) 6.dp else 4.dp
@@ -508,7 +531,7 @@ internal fun SheetRow(label: String, first: Boolean = false, onClick: () -> Unit
  * come from the media server's thumbnails, a local file, or the streamed file itself.
  */
 @Composable
-internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
+internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier, single: Boolean = false) {
     // #609: the strip stays a moment after you stop or land, so it doesn't flash between presses.
     val last = remember { floatArrayOf(-1f) }
     var linger by remember { mutableStateOf(false) }
@@ -543,15 +566,46 @@ internal fun SeekStripPlaced(s: ControlsState, modifier: Modifier = Modifier) {
         if (s.localUri == null && seekr == null && times.all { stream.thumbFor(it) == null }) return
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val width = if (s.localUri != null && trick == null) 240.dp else STRIP_WIDTH
+        val width = if (single) SINGLE_WIDTH else if (s.localUri != null && trick == null) 240.dp else STRIP_WIDTH
         val x = (maxWidth * fraction - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
-        Box(Modifier.offset(x = x)) { SeekStrip(s, trick, stream, fraction) }
+        Box(Modifier.offset(x = x)) { if (single) SeekPicture(s, trick, stream, fraction) else SeekStrip(s, trick, stream, fraction) }
     }
 }
 
 private const val SEEK_STRIP_LINGER_MS = 1_500L
 
 private val STRIP_WIDTH = 584.dp
+
+private val SINGLE_WIDTH = 360.dp
+
+/** #651: one large picture for the point, its time under it and how far it is from where you are. */
+@Composable
+private fun SeekPicture(s: ControlsState, trick: app.ember.tv.mediaserver.Trickplay?, stream: StreamSeekThumbs?, fraction: Float) {
+    val at = (fraction * s.duration).toLong()
+    val center = StreamSeekThumbs.snap(at).coerceAtMost(s.duration)
+    app.ember.tv.player.nuvio.SeekThumbnails.tick.intValue
+    Column(Modifier.width(SINGLE_WIDTH), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.size(SINGLE_WIDTH, SINGLE_WIDTH * 9f / 16f).clip(RoundedCornerShape(12.dp)).background(Color.Black)
+            .border(2.dp, Color.White, RoundedCornerShape(12.dp))) {
+            when {
+                trick != null -> TrickCell(trick, at, SINGLE_WIDTH)
+                stream == null && s.seekrTrack == null -> s.localUri?.let { LocalSeekPreview(it, at) }
+                else -> {
+                    val own = stream?.exactFor(center)
+                    val fromSeekr = s.seekrTrack?.let { track -> seekrPicture(track, center, s.seekrOffsetSec) }
+                    (own ?: fromSeekr ?: stream?.thumbFor(center))?.let { frame ->
+                        androidx.compose.foundation.Image(frame.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                }
+            }
+        }
+        val delta = at - s.position
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(time(at), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text((if (delta >= 0) "+" else "-") + time(kotlin.math.abs(delta)), fontSize = 13.sp, color = RowDim)
+        }
+    }
+}
 
 @Composable
 private fun SeekStrip(s: ControlsState, trick: app.ember.tv.mediaserver.Trickplay?, stream: StreamSeekThumbs?, fraction: Float) {
@@ -626,51 +680,141 @@ internal fun Thumbnail(t: app.ember.tv.mediaserver.Trickplay, positionMs: Long) 
 }
 
 
-/** Cinema transport matches the TV reference while keeping all existing player actions/engines. */
+/**
+ * #651: the Basic look, laid out as on Apple TV: the title at the bottom left, round buttons for
+ * subtitles, sound and settings on the right above a thin bar, the time under the bar, and text tabs
+ * (Info, Episodes, Next episode) below. While seeking, one large picture follows the point.
+ */
 @Composable
 private fun EmberXControls(s:ControlsState,a:ControlsActions) {
     AnimatedVisibility(s.visible,enter=fadeIn(),exit=fadeOut()) {
         val play=remember {FocusRequester()}
         val bar=remember {FocusRequester()}
-        // #592: the progress bar first, so Left and Right seek; Play when it can't seek.
-        LaunchedEffect(s.shownAt){runCatching {if(!s.live && s.duration>0)bar.requestFocus() else play.requestFocus()}.onFailure {runCatching {play.requestFocus()}}}
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.88f),.22f to Color.Transparent,.70f to Color.Transparent,1f to Color.Black.copy(alpha=.96f)))
+        val firstTab=remember {FocusRequester()}
+        val seekable=!s.live && s.duration>0
+        // #592: the progress bar first, so Left and Right seek; the play button when it can't seek.
+        LaunchedEffect(s.shownAt){runCatching {if(seekable)bar.requestFocus() else play.requestFocus()}}
+        val scrubbing=s.seekPreview>=0f
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent,.42f to Color.Transparent,1f to Color.Black.copy(alpha=.9f)))
             .onKeyEvent {a.touched();false}) {
-            Row(Modifier.fillMaxWidth().padding(horizontal=32.dp,vertical=24.dp),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(Icons.AutoMirrored.Outlined.ArrowBack,"Back",onClick=a.close)
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                    Text(s.details?.name ?: s.title,fontSize=25.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    val episode=listOfNotNull(s.seasonEpisode,s.details?.episodeTitle).joinToString(" · ")
-                    if(episode.isNotBlank())Text(episode,color=EmberXColors.Secondary,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=56.dp,end=56.dp,bottom=24.dp)) {
+                // The title and the round buttons step aside while seeking, so the picture has the room.
+                Row(Modifier.fillMaxWidth().graphicsLayer {alpha=if(scrubbing)0f else 1f},verticalAlignment=Alignment.Bottom,
+                    horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                        val show=s.details?.name ?: s.title
+                        val episodeTitle=s.details?.episodeTitle?.takeIf {it.isNotBlank()}
+                        val over=if(episodeTitle!=null)listOfNotNull(show,s.seasonEpisode).filter(String::isNotBlank).joinToString(" · ") else s.seasonEpisode
+                        over?.takeIf {it.isNotBlank()}?.let {Text(it,fontSize=15.sp,color=RowDim,maxLines=1,overflow=TextOverflow.Ellipsis)}
+                        Text(episodeTitle ?: show,fontSize=32.sp,lineHeight=36.sp,fontWeight=FontWeight.SemiBold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    RoundButtons(s,a)
                 }
-                if(!s.live)IconButton(Icons.Outlined.Info,"Details"){s.sheet=if(s.sheet=="info")null else "info"}
-            }
-            Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(28.dp),verticalAlignment=Alignment.CenterVertically) {
-                if(!s.live)IconButton(SeekIcons.back(s.seekShort),"Back ${s.seekShort/1000} seconds"){a.seekBy(-s.seekShort)}
-                else IconButton(Icons.Outlined.KeyboardArrowDown,"Channel down"){a.channel(-1)}
-                IconButton(if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow,if(s.playing)"Pause" else "Play",big=true,
-                    modifier=Modifier.focusRequester(play),onClick=a.playPause)
-                if(!s.live)IconButton(SeekIcons.forward(s.seekShort),"Forward ${s.seekShort/1000} seconds"){a.seekBy(s.seekShort)}
-                else IconButton(Icons.Outlined.KeyboardArrowUp,"Channel up"){a.channel(1)}
-            }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal=32.dp,vertical=18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                SeekStripPlaced(s)
-                SeekBar(s,a,Modifier.focusRequester(bar),down=play)
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Text(positionLabel(s,if(s.seekPreview>=0f)(s.seekPreview*s.duration).toLong() else s.position)+"  ·  "+endLabel(s,time(0)),
-                        fontSize=13.sp,color=Color.White,fontWeight=FontWeight.SemiBold)
-                    PlaybackEndTime(s,EmberXColors.Secondary,13.sp)
+                Spacer(Modifier.height(14.dp))
+                // The picture sits over the bar without moving it.
+                Box(Modifier.fillMaxWidth().height(0.dp)) {
+                    SeekStripPlaced(s,Modifier.wrapContentHeight(Alignment.Bottom,unbounded=true).padding(bottom=6.dp),single=true)
+                }
+                SeekBar(s,a,Modifier.focusRequester(bar),down=firstTab,thin=true)
+                Row(Modifier.fillMaxWidth().padding(top=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    val at=if(scrubbing)(s.seekPreview*s.duration).toLong() else s.position
+                    PlayGlyph(s,a,Modifier.focusRequester(play),focusable=!seekable)
+                    Text(positionLabel(s,at),fontSize=14.sp,color=RowDim)
                     Spacer(Modifier.weight(1f))
-                    if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)IconButton(Icons.Outlined.SkipNext,if(s.fileQueueLabel!=null)"Next file" else "Next episode",onClick=a.next)
-                    if(s.nextEpisodes.isNotEmpty())IconButton(Icons.AutoMirrored.Outlined.FormatListBulleted,"Episodes"){s.sheet=if(s.sheet=="episodes")null else "episodes"}
-                    if(s.live)IconButton(Icons.Outlined.LiveTv,"Guide",onClick=a.guide)
-                    if(s.fileQueueLabel!=null)IconButton(Icons.AutoMirrored.Outlined.FormatListBulleted,"Queue",onClick=a.queue)
-                    TrackButtons(s)
-                    IconButton(Icons.Outlined.Settings,"Player settings"){a.openMenu("quick",null)}
+                    Text(if(seekable)"-"+time((s.duration-at).coerceAtLeast(0)) else endLabel(s),fontSize=14.sp,color=RowDim)
+                }
+                Row(Modifier.padding(top=10.dp).graphicsLayer {alpha=if(scrubbing)0f else 1f},horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    var first=true
+                    @Composable fun tab(label:String,onClick:()->Unit) {
+                        TextTab(label,if(first)Modifier.focusRequester(firstTab) else Modifier,onClick);first=false
+                    }
+                    if(!s.live && s.details!=null)tab("Info") {s.sheet=if(s.sheet=="info")null else "info"}
+                    if(s.nextEpisodes.isNotEmpty())tab("Episodes") {s.sheet=if(s.sheet=="episodes")null else "episodes"}
+                    if(s.nextEpisodes.isNotEmpty() || s.fileQueueNext)tab(if(s.fileQueueLabel!=null)"Next file" else "Next episode",a.next)
+                    if(s.fileQueueLabel!=null)tab("Queue",a.queue)
+                    if(s.live) {
+                        tab("Guide",a.guide)
+                        tab("Previous channel") {a.channel(-1)}
+                        tab("Next channel") {a.channel(1)}
+                    }
                 }
             }
             if(s.sheet=="info")s.details?.let {InfoPanel(it)}
         }
+    }
+}
+
+/** #651: play or pause as a glyph beside the time; a button only when the bar can't take OK (live TV). */
+@Composable
+private fun PlayGlyph(s:ControlsState,a:ControlsActions,modifier:Modifier,focusable:Boolean) {
+    var focused by remember {mutableStateOf(false)}
+    val icon=if(s.playing)Icons.Outlined.Pause else Icons.Outlined.PlayArrow
+    val label=if(s.playing)"Pause" else "Play"
+    if(!focusable) {
+        Image(icon,label,colorFilter=ColorFilter.tint(RowDim),modifier=Modifier.size(18.dp))
+        return
+    }
+    Box(modifier.size(32.dp).clip(CircleShape).background(if(focused)PillFocus else Color.Transparent)
+        .onFocusChanged {focused=it.isFocused}
+        .onKeyEvent {e->
+            val ok=e.key==Key.DirectionCenter || e.key==Key.Enter || e.key==Key.NumPadEnter
+            if(ok && e.type==KeyEventType.KeyUp)a.playPause()
+            ok
+        }
+        .semantics {contentDescription=label;onClick {a.playPause();true}}
+        .focusable(),contentAlignment=Alignment.Center) {
+        Image(icon,null,colorFilter=ColorFilter.tint(rowText(focused)),modifier=Modifier.size(18.dp))
+    }
+}
+
+/** #651: Subtitles, Sound and Settings as round buttons; focus comes back to the one that opened a list. */
+@Composable
+private fun RoundButtons(s:ControlsState,a:ControlsActions) {
+    val subtitles=remember {FocusRequester()}
+    val sound=remember {FocusRequester()}
+    var last by remember {mutableStateOf<String?>(null)}
+    LaunchedEffect(s.sheet) {
+        val closed=last
+        last=s.sheet
+        if(s.sheet==null && s.menu==null)runCatching {when(closed){SUBTITLE_SHEET->subtitles.requestFocus();SOUND_SHEET->sound.requestFocus()}}
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        if(s.subtitleOptions.isNotEmpty())RoundButton(Icons.Outlined.Subtitles,"Subtitles",Modifier.focusRequester(subtitles)) {s.sheet=if(s.sheet==SUBTITLE_SHEET)null else SUBTITLE_SHEET}
+        if(s.audioTracks.isNotEmpty())RoundButton(Icons.AutoMirrored.Outlined.VolumeUp,"Sound",Modifier.focusRequester(sound)) {s.sheet=if(s.sheet==SOUND_SHEET)null else SOUND_SHEET}
+        RoundButton(Icons.Outlined.Settings,"Player settings") {a.openMenu("quick",null)}
+    }
+}
+
+@Composable
+private fun RoundButton(icon:ImageVector,label:String,modifier:Modifier=Modifier,onClick:()->Unit) {
+    var focused by remember {mutableStateOf(false)}
+    Box(modifier.size(44.dp).clip(CircleShape).background(if(focused)PillFocus else Color.White.copy(alpha=.08f))
+        .onFocusChanged {focused=it.isFocused}
+        .onKeyEvent {e->
+            val ok=e.key==Key.DirectionCenter || e.key==Key.Enter || e.key==Key.NumPadEnter
+            if(ok && e.type==KeyEventType.KeyUp)onClick()
+            ok
+        }
+        .semantics {contentDescription=label;onClick {onClick();true}}
+        .focusable(),contentAlignment=Alignment.Center) {
+        Image(icon,null,colorFilter=ColorFilter.tint(if(focused)RowInk else Color.White.copy(alpha=.8f)),modifier=Modifier.size(22.dp))
+    }
+}
+
+/** #651: a text tab under the bar: dimmed until focused, then the white pill. */
+@Composable
+private fun TextTab(label:String,modifier:Modifier=Modifier,onClick:()->Unit) {
+    var focused by remember {mutableStateOf(false)}
+    Box(modifier.clip(RoundedCornerShape(RowCorner.dp)).background(if(focused)PillFocus else Color.Transparent)
+        .onFocusChanged {focused=it.isFocused}
+        .onKeyEvent {e->
+            val ok=e.key==Key.DirectionCenter || e.key==Key.Enter || e.key==Key.NumPadEnter
+            if(ok && e.type==KeyEventType.KeyUp)onClick()
+            ok
+        }
+        .semantics {role=androidx.compose.ui.semantics.Role.Button;onClick {onClick();true}}
+        .focusable().padding(horizontal=12.dp,vertical=6.dp)) {
+        Text(label,fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=rowText(focused),maxLines=1)
     }
 }
 
