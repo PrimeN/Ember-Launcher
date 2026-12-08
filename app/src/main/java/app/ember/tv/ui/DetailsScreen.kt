@@ -708,7 +708,8 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
 /** #653: the trailer as a wide card with its YouTube picture; OK plays it. */
 @Composable
 private fun TrailerCard(id:String,onClick:()->Unit) {
-    Focusable(onClick=onClick,modifier=Modifier.width(320.dp).height(180.dp),radius=TvTokens.Shape.Card,container=PanelHi,outline=true,focusedScale=TvTokens.Focus.Card) {
+    // #658: the same size as the More like this and Collection cards (248 wide, 16:9).
+    Focusable(onClick=onClick,modifier=Modifier.width(248.dp).height(248.dp*9f/16f),radius=TvTokens.Shape.Card,container=PanelHi,outline=true,focusedScale=TvTokens.Focus.Card) {
         Box(Modifier.fillMaxSize()) {
             ArtworkImage("https://img.youtube.com/vi/$id/hqdefault.jpg","Trailer",Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
             Box(Modifier.align(Alignment.Center).size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),contentAlignment=Alignment.Center) {
