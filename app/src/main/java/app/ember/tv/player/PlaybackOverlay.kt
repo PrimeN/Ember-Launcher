@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
@@ -117,7 +118,7 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                     else if(!narrow)PlaybackEndTime(s)
                 }
                 val positionLabel=stringResource(R.string.player_position)
-                SeekBar(s,a,cinematic=true,down=requesters.getValue("play"),modifier=Modifier.testTag("player_timeline").focusRequester(timeline).focusProperties {canFocus=!modal && s.duration>0}
+                SeekBar(s,a,cinematic=true,plain=!glass,down=requesters.getValue("play"),modifier=Modifier.testTag("player_timeline").focusRequester(timeline).focusProperties {canFocus=!modal && s.duration>0}
                     .semantics {
                         contentDescription=positionLabel
                         if(s.duration>0) {
@@ -170,14 +171,18 @@ internal fun PlaybackOverlay(s:ControlsState,a:ControlsActions) {
                         utilities()
                     }
                 } else Box(Modifier.fillMaxWidth().padding(top=6.dp)) {
-                    if(s.details!=null)Box(Modifier.align(Alignment.CenterStart)) {
+                    // #652: on Ember, the buttons step aside for a short hint while seeking.
+                    val hint=!glass && s.seekPreview>=0f
+                    if(hint)Text("Left and right to move · OK to jump",color=Soft,fontSize=12.sp,modifier=Modifier.align(Alignment.Center))
+                    if(s.details!=null)Box(Modifier.align(Alignment.CenterStart).graphicsLayer {alpha=if(hint)0f else 1f}) {
                         control("info",Icons.Outlined.Info,stringResource(R.string.player_details)){rememberOrigin("info");s.sheet="info"}
                     }
-                    Box(Modifier.align(Alignment.Center)) {transport()}
-                    Box(Modifier.align(Alignment.CenterEnd)) {utilities()}
+                    Box(Modifier.align(Alignment.Center).graphicsLayer {alpha=if(hint)0f else 1f}) {transport()}
+                    Box(Modifier.align(Alignment.CenterEnd).graphicsLayer {alpha=if(hint)0f else 1f}) {utilities()}
                 }
             }
-            SeekStripPlaced(s,Modifier.align(Alignment.BottomCenter).padding(start=inset,end=inset,bottom=dockHeight+30.dp))
+            // #652: Ember shows one large picture for the point, as the Basic look does.
+            SeekStripPlaced(s,Modifier.align(Alignment.BottomCenter).padding(start=inset,end=inset,bottom=dockHeight+30.dp),single=!glass)
             when(s.sheet) {
                 "info"->s.details?.let {details->
                     Box(Modifier.fillMaxSize().focusProperties {onExit={cancelFocusChange()}}.focusGroup().background(Coal.copy(alpha=.92f))) {
@@ -201,13 +206,14 @@ private fun PlaybackControl(icon:ImageVector,label:String,glass:Boolean,modifier
         container=if(glass)Color.White.copy(alpha=.07f) else Color.Transparent,
         focusedContainer=Ivory,focusedContent=Coal,outline=false,focusedScale=TvTokens.Focus.None,enabled=enabled) {
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-            Image(icon,label,Modifier.size(22.dp),colorFilter=ColorFilter.tint(when { !enabled->Ivory.copy(alpha=.32f);focused->Coal;else->Ivory }))
+            // #652: Ember dims its icons until focused.
+            Image(icon,label,Modifier.size(22.dp),colorFilter=ColorFilter.tint(when { !enabled->Ivory.copy(alpha=.32f);focused->Coal;glass->Ivory;else->Ivory.copy(alpha=.75f) }))
         }
     }
 }
 
 @Composable
-internal fun CinematicTimeline(played:Float,buffered:Float,focused:Boolean,accent:Color) {
+internal fun CinematicTimeline(played:Float,buffered:Float,focused:Boolean,accent:Color,now:Float=played,plain:Boolean=false) {
     Canvas(Modifier.fillMaxWidth().height(24.dp)) {
         val line=if(focused)4.dp.toPx() else 2.5.dp.toPx()
         val radius=if(focused)6.dp.toPx() else 4.dp.toPx()
@@ -215,7 +221,13 @@ internal fun CinematicTimeline(played:Float,buffered:Float,focused:Boolean,accen
         drawLine(Color.White.copy(alpha=.21f),start,Offset(start.x+width,center.y),line,StrokeCap.Round)
         drawLine(Color.White.copy(alpha=.23f),start,Offset(start.x+width*buffered.coerceIn(0f,1f),center.y),line,StrokeCap.Round)
         val end=Offset(start.x+width*played.coerceIn(0f,1f),center.y)
-        drawLine(Brush.horizontalGradient(listOf(accent,lerp(accent,Ivory,.3f))),start,end,line,StrokeCap.Round)
+        if(plain) {
+            // #652: Ember: white up to now, lighter from now to the seek point.
+            val nowAt=Offset(start.x+width*minOf(now,played).coerceIn(0f,1f),center.y)
+            drawLine(Ivory,start,nowAt,line,StrokeCap.Round)
+            if(played>now)drawLine(Ivory.copy(alpha=.55f),nowAt,end,line,StrokeCap.Round)
+            else if(played<now)drawLine(Ivory.copy(alpha=.55f),end,Offset(start.x+width*now.coerceIn(0f,1f),center.y),line,StrokeCap.Round)
+        } else drawLine(Brush.horizontalGradient(listOf(accent,lerp(accent,Ivory,.3f))),start,end,line,StrokeCap.Round)
         drawCircle(Ivory,radius,end)
     }
 }

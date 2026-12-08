@@ -358,7 +358,7 @@ private fun IconButton(icon: ImageVector, label: String, big: Boolean = false, m
 
 /** The progress bar. Focused, Left and Right move a preview point; OK jumps there. */
 @Composable
-internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false, down: FocusRequester? = null, thin:Boolean=false) {
+internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Modifier, cinematic:Boolean=false, down: FocusRequester? = null, thin:Boolean=false, plain:Boolean=false) {
     var focused by remember { mutableStateOf(false) }
     // #592: Left and Right seek: the point moves at once and playback jumps there a moment after the last press
     // (OK jumps straight away), so quick presses add up and the seek pictures can follow.
@@ -416,7 +416,7 @@ internal fun SeekBar(s: ControlsState, a: ControlsActions, modifier:Modifier=Mod
         contentAlignment = Alignment.CenterStart,
     ) {
         if(cinematic) {
-            CinematicTimeline(played,(s.buffered.toFloat()/dur).coerceIn(0f,1f),focused,s.accent)
+            CinematicTimeline(played,(s.buffered.toFloat()/dur).coerceIn(0f,1f),focused,s.accent,now=(s.position.toFloat()/dur).coerceIn(0f,1f),plain=plain)
             return@Box
         }
         if(thin) {
