@@ -80,13 +80,7 @@ internal fun TitleInfoSheet(
     TvDialog(close, width = 1120.dp, height = 640.dp, contentPadding = 28.dp) {
         Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Kind, then the director, who opens their page.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(kindLabel(meta.type), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    d.credits?.people.orEmpty().firstOrNull { it.isCrew && it.role?.contains("director", true) == true }?.let { director ->
-                        SheetPill(director.name.uppercase() + "  ›", accent) { onPerson(director) }
-                    }
-                }
+                // #640/#641: no kind tag or director pill up here; the director is listed under the story.
                 // #631: the logo needs a real size to load (with only a maximum it measured as nothing);
                 // the name shows when there is no logo or it cannot be loaded.
                 var logoFailed by remember(meta.logo) { mutableStateOf(false) }
@@ -156,8 +150,6 @@ internal fun TitleInfoSheet(
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
-
-private fun kindLabel(type: String) = when (type) { "movie" -> "FILM"; "anime" -> "ANIME"; else -> "SERIES" }
 
 @Composable
 private fun SheetHeading(text: String) = Text(text.uppercase(), fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
