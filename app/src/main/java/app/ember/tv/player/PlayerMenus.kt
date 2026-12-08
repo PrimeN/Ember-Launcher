@@ -165,14 +165,14 @@ private fun MenuLine(s: ControlsState, icon: ImageVector?, title: String, value:
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     TakeFocus(s, fr, focus)
-    val fg = if (focused) Color(0xFF1F1F1F) else Color.White
+    val fg = rowText(focused)
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else 18).dp))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else RowCorner).dp))
             .background(if (focused) PillFocus else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (isOk(e.key) && e.type == KeyEventType.KeyUp) onClick(); isOk(e.key) }
             .focusable()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -180,7 +180,7 @@ private fun MenuLine(s: ControlsState, icon: ImageVector?, title: String, value:
         Text(title, fontSize = 13.sp, color = fg, maxLines = 1, modifier = Modifier.weight(1f))
         if (toggle != null) MenuSwitch(toggle, focused)
         // #479: the name takes the free space; the value sits against the right edge.
-        else if (value.isNotBlank()) Text(value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp), textAlign = TextAlign.End)
+        else if (value.isNotBlank()) Text(value, fontSize = 12.sp, color = rowSoft(focused), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp), textAlign = TextAlign.End)
         if (chevron) Image(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, colorFilter = ColorFilter.tint(fg), modifier = Modifier.size(18.dp))
     }
 }
@@ -216,19 +216,19 @@ private fun ChoiceLine(label: String, chosen: Boolean, first: Boolean, compact: 
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    val fg = if (focused) Color(0xFF1F1F1F) else Color.White
+    val fg = rowText(focused)
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = if (compact) 10.dp else 0.dp).clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else 16).dp))
-            // As in Ember's menus: focus is a white pill, the chosen one is tinted with the accent.
-            .background(if (focused) PillFocus else if (chosen) LocalPlayerAccent.current.copy(alpha = 0.3f) else Color.Transparent)
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = if (compact) 10.dp else 0.dp).clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else RowCorner).dp))
+            // #650: focus is the white pill; the chosen one is marked only by its checkmark.
+            .background(if (focused) PillFocus else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e -> if (isOk(e.key) && e.type == KeyEventType.KeyUp) onClick(); isOk(e.key) }
             .focusable()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, fontSize = 13.sp, color = fg, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (chosen) Image(Icons.Outlined.Check, null, colorFilter = ColorFilter.tint(if (focused) Color(0xFF1F1F1F) else LocalPlayerAccent.current), modifier = Modifier.size(18.dp))
+        if (chosen) Image(Icons.Outlined.Check, null, colorFilter = ColorFilter.tint(fg), modifier = Modifier.size(18.dp))
     }
 }
 
@@ -283,21 +283,21 @@ private fun OptionLine(s: ControlsState, r: OptionRow, focus: Boolean, onClick: 
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     TakeFocus(s, fr, focus)
-    val fg = if (focused) Color(0xFF1F1F1F) else Color.White
+    val fg = rowText(focused)
     Column {
         Row(
-            Modifier.focusRequester(fr).fillMaxWidth().clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else 14).dp))
+            Modifier.focusRequester(fr).fillMaxWidth().clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else RowCorner).dp))
                 .background(if (focused) PillFocus else Color.Transparent)
                 .onFocusChanged { focused = it.isFocused }
                 .onKeyEvent { e -> if (isOk(e.key) && e.type == KeyEventType.KeyUp) onClick(); isOk(e.key) }
                 .focusable()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(r.title, fontSize = 13.sp, color = fg, modifier = Modifier.weight(1f), maxLines = 1)
             if (r.toggle != null) MenuSwitch(r.toggle, focused)
-            else if (r.value.isNotBlank()) Text(r.value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.padding(start = 10.dp).widthIn(max = 150.dp))
-            if (r.action == null) Image(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, colorFilter = ColorFilter.tint(if (focused) fg else Soft), modifier = Modifier.size(18.dp))
+            else if (r.value.isNotBlank()) Text(r.value, fontSize = 12.sp, color = rowSoft(focused), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.padding(start = 10.dp).widthIn(max = 150.dp))
+            if (r.action == null) Image(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, colorFilter = ColorFilter.tint(rowSoft(focused)), modifier = Modifier.size(18.dp))
         }
         if (r.toggle != null) r.note?.let { Text(it, fontSize = 12.sp, color = Soft, modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) }
         Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(Divider))
