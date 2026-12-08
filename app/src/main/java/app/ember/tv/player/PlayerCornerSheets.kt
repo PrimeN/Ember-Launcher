@@ -209,15 +209,15 @@ private fun SoundSheet(s: ControlsState, a: ControlsActions) {
     }
 }
 
-/** One choice in a sheet; #650: the one in use has a checkmark on the right. */
+/** One choice in a sheet; the one in use has a dot on the right. */
 @Composable
 private fun ChoiceRow(label: String, selected: Boolean, first: Boolean, pick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    val fg = rowText(focused)
+    val fg = if (focused) Color(0xFF1F1F1F) else Color.White
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(RowCorner.dp))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp))
             .background(if (focused) PillFocus else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
@@ -227,12 +227,12 @@ private fun ChoiceRow(label: String, selected: Boolean, first: Boolean, pick: ()
             }
             .semantics(mergeDescendants = true) { this.selected = selected; onClick { pick(); true } }
             .focusable()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, fontSize = 13.sp, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        if (selected) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Check, null, Modifier.size(16.dp), tint = fg)
+        if (selected) Box(Modifier.size(6.dp).clip(CircleShape).background(if (focused) Color(0xFF1F1F1F) else LocalPlayerAccent.current))
     }
 }
 
@@ -242,9 +242,9 @@ private fun ValueRow(title: String, value: String, first: Boolean, onClick: () -
     var focused by remember { mutableStateOf(false) }
     val fr = remember { FocusRequester() }
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    val fg = rowText(focused)
+    val fg = if (focused) Color(0xFF1F1F1F) else Color.White
     Row(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(RowCorner.dp))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp))
             .background(if (focused) PillFocus else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
@@ -253,12 +253,12 @@ private fun ValueRow(title: String, value: String, first: Boolean, onClick: () -
                 ok
             }
             .focusable()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(title, fontSize = 13.sp, color = fg, maxLines = 1, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 12.sp, color = rowSoft(focused), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, fontSize = 12.sp, color = if (focused) Color(0xFF555555) else Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

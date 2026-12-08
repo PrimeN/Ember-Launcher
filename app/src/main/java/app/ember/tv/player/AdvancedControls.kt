@@ -235,13 +235,6 @@ internal val Soft = Color(0xFFB9BDC4)
 internal val PillFocus:Color
     @Composable get()=app.ember.tv.ui.PillColor
 
-/** #650: menu rows as on Apple TV: dimmed text until focused, dark text on the focus pill. */
-internal val RowInk = Color(0xFF1F1F1F)
-internal val RowDim = Color.White.copy(alpha = .62f)
-internal fun rowText(focused: Boolean) = if (focused) RowInk else RowDim
-internal fun rowSoft(focused: Boolean) = if (focused) RowInk.copy(alpha = .6f) else Color.White.copy(alpha = .42f)
-internal val RowCorner = 12
-
 @Composable
 fun AdvancedControls(s: ControlsState, a: ControlsActions) {
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerAccent provides s.accent) {
@@ -487,7 +480,7 @@ internal fun SheetRow(label: String, first: Boolean = false, onClick: () -> Unit
     val fr = remember { FocusRequester() }
     if (first) LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     Box(
-        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(RowCorner.dp))
+        Modifier.focusRequester(fr).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp))
             .background(if (focused) PillFocus else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .onKeyEvent { e ->
@@ -496,9 +489,9 @@ internal fun SheetRow(label: String, first: Boolean = false, onClick: () -> Unit
                 ok
             }
             .focusable()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
-        Text(label, fontSize = 13.sp, color = rowText(focused), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 13.sp, color = if (focused) Color(0xFF1F1F1F) else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
