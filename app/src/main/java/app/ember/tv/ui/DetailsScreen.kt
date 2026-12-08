@@ -155,8 +155,6 @@ fun DetailsScreen(
     canRate: Boolean = false,
     myRating: Int? = null,
     onRate: (Int?) -> Unit = {},
-    /** Plays the source the Play button rules pick, whatever the Play button setting (#140). */
-    onPlayBest: (() -> Unit)? = null,
 ) {
     val meta = d.meta
     var rating by remember(meta.id) { mutableStateOf(false) }
@@ -236,18 +234,8 @@ fun DetailsScreen(
                         }
                     }
                     // #660: no "Hold OK on a source" hint here; it took room the sources need.
-                    if (d.subtitles.isNotEmpty()) {
-                        val langs = d.subtitles.map { it.lang }.distinct()
-                        Text(
-                            stringResource(R.string.ui_subtitles) + langs.take(8).joinToString(", ") + if (langs.size > 8) " and ${langs.size - 8} more" else "",
-                            color = Mute,
-                            fontSize = 13.sp,
-                        )
-                    }
-                    // An action, not a switch (#140): it never turns the Play button setting off.
-                    // #659: only when the Play button doesn't already play the best source (its setting is off).
-                    if(split && onPlayBest!=null && !playButton && (d.streams.isNotEmpty() || d.serverStreams.isNotEmpty()))
-                        GlassControl("Play best",Icons.Outlined.AutoAwesome,Modifier.testTag("play_best"),onClick=onPlayBest)
+                    // #661: no subtitle languages line.
+                    // #662: no Play best; the Play button plays the best source.
                     // #585: switch filter presets here.
                     if (sourcePresets.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Filters", color = Mute, fontSize = 13.sp)

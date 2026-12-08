@@ -229,7 +229,7 @@ class ShowcaseShotsTest {
             ModernBackdrop(title, dim = .35f)
             DetailsScreen(d = d, listState = rememberLazyListState(), saved = true, isContinue = false, onToggleSaved = {}, onRemoveContinue = {},
                 onSeason = {}, onEpisode = {}, onMoreEpisodes = {}, onPlay = {}, onPlayWith = {}, playButton = true, best = streams.first(),
-                playbackLabel = "Play", onPlayBest = {})
+                playbackLabel = "Play")
         } } }
         save("title")
     }

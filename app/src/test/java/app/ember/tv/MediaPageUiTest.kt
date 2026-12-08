@@ -40,7 +40,6 @@ class MediaPageUiTest {
     private var layout by mutableStateOf(MediaPageLayouts.MODERN)
     private var launcher by mutableStateOf(InterfaceStyles.MODERN)
     private var automatic by mutableStateOf(true)
-    private var playedBest=0
     private var details by mutableStateOf(DetailsUi(Meta(id="show",type="series",name="The Last Light",description="Explorers follow a signal through the mountains."),
         episodes=episodes,season=1,episode=episodes[0],streams=listOf(stream),addonCredits=Credits(emptyList(),"trailer")))
     private var played=0;private var trailered=0;private var saved=0;private var watched=0
@@ -59,7 +58,7 @@ class MediaPageUiTest {
                                 onToggleSaved={saved++},onRemoveContinue={},onSeason={details=details.copy(season=it)},
                                 onEpisode={details=details.copy(episode=it)},onMoreEpisodes={},onPlay={played++},onPlayWith={},
                                 onPlayTrailer={trailered++},playButton=automatic,best=details.streams.firstOrNull(),
-                                playbackLabel="Resume 24:18",onMarkWatched={watched++},onPlayBest={playedBest++})
+                                playbackLabel="Resume 24:18",onMarkWatched={watched++})
                         }
                     }
                 }}
@@ -84,21 +83,21 @@ class MediaPageUiTest {
         compose.onNodeWithText("Sources · 1 found").assertIsFocused()
     }
     @Test fun emberXEpisodeSourceAndBackRestoreTheSelectedEpisode() {
-        // #659: Play best shows only while the Play button setting is off.
-        layout=MediaPageLayouts.EMBER_X;automatic=false;show()
+        layout=MediaPageLayouts.EMBER_X;show()
         action("Episodes and playback sources").assertExists()
         click("Season 1, episode 2, Episode 2")
         compose.onNodeWithText("Sources · 1 found").assertExists()
-        // Play best plays and leaves the Play button setting alone (#140).
-        click("Play best");assertEquals(1,playedBest);assertFalse(automatic)
         compose.runOnIdle {back.onBackPressed()}
         action("Season 1, episode 2, Episode 2").assertIsFocused()
         assertEquals("e2",details.episode?.id)
     }
-    @Test fun playBestHidesWhileThePlayButtonPlaysTheBest() {
-        layout=MediaPageLayouts.EMBER_X;show();click("Season 1, episode 2, Episode 2")
+    @Test fun sourcesPanelHasNoPlayBestOrSubtitleLine() {
+        // #661/#662
+        layout=MediaPageLayouts.EMBER_X;automatic=false;details=details.copy(subtitles=listOf(app.ember.tv.data.SubtitleOption("Addon","eng","https://example.invalid/s.srt")))
+        show();click("Season 1, episode 2, Episode 2")
         compose.onNodeWithText("Sources · 1 found").assertExists()
         action("Play best").assertDoesNotExist()
+        compose.onNodeWithText("eng",substring=true).assertDoesNotExist()
     }
     @Test fun nextEpisodeUpdatesSourceContextWithoutStartingPlayback() {
         layout=MediaPageLayouts.EMBER_X;show();click("Season 1, episode 2, Episode 2")
