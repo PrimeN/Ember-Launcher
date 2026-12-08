@@ -550,8 +550,7 @@ fun DetailsScreen(
             if(filters && onSourceRules!=null) Column(Modifier.width(panelWidth).fillMaxHeight().padding(start=6.dp,end=24.dp,top=4.dp,bottom=16.dp)
                 .glassSurface(RoundedCornerShape(20.dp)).padding(12.dp)) {
                 SourceFilterContent(d.streams + d.hiddenStreams, sectionCounts, sourceRules, onSourceRules, closeFilters)
-            } else
-            Column(Modifier.width(panelWidth).fillMaxHeight().padding(start=6.dp,end=24.dp,top=4.dp,bottom=16.dp)
+            } else Column(Modifier.width(panelWidth).fillMaxHeight().padding(start=6.dp,end=24.dp,top=4.dp,bottom=16.dp)
                 .glassSurface(RoundedCornerShape(20.dp)).padding(12.dp)
                 .semantics {contentDescription="Episodes and playback sources"},verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 val hasEpisodes=d.episodes.isNotEmpty() || d.seasons.isNotEmpty()
