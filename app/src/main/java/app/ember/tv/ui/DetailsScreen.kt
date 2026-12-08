@@ -84,6 +84,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Tune
@@ -155,8 +156,12 @@ fun DetailsScreen(
     canRate: Boolean = false,
     myRating: Int? = null,
     onRate: (Int?) -> Unit = {},
+    /** #663: the Hide sources rules, edited from the sources panel's filter button. */
+    sourceRules: app.ember.tv.data.SourceRules = app.ember.tv.data.SourceRules(),
+    onSourceRules: (((app.ember.tv.data.SourceRules) -> app.ember.tv.data.SourceRules) -> Unit)? = null,
 ) {
     val meta = d.meta
+    var filters by remember(meta.id) { mutableStateOf(false) }
     var rating by remember(meta.id) { mutableStateOf(false) }
     var synopsis by remember(meta.id) { mutableStateOf(false) }
     var more by remember(meta.id) { mutableStateOf(false) }
@@ -180,6 +185,7 @@ fun DetailsScreen(
     val latestDetails by androidx.compose.runtime.rememberUpdatedState(d)
     val availability = mediaSourcePresentation(d,offers.size)
     val primaryTarget = detailsPlaybackTarget(playButton,best!=null,offers.size,availability.loading,offers.singleOrNull()?.let(offerInstalled)==true)
+    if (filters && onSourceRules != null) SourceFilterSheet(d.streams + d.hiddenStreams, sourceRules, onSourceRules) { filters = false }
     val playbackAction = detailsPlaybackPresentation(playbackLabel,primaryTarget,best,availability,offers.singleOrNull()?.name,
         if(!playButton)null else bestReason)
     var headerHeightPx by remember(meta.mediaKey()) { mutableIntStateOf(0) }
@@ -225,12 +231,23 @@ fun DetailsScreen(
                                 .onFocusChanged {sourcesHeadingFocused=it.isFocused}.focusable()
                                 .border(if(sourcesHeadingFocused)2.dp else 0.dp,if(sourcesHeadingFocused)Ring else Color.Transparent,RoundedCornerShape(8.dp))
                                 .padding(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // #663: filters beside refresh; a dot when some are on.
+                        if (onSourceRules != null && (d.streams.isNotEmpty() || d.hiddenStreams.isNotEmpty())) Focusable(onClick = { filters = true },
+                            modifier = Modifier.size(42.dp).semantics { contentDescription = "Filter sources" }, radius = TvTokens.Shape.Pill,
+                            container = Wash, focusedContainer = PillColor, focusedContent = OnPillColor, outline = false) {
+                            Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.FilterList, contentDescription = null, modifier = Modifier.size(22.dp))
+                                if (sourceRules.active) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Ring))
+                            }
+                        }
                         if (hasAddons) Focusable(onClick = onRetrySources,
                             modifier = Modifier.size(42.dp).semantics { contentDescription = "Refresh sources" }, radius = TvTokens.Shape.Pill,
                             container = Wash, focusedContainer = PillColor, focusedContent = OnPillColor, outline = false) {
                             Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(22.dp))
                             }
+                        }
                         }
                     }
                     // #660: no "Hold OK on a source" hint here; it took room the sources need.

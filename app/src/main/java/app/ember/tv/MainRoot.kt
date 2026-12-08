@@ -389,6 +389,8 @@ private fun RootContent(
                         sourcePresets = vm.sourceFormat.sourcePresets.map { it.name },
                         activeSourcePreset = vm.sourceFormat.activePreset,
                         onSourcePreset = vm.sourceFormat::applyPreset,
+                        sourceRules = vm.sourceFormat.sourceRules,
+                        onSourceRules = vm.sourceFormat::updateSourceRules,
                         badgesFor = vm.sourceFormat::badgesFor,
                         hiddenBadgeCategories = vm.sourceFormat.activeBadgeCategoriesOff,
                         onPlayTrailer = onPlayTrailer,
