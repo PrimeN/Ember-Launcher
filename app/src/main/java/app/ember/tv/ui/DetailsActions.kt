@@ -7,7 +7,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -146,11 +145,6 @@ internal fun DetailsActionButton(
             }
         }
     }
-}
-
-@Composable
-internal fun DetailsBackButton(modifier:Modifier=Modifier,onBack:()->Unit) {
-    DetailsActionButton("Back to browsing",Icons.AutoMirrored.Outlined.ArrowBack,width=42.dp,modifier=modifier,onClick=onBack)
 }
 
 /** Play and Trailer lead a single action strip; icon actions follow on the right. */

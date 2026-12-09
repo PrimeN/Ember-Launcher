@@ -337,7 +337,6 @@ private fun RootContent(
         BackHandler { vm.closeDetails() }
         val navigation = app.ember.tv.ui.LocalNavigationFocus.current!!
         val detailsFocus = navigation.page("details")
-        val backFocus = remember {androidx.compose.ui.focus.FocusRequester()}
         val mediaLayout = vm.look.mediaPageLayout
         val detailsListState = remember(d.meta.mediaKey(), mediaLayout) { androidx.compose.foundation.lazy.LazyListState() }
         val detailsDim by remember(detailsListState) { derivedStateOf {
@@ -359,15 +358,15 @@ private fun RootContent(
             } else app.ember.tv.ui.ModernBackdrop(d.meta,dim=detailsDim,backgroundColor=detailsBackground,heightFraction=1f)
             app.ember.tv.ui.MediaPageRightFade(detailsBackground)
             Column(Modifier.fillMaxSize().sceneEnter("details:${d.meta.mediaKey()}")) {
-                Box(Modifier.fillMaxWidth().padding(start=TvTokens.Space.Page.dp,end=TvTokens.Space.Page.dp,top=12.dp,bottom=4.dp)) {
-                    app.ember.tv.ui.DetailsBackButton(Modifier.focusRequester(backFocus)
-                        .focusProperties {down=navigation.content("details")},vm::closeDetails)
-                    if(mediaLayout != app.ember.tv.data.MediaPageLayouts.MODERN)app.ember.tv.ui.EmberLogo(28.dp,
-                        androidx.compose.ui.graphics.Color.White, Modifier.align(androidx.compose.ui.Alignment.CenterEnd))
-                }
+                // #683: no on-screen Back; every remote has one.
+                if(mediaLayout != app.ember.tv.data.MediaPageLayouts.MODERN)
+                    Box(Modifier.fillMaxWidth().padding(start=TvTokens.Space.Page.dp,end=TvTokens.Space.Page.dp,top=12.dp,bottom=4.dp)) {
+                        app.ember.tv.ui.EmberLogo(28.dp,
+                            androidx.compose.ui.graphics.Color.White, Modifier.align(androidx.compose.ui.Alignment.CenterEnd))
+                    }
                 Box(Modifier.fillMaxWidth().weight(1f).detailsFocusGroup(detailsFocus,
                     restore={runCatching {navigation.preferred("details")?.requestFocus()==true}.getOrDefault(false)},
-                    back={runCatching {backFocus.requestFocus()}.getOrDefault(false)})) {
+                    back={true})) {
                     androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides "details") {
                     LaunchedEffect(d.meta.id) { vm.loadMyRating(d.meta) }
                     DetailsScreen(

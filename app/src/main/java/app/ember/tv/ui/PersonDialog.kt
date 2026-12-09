@@ -18,7 +18,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Place
@@ -126,7 +125,6 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Ink.copy(alpha=0.6f),Ink))))
                 }
                 Column(Modifier.fillMaxSize().padding(horizontal=40.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    ToolbarIcon(stringResource(R.string.ui_close),Icons.AutoMirrored.Outlined.ArrowBack,onClick=close)
                     Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(28.dp)) {
                         PersonSide(person,page,photo,titles,Modifier.width(300.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
