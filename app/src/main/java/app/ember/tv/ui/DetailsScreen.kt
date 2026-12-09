@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -449,7 +450,12 @@ fun DetailsScreen(
             // #668: the glass view opens on the logo (or the title), centred.
             if(heroPage)item(key="glassTitle") {
                 // #680: tight to the content below; the logo keeps its size, a name takes only its own height.
-                Box(Modifier.fillMaxWidth().offset(y=(-8).dp),contentAlignment=Alignment.Center) {
+                // #682: the logo keeps its size but gives back the room above (the list's top padding) and
+                // most of the gap below, so the seasons sit right under it.
+                Box(Modifier.fillMaxWidth().layout { m, c ->
+                    val p = m.measure(c); val top = 8.dp.roundToPx(); val bottom = 14.dp.roundToPx()
+                    layout(p.width, (p.height - top - bottom).coerceAtLeast(0)) { p.place(0, -top) }
+                },contentAlignment=Alignment.Center) {
                     // #669: centred across the page and larger.
                     DetailsHeroTitle(meta,largeText,Modifier.fillMaxWidth(),centered=true,logoHeight=96.dp)
                 }
