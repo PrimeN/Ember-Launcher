@@ -160,7 +160,8 @@ private fun PersonSide(person:Person,page:ExploreRepository.PersonPage?,photo:St
                 Text(page?.name?.takeIf {it.isNotBlank()} ?: person.name,fontSize=24.sp,lineHeight=28.sp,fontWeight=FontWeight.Bold,maxLines=3,overflow=TextOverflow.Ellipsis)
                 val roles=page?.roles.orEmpty()
                 if(roles.isNotEmpty())Text(roles.joinToString(" • "),color=Mute,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                person.role?.takeIf {it.isNotBlank()}?.let {Text(if(person.isCrew)it else "as $it",color=Mute,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)}
+                // #685: a crew job already in the roles above isn't repeated.
+                person.role?.takeIf {it.isNotBlank() && !(person.isCrew && roles.any {r->r.equals(it.trim(),ignoreCase=true)})}?.let {Text(if(person.isCrew)it else "as $it",color=Mute,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)}
             }
         }
         if(page!=null) {

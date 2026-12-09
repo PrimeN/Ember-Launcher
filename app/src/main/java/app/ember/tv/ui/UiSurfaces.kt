@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +72,8 @@ internal fun TvDialog(
             val surface=if(glassSurface) Modifier.glassSurface(shape,panel=true)
                 else Modifier.background(Panel,shape)
             CompositionLocalProvider(LocalContentColor provides Fg) {
-                Column(modifier.guardOpeningPress().width(size.first).heightIn(max=size.second).onGloballyPositioned {panelBounds=it.boundsInRoot()}.then(surface)
+                // #688: no Close button; the remote's Back closes it, and TalkBack's dismiss does too.
+                Column(modifier.guardOpeningPress().semantics {this.dismiss(action={dismiss();true})}.width(size.first).heightIn(max=size.second).onGloballyPositioned {panelBounds=it.boundsInRoot()}.then(surface)
                     .then(if(scrollContent)Modifier.verticalScroll(rememberMenuScrollState()) else Modifier).padding(contentPadding),
                     horizontalAlignment=horizontalAlignment,verticalArrangement=Arrangement.spacedBy(TvTokens.Space.M.dp),content=content)
             }

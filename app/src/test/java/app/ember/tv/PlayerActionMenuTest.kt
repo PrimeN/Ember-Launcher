@@ -34,7 +34,7 @@ class PlayerActionMenuTest {
             PlayerActionMenu("Queue",listOf(PlayerDialogAction("Episode with a long descriptive title",selected=true){}),null,{closed++})
         }}
         compose.onNodeWithContentDescription("Episode with a long descriptive title").assertIsSelected()
-        compose.onNodeWithContentDescription("Close").performSemanticsAction(SemanticsActions.OnClick) {it()}
+        compose.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss){it()}
         assertEquals(1,closed)
     }
 }

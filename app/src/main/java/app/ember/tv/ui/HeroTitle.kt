@@ -22,6 +22,7 @@ import androidx.tv.material3.Text
 import app.ember.tv.data.Meta
 import app.ember.tv.data.PosterConfig
 import app.ember.tv.data.Posters
+import app.ember.tv.data.mediaKey
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 
@@ -36,17 +37,20 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     val place = if (centered) Alignment.Center else Alignment.CenterStart
     // #681: a saved logo address can stop working (Continue watching keeps the one from when you played it);
     // try it, then TMDB/fanart's, then the public logo service, before showing the name.
-    var storedFailed by remember(meta.logo) { mutableStateOf(false) }
+    var storedFailed by remember(meta.mediaKey(), meta.logo) { mutableStateOf(false) }
     val decoration = rememberHeroDecoration(meta, force = storedFailed)
     val server = app.ember.tv.mediaserver.ServerRef.of(meta) != null
     val logos = remember(meta.logo, decoration.logo, meta.imdb, server) {
         listOfNotNull(meta.logo?.takeIf { it.isNotBlank() }, decoration.logo?.takeIf { it.isNotBlank() },
             if (server) null else Posters.logoUrl(meta.copy(logo = null), PosterConfig())).distinct()
     }
-    var attempt by remember(logos) { androidx.compose.runtime.mutableIntStateOf(0) }
-    val logo = logos.getOrNull(attempt)
+    // #684: a logo that has loaded stays (a later lookup doesn't swap it), and an address that failed isn't tried again.
+    val title = meta.mediaKey()
+    val broken = remember(title) { androidx.compose.runtime.mutableStateListOf<String>() }
+    var shown by remember(title) { mutableStateOf<String?>(null) }
+    val logo = shown?.takeIf { it in logos } ?: logos.firstOrNull { it !in broken }
     var loaded by remember(logo) { mutableStateOf(false) }
-    var failed by remember(logo) { mutableStateOf(false) }
+    val failed = logo == null && logos.isNotEmpty()
     val context = LocalContext.current
     val request = remember(context,logo) { logo?.let { ImageRequest.Builder(context).data(it).size(720,220).allowRgb565(false).build() } }
     val font = if(details) { if(largeText)TvTokens.Type.DetailsLarge else TvTokens.Type.Details } else if(expanded)TvTokens.Type.HeroExpanded else TvTokens.Type.Hero
@@ -62,7 +66,7 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
         if(request!=null && !failed)Box(Modifier.matchParentSize(),contentAlignment=place) {
             AsyncImage(request,null,contentScale=ContentScale.Fit,alignment=place,
                 modifier=Modifier.widthIn(max=if(logoHeight!=null)logoHeight*4.5f else if(expanded)400.dp else 360.dp).fillMaxSize().alpha(if(loaded)1f else 0f),
-                onSuccess={loaded=true},onError={loaded=false;if(logo==meta.logo)storedFailed=true;if(attempt<logos.lastIndex)attempt++ else failed=true})
+                onSuccess={loaded=true;shown=logo},onError={loaded=false;if(logo==meta.logo)storedFailed=true;if(logo!=null && logo !in broken)broken+=logo})
         }
     }
 }

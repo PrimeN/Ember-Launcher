@@ -54,6 +54,9 @@ object PlayPicker {
         }
     }
 
+    /** A copy on your own media server (#689). */
+    fun owned(s: StreamOption): Boolean = !s.serverRef.isNullOrBlank() || s.serverPlayback != null
+
     /** The source the Play button plays, or null when none meets the rules. */
     fun pick(addonSources: List<StreamOption>, serverSources: List<StreamOption>, r: PlayRules): StreamOption? {
         val maxRank = Quality.rank(r.maxQuality).takeIf { it > 0 } ?: 4
@@ -61,9 +64,11 @@ object PlayPicker {
         val excludedCodecs = r.avoidCodecs.mapTo(hashSetOf(), ::codecKey)
         fun ok(s: StreamOption): Boolean {
             if(s.url.isNullOrBlank() && s.infoHash.isNullOrBlank() && s.serverRef.isNullOrBlank() && s.serverPlayback==null)return false
-            if (s.qualityRank > maxRank) return false
+            // #689: your own copy is favoured; the quality and size limits are for streams, not your server.
+            val own = owned(s)
+            if (!own && s.qualityRank > maxRank) return false
             if (excludedCodecs.isNotEmpty() && s.codec.isNotBlank() && codecKey(s.codec) in excludedCodecs) return false
-            if (r.maxSizeGb > 0 && (s.sizeGb ?: 0.0) > r.maxSizeGb) return false
+            if (!own && r.maxSizeGb > 0 && (s.sizeGb ?: 0.0) > r.maxSizeGb) return false
             if (r.readyOnly && s.kind == SourceKind.UNCACHED) return false
             if (languageScore(s, r.language) == 0) return false
             return true

@@ -5,10 +5,16 @@ import app.ember.tv.data.StreamOption
 
 internal enum class DetailsPlaybackTarget { SOURCE, SERVICE, CHOOSE }
 /** Keep the primary action present, including when automatic source choice is switched off. */
-internal fun detailsPlaybackTarget(automatic:Boolean,best:Boolean,offers:Int,loading:Boolean,serviceInstalled:Boolean=true):DetailsPlaybackTarget = when {
+/**
+ * #689: your own server's copy first, then a streaming service you have installed, then the best addon stream.
+ * [serviceInstalled] means one of the [offers] can open here.
+ */
+internal fun detailsPlaybackTarget(automatic:Boolean,best:Boolean,offers:Int,loading:Boolean,serviceInstalled:Boolean=true,
+    bestOwned:Boolean=false):DetailsPlaybackTarget = when {
     !automatic -> DetailsPlaybackTarget.CHOOSE
+    best && bestOwned -> DetailsPlaybackTarget.SOURCE
+    offers>0 && serviceInstalled -> DetailsPlaybackTarget.SERVICE
     best -> DetailsPlaybackTarget.SOURCE
-    offers==1 && !loading && serviceInstalled -> DetailsPlaybackTarget.SERVICE
     else -> DetailsPlaybackTarget.CHOOSE
 }
 

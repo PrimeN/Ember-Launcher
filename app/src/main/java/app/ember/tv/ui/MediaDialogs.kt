@@ -34,15 +34,17 @@ fun MediaDialog(title: String, close: () -> Unit, resizeForKeyboard: Boolean = f
     /** #204: editors and pickers with tiles, cards or many choices take the TV's width instead of a narrow column. */
     wide: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     TvDialog(close,width=if(wide)MenuSizing.WIDE_DIALOG else 600.dp,height=if(wide)MenuSizing.WIDE_DIALOG_HEIGHT else 540.dp,resizeForKeyboard=resizeForKeyboard) {
-        val first = remember { FocusRequester() }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DialogHeading(title, Modifier.weight(1f))
-            ToolbarIcon(androidx.compose.ui.res.stringResource(app.ember.tv.R.string.ui_close), Icons.Outlined.Close, Modifier.focusRequester(first), onClick = close)
-        }
+        // #688: no Close button; the remote's Back closes it.
+        DialogHeading(title, Modifier.fillMaxWidth())
         Column(Modifier.weight(1f, fill = !scrollBody).then(if (scrollBody) Modifier.verticalScroll(rememberMenuScrollState()) else Modifier),
             verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 
-        LaunchedEffect(Unit) { if (initialFocus == null || !runCatching { initialFocus.requestFocus() }.getOrDefault(false)) first.requestFocus() }
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        LaunchedEffect(Unit) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (initialFocus == null || !runCatching { initialFocus.requestFocus() }.getOrDefault(false))
+                focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+        }
     }
 }
 

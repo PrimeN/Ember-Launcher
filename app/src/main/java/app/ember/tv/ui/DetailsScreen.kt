@@ -195,8 +195,10 @@ fun DetailsScreen(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val latestDetails by androidx.compose.runtime.rememberUpdatedState(d)
     val availability = mediaSourcePresentation(d,offers.size)
-    val primaryTarget = detailsPlaybackTarget(playButton,best!=null,offers.size,availability.loading,offers.singleOrNull()?.let(offerInstalled)==true)
-    val playbackAction = detailsPlaybackPresentation(playbackLabel,primaryTarget,best,availability,offers.singleOrNull()?.name,
+    val service = offers.firstOrNull(offerInstalled)
+    val primaryTarget = detailsPlaybackTarget(playButton,best!=null,offers.size,availability.loading,service!=null,
+        best?.let(app.ember.tv.data.PlayPicker::owned)==true)
+    val playbackAction = detailsPlaybackPresentation(playbackLabel,primaryTarget,best,availability,service?.name,
         if(!playButton)null else bestReason)
     var headerHeightPx by remember(meta.mediaKey()) { mutableIntStateOf(0) }
     var headerActionsFocused by remember(meta.mediaKey()) { mutableStateOf(false) }
@@ -423,7 +425,7 @@ fun DetailsScreen(
                         }
                         val playPrimary: () -> Unit = {when(primaryTarget) {
                                 DetailsPlaybackTarget.SOURCE -> best?.let(onPlay)
-                                DetailsPlaybackTarget.SERVICE -> offers.singleOrNull()?.let(onOpenOffer)
+                                DetailsPlaybackTarget.SERVICE -> service?.let(onOpenOffer)
                                 DetailsPlaybackTarget.CHOOSE -> scope.launch {
                                     panelSources=true
                                     repeat(2) {
@@ -469,13 +471,15 @@ fun DetailsScreen(
             if (d.seasons.size > 1) {
                 item(key = "seasons") {
                     Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) {
-                        Section(stringResource(R.string.ui_season)) {
+                        val seasonRow: @Composable () -> Unit = {
                             LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
                                 items(d.seasons, key = { it }) { s ->
                                     Chip(stringResource(R.string.ui_season_n, s), selected = s == d.season) { onSeason(s) }
                                 }
                             }
                         }
+                        // #687: the Ember page's buttons already say "Season n"; no heading above them.
+                        if (heroPage) seasonRow() else Section(stringResource(R.string.ui_season)) { seasonRow() }
                     }
                 }
             }
@@ -490,10 +494,8 @@ fun DetailsScreen(
                     Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) {
                         Section(
                             stringResource(R.string.ui_episodes),
-                            listOfNotNull(
-                                d.episode?.let { "Showing sources for S${it.season} · E${it.episode}" },
-                                d.metaSources.takeIf { it.isNotEmpty() }?.let { "Details from " + it.joinToString(" and ") },
-                            ).joinToString(" · ").ifBlank { null },
+                            // #686: only when the episode playing from here is in another season than the one shown.
+                            d.episode?.takeIf { it.season != d.season }?.let { "Showing sources for S${it.season} · E${it.episode}" },
                         ) {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val episodeWidth=CardSizes.width(maxWidth,if(largeText)3.25f else 5.25f,14.dp,14.dp)

@@ -135,7 +135,7 @@ class SearchCanvasTest {
         show();compose.onNodeWithTag("search_count").assertTextEquals("2 results")
         click("search_filters")
         compose.onNodeWithText("Combine duplicates").performSemanticsAction(SemanticsActions.OnClick){it()}
-        compose.onNodeWithContentDescription("Close").performSemanticsAction(SemanticsActions.OnClick){it()}
+        compose.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss){it()}
         compose.onNodeWithTag("search_count").assertTextEquals("1 result")
         compose.onNodeWithText("2025 · A · B").assertExists()
     }

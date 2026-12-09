@@ -55,6 +55,12 @@ class PlayPickerTest {
         assertNull(PlayPicker.pick(listOf(s("t", "4K", url = null)), emptyList(), PlayRules()))
     }
 
+    @Test fun ownServerCopyIgnoresStreamQualityAndSizeLimits() {
+        val addon = listOf(s("addon", "FHD"))
+        val server = listOf(s("plex", "4K", server = "plex|1|2"))
+        assertEquals("plex", PlayPicker.pick(addon, server, PlayRules(maxQuality = "FHD", maxSizeGb = 1))?.name)
+    }
+
     @Test fun serverFirst() {
         val addon = listOf(s("addon", "4K", hdr = "DV"))
         val server = listOf(s("plex", "4K", server = "plex|1|2"))
