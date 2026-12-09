@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import app.ember.tv.data.Person
@@ -447,9 +448,10 @@ fun DetailsScreen(
             }
             // #668: the glass view opens on the logo (or the title), centred.
             if(heroPage)item(key="glassTitle") {
-                Box(Modifier.fillMaxWidth().padding(top=16.dp,bottom=4.dp),contentAlignment=Alignment.Center) {
+                // #680: tight to the content below; the logo keeps its size, a name takes only its own height.
+                Box(Modifier.fillMaxWidth().offset(y=(-8).dp),contentAlignment=Alignment.Center) {
                     // #669: centred across the page and larger.
-                    DetailsHeroTitle(meta,largeText,Modifier.fillMaxWidth(),centered=true,logoHeight=120.dp)
+                    DetailsHeroTitle(meta,largeText,Modifier.fillMaxWidth(),centered=true,logoHeight=96.dp)
                 }
             }
 

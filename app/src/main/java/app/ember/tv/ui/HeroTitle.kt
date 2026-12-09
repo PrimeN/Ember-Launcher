@@ -41,7 +41,8 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     val request = remember(context,logo) { logo?.let { ImageRequest.Builder(context).data(it).size(720,220).allowRgb565(false).build() } }
     val font = if(details) { if(largeText)TvTokens.Type.DetailsLarge else TvTokens.Type.Details } else if(expanded)TvTokens.Type.HeroExpanded else TvTokens.Type.Hero
     val line = if(details)42 else if(expanded)44 else 34
-    val height = logoHeight ?: if(isEmberX && details)60.dp else if(details || expanded)78.dp else 64.dp
+    // #680: a bigger logo box only while there is a logo to show; a name takes its own height.
+    val height = if (logoHeight != null && (request == null || failed)) 0.dp else logoHeight ?: if(isEmberX && details)60.dp else if(details || expanded)78.dp else 64.dp
     Box(modifier.fillMaxWidth().heightIn(min=height).semantics { contentDescription=meta.name }, contentAlignment=place) {
         Text(meta.name, fontSize=font.sp, lineHeight=line.sp, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
             maxLines=if(details && largeText)3 else 2, overflow=TextOverflow.Ellipsis, color=Fg,
