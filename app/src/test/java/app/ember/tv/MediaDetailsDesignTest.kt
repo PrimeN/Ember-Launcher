@@ -22,7 +22,8 @@ class MediaDetailsDesignTest {
         assertEquals("Play",ResumeAction.buttonLabel(3_590_000L to 3_600_000L,null))
     }
     @Test fun automaticPreferenceAndPendingSourcesKeepPrimaryPlaybackPredictable() {
-        assertEquals(DetailsPlaybackTarget.SERVICE,detailsPlaybackTarget(true,true,1,true))
+        assertEquals(DetailsPlaybackTarget.CHOOSE,detailsPlaybackTarget(true,true,1,true))
+        assertEquals(DetailsPlaybackTarget.SERVICE,detailsPlaybackTarget(true,true,1,false))
         assertEquals(DetailsPlaybackTarget.SOURCE,detailsPlaybackTarget(true,true,1,true,bestOwned=true))
         assertEquals(DetailsPlaybackTarget.SOURCE,detailsPlaybackTarget(true,true,1,false,serviceInstalled=false))
         assertEquals(DetailsPlaybackTarget.CHOOSE,detailsPlaybackTarget(false,true,1,false))

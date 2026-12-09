@@ -13,7 +13,8 @@ internal fun detailsPlaybackTarget(automatic:Boolean,best:Boolean,offers:Int,loa
     bestOwned:Boolean=false):DetailsPlaybackTarget = when {
     !automatic -> DetailsPlaybackTarget.CHOOSE
     best && bestOwned -> DetailsPlaybackTarget.SOURCE
-    offers>0 && serviceInstalled -> DetailsPlaybackTarget.SERVICE
+    // While sources are still coming in, a copy on your server may yet turn up; wait before choosing a service.
+    offers>0 && serviceInstalled -> if(loading) DetailsPlaybackTarget.CHOOSE else DetailsPlaybackTarget.SERVICE
     best -> DetailsPlaybackTarget.SOURCE
     else -> DetailsPlaybackTarget.CHOOSE
 }
