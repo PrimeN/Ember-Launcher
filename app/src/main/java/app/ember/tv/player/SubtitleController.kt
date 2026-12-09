@@ -225,9 +225,9 @@ class SubtitleController(
             status = "Could not load that subtitle. Try another one."; runCatching { onChange() }
         }) {
             for (s in listOf(c) + tries) {
-                val got = Subtitles.download(s,query)
+                val got = Subtitles.download(s,query) { reason -> if (why == null) why = reason }
                 ensureActive()
-                if (got == null) { if (why == null) why = Subtitles.lastFailure; continue }
+                if (got == null) continue
                 if (why == null && got.second in setOf("unknown", "bitmap")) why = "the file is not a text subtitle"
                 var loaded: String? = null
                 // #256: a file the player or the drawing engine cannot take moves on to the next one instead of

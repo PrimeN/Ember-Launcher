@@ -396,23 +396,24 @@ object Subtitles {
 
     // ---- download ----
 
-    /** #625: why the last [download] gave nothing, in a few words for the subtitle sheet. */
-    @Volatile var lastFailure: String? = null; private set
-
     /** Downloads a subtitle as UTF-8 text, unzipping and fixing the encoding. Call off the main thread. */
-    suspend fun download(s: SubtitleCandidate, target: Query? = null): Pair<String,String>? = kotlinx.coroutines.coroutineScope {
-        lastFailure = null
+    suspend fun download(s: SubtitleCandidate, target: Query? = null,
+        /** #625/#675: why this download gave nothing, in a few words for the subtitle sheet. */
+        failed: (String) -> Unit = {}): Pair<String,String>? = kotlinx.coroutines.coroutineScope {
+        var lastFailure: String? = null
         try {
-            val url = s.url ?: s.fileId?.let { resolveOpenSubsCom(it) } ?: run { lastFailure = "no download link"; return@coroutineScope null }
+            val url = s.url ?: s.fileId?.let { resolveOpenSubsCom(it) } ?: run { failed("no download link"); return@coroutineScope null }
             // #625: some subtitle hosts refuse unknown players; a second try uses a browser's name.
             var bytes: ByteArray? = null
             for (agent in listOf(Net.USER_AGENT, BROWSER_AGENT)) {
                 val call = http.newCall(Request.Builder().url(url).header("User-Agent", agent).build())
                 var tries = 0
+                var refused = false
                 while (true) {
                     var limited = false
                     bytes = withResponse(call.clone()) { response ->
                         limited = response.code == 429
+                        refused = response.code == 403 || response.code == 429
                         if (!response.isSuccessful) { lastFailure = "the server answered ${response.code}"; null }
                         else withContext(Dispatchers.IO) { response.body.byteStream().use { SubtitleFiles.read(it) } }
                     }
@@ -425,21 +426,24 @@ object Subtitles {
                 // #642: a web page in place of the file (a block or limit page) counts as a failed download.
                 bytes?.let(SubtitleFiles::webPage)?.let { title ->
                     lastFailure = "the site sent a web page" + (if (title.isNotEmpty()) " (\"$title\")" else "") + " instead of the file"
+                    refused = true
                     bytes = null
                 }
                 if (bytes != null) break
+                // #674: asking again as a browser only helps when the site refused the app.
+                if (!refused) break
             }
-            val got = bytes ?: return@coroutineScope null
+            val got = bytes ?: run { lastFailure?.let(failed); return@coroutineScope null }
             val (name, raw) = if (s.zipped || SubtitleFiles.isZip(got)) SubtitleFiles.archive(got, SubtitleFiles.Target(target?.release ?: s.release,target?.season,target?.episode,s.lang))
-                ?: run { lastFailure = "nothing usable in the archive"; return@coroutineScope null } else url.substringAfterLast('/') to got
+                ?: run { failed("nothing usable in the archive"); return@coroutineScope null } else url.substringAfterLast('/') to got
             val text = decode(raw,s.lang)
             text to SubtitleFiles.format(name,text.toByteArray(Charsets.UTF_8))
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         // #256: an archive or file too large to read is skipped like any other bad download.
-        catch (e: java.net.UnknownHostException) { lastFailure = "the subtitle site could not be reached (a DNS or ad blocker?)"; null }
-        catch (e: java.io.IOException) { lastFailure = "the download failed (${e.javaClass.simpleName})"; null }
+        catch (e: java.net.UnknownHostException) { failed("the subtitle site could not be reached (a DNS or ad blocker?)"); null }
+        catch (e: java.io.IOException) { failed("the download failed (${e.javaClass.simpleName})"); null }
         // #645: names what went wrong, so a failure that keeps happening can be traced.
-        catch (e: Throwable) { lastFailure = "the file could not be read (${failureName(e)})"; null }
+        catch (e: Throwable) { failed("the file could not be read (${failureName(e)})"); null }
     }
 
     internal fun failureName(e: Throwable): String =

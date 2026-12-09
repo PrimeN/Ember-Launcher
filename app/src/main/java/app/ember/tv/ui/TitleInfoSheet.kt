@@ -78,6 +78,15 @@ internal fun TitleInfoSheet(
     val first = remember { FocusRequester() }
     // #618: sized to fit a 960×540 TV screen. #634: no scrolling; the logo gives up height so all of it fits.
     TvDialog(close, width = 1120.dp, height = 640.dp, contentPadding = 28.dp) {
+        // #670: with no title button and no extras, focus still lands inside, on the first thing that takes it
+        // (this runs inside the dialog, so it moves the dialog's own focus).
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        LaunchedEffect(Unit) {
+            if (runCatching { first.requestFocus() }.isFailure) {
+                androidx.compose.runtime.withFrameNanos { }
+                focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+            }
+        }
         Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // #640/#641: no kind tag or director pill up here; the director is listed under the story.
@@ -119,7 +128,11 @@ internal fun TitleInfoSheet(
                 }
             }
             // #623: the age rating, then the parents guide, in matching cards.
-            val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() }
+            // #676: from TMDB when the addon gives none.
+            val fetched by androidx.compose.runtime.produceState<String?>(null, meta.tmdbId, meta.imdb) {
+                if (meta.ageRating.isNullOrBlank()) value = app.ember.tv.tracker.Tmdb.ageRating(meta.type == "movie", meta.tmdbId, meta.imdb)
+            }
+            val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() } ?: fetched
             val guide = d.parentsGuide.orEmpty()
             if (rating != null || guide.isNotEmpty()) Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rating?.let { AgeRatingBox(it, Modifier.fillMaxWidth()) }
@@ -148,7 +161,6 @@ internal fun TitleInfoSheet(
             }
         }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
 
 @Composable

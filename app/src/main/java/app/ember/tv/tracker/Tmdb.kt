@@ -39,6 +39,41 @@ object Tmdb {
      * Directors (or a series' creators), the top ten cast with photos, and the best YouTube trailer.
      * Finds the TMDB title from [tmdbId], or from [imdbId] when that is all there is.
      */
+    private suspend fun idFor(movie: Boolean, tmdbId: Long?, imdbId: String?): Long? = tmdbId ?: imdbId?.let { imdb ->
+        Http.metadata("https://api.themoviedb.org/3/find/$imdb?api_key=$key&external_source=imdb_id")
+            .arr(if (movie) "movie_results" else "tv_results").list().firstOrNull().long("id")
+    }
+
+    /** #676: the age rating (PG-13, TV-MA…) for your country, else the US one. */
+    suspend fun ageRating(movie: Boolean, tmdbId: Long?, imdbId: String?): String? {
+        if (!available) return null
+        return runCatching {
+            val id = idFor(movie, tmdbId, imdbId) ?: return null
+            val region = java.util.Locale.getDefault().country.ifBlank { "US" }
+            val results = if (movie) Http.metadata("https://api.themoviedb.org/3/movie/$id/release_dates?api_key=$key").arr("results").list()
+                else Http.metadata("https://api.themoviedb.org/3/tv/$id/content_ratings?api_key=$key").arr("results").list()
+            fun forCountry(c: String) = results.firstOrNull { it.str("iso_3166_1") == c }?.let { r ->
+                if (movie) r.arr("release_dates").list().mapNotNull { it.str("certification")?.trim()?.takeIf(String::isNotEmpty) }.firstOrNull()
+                else r.str("rating")?.trim()?.takeIf(String::isNotEmpty)
+            }
+            forCountry(region) ?: forCountry("US")
+        }.getOrNull()
+    }
+
+    /** #677: YouTube trailers, teasers and clips, trailers first. */
+    suspend fun videos(movie: Boolean, tmdbId: Long?, imdbId: String?): List<Pair<String, String>> {
+        if (!available) return emptyList()
+        return runCatching {
+            val id = idFor(movie, tmdbId, imdbId) ?: return emptyList()
+            val order = listOf("Trailer", "Teaser", "Clip", "Featurette")
+            Http.metadata("https://api.themoviedb.org/3/${if (movie) "movie" else "tv"}/$id/videos?api_key=$key").arr("results").list()
+                .filter { it.str("site") == "YouTube" && (it.str("type") ?: "") in order && !it.str("key").isNullOrBlank() }
+                .sortedBy { order.indexOf(it.str("type") ?: "") }
+                .map { it.str("key")!! to (it.str("name") ?: it.str("type")!!) }
+                .distinctBy { it.first }.take(12)
+        }.getOrDefault(emptyList())
+    }
+
     /** #637: an episode's directors and writers, from TMDB's episode page. */
     suspend fun episodeCrew(tmdbId: Long?, imdbId: String?, season: Int, episode: Int): List<app.ember.tv.data.Person> {
         if (!available) return emptyList()

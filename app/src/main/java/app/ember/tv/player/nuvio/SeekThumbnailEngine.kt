@@ -373,8 +373,9 @@ object SeekThumbnails {
             // strip asks for three spots together, and a single shared timer left two of them on the nearest stand-in.
             if (diskLoadsInFlight.size >= MAX_DISK_LOADS || !cache.hasDisk(bucket) || !diskLoadsInFlight.add(bucket)) return
             scope.launch {
-                val bmp = withContext(Dispatchers.IO) { cache.readDisk(bucket) }
-                diskLoadsInFlight.remove(bucket)
+                // Ember #671: the slot is given back even when the read fails or is cancelled.
+                val bmp = try { withContext(Dispatchers.IO) { runCatching { cache.readDisk(bucket) }.getOrNull() } }
+                    finally { diskLoadsInFlight.remove(bucket) }
                 if (bmp != null) {
                     cache.putMem(bucket, bmp)
                     tick.intValue++

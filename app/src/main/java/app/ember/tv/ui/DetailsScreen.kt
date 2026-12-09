@@ -438,7 +438,10 @@ fun DetailsScreen(
 
                     }
                     // #668: a small arrow: there is more below.
-                    if(heroPage)Icon(Icons.Outlined.KeyboardArrowDown,contentDescription=null,tint=Color.White.copy(alpha=.8f),
+                    // #678: only when something lies below.
+                    val more=d.episodes.isNotEmpty() || d.seasons.isNotEmpty() || !d.credits?.people.isNullOrEmpty() || d.related!=null ||
+                        d.credits?.trailer!=null || d.streams.isNotEmpty() || d.hiddenStreams.isNotEmpty() || d.serverStreams.isNotEmpty() || offers.isNotEmpty() || d.loadingStreams
+                    if(heroPage && more)Icon(Icons.Outlined.KeyboardArrowDown,contentDescription=null,tint=Color.White.copy(alpha=.8f),
                         modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp).size(30.dp))
                 }
             }
@@ -676,6 +679,11 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
     val collection by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=related?.let {filter(it.collection)}.orEmpty()}
     val similarAll by produceState(emptyList<app.ember.tv.data.Meta>(),related) {value=related?.let {filter(it.moreLikeThis)}.orEmpty()}
     val similar=unfinished(similarAll)
+    // #677: every YouTube trailer, teaser and clip TMDB knows, else the one the page has.
+    val videos by produceState(emptyList<Pair<String,String>>(),current.tmdbId,current.imdb) {
+        value=app.ember.tv.tracker.Tmdb.videos(current.type=="movie",current.tmdbId,current.imdb)
+    }
+    val trailers=videos.ifEmpty {listOfNotNull(trailer?.let {it to "Trailer"})}
     // #654: directors lead the cast row, a line after them. #656: with no director, the creators, else
     // whoever the crew list names first, each under their own role.
     val directors=remember(people) {
@@ -690,11 +698,13 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
         if(directors.isNotEmpty() || cast.isNotEmpty())add("Cast and crew")
         if(similar.isNotEmpty())add("More like this")
         if(collection.isNotEmpty())add("Collection")
-        if(trailer!=null)add("Trailer")
+        if(trailers.isNotEmpty())add("Trailer")
     }
     if(tabs.isEmpty())return
-    var tab by remember(tabs.size) {mutableIntStateOf(0)}
-    val shown=tabs[tab.coerceIn(0,tabs.lastIndex)]
+    // #672: remembered by name, so tabs that arrive later don't move you off the one you're on.
+    var chosen by remember {mutableStateOf(tabs.first())}
+    val tab=tabs.indexOf(chosen).takeIf {it>=0} ?: 0
+    val shown=tabs[tab]
     val firstTab=remember {FocusRequester()}
     Column(Modifier.padding(horizontal=TvTokens.Space.Page.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         // #657: coming down from the buttons always lands on the first tab (Cast and crew), not the one underneath.
@@ -703,7 +713,7 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
             tabs.forEachIndexed {i,label->
                 if(i>0)Text("|",color=Mute,fontSize=TvTokens.Type.Section.sp)
                 val on=i==tab
-                Focusable(onClick={tab=i},modifier=(if(i==0)Modifier.focusRequester(firstTab) else Modifier).onFocusChanged {if(it.isFocused)tab=i}.semantics {selected=on},
+                Focusable(onClick={chosen=label},modifier=(if(i==0)Modifier.focusRequester(firstTab) else Modifier).onFocusChanged {if(it.isFocused)chosen=label}.semantics {selected=on},
                     radius=TvTokens.Shape.Pill,container=Color.Transparent,focusedContainer=PillColor,focusedContent=OnPillColor,
                     outline=false,focusedScale=TvTokens.Focus.Control) {
                     Text(label,Modifier.padding(horizontal=10.dp,vertical=4.dp),fontSize=TvTokens.Type.Section.sp,
@@ -721,10 +731,8 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
                 }
                 items(cast,key={"cast|${it.name}|${it.role}"}) {p->PersonCard(p) {onPerson(p)}}
             }
-            "Trailer"->trailer?.let {id->
-                LazyRow(Modifier.screenBleed(),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
-                    item(key="trailer") {TrailerCard(id) {playTrailer(id)}}
-                }
+            "Trailer"->LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
+                items(trailers,key={"trailer:${it.first}"}) {(id,name)->TrailerCard(id,name) {playTrailer(id)}}
             }
             else->{
                 val list=if(shown=="Collection")collection else similar
@@ -745,7 +753,7 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
 
 /** #653: the trailer as a wide card with its YouTube picture; OK plays it. */
 @Composable
-private fun TrailerCard(id:String,onClick:()->Unit) {
+private fun TrailerCard(id:String,name:String,onClick:()->Unit) {
     // #658: the same size as the More like this and Collection cards (248 wide, 16:9).
     Focusable(onClick=onClick,modifier=Modifier.width(248.dp).height(248.dp*9f/16f),radius=TvTokens.Shape.Card,container=PanelHi,outline=true,focusedScale=TvTokens.Focus.Card) {
         Box(Modifier.fillMaxSize()) {
@@ -753,7 +761,7 @@ private fun TrailerCard(id:String,onClick:()->Unit) {
             Box(Modifier.align(Alignment.Center).size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),contentAlignment=Alignment.Center) {
                 androidx.compose.foundation.Image(Icons.Outlined.PlayArrow,null,colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(Color.White),modifier=Modifier.size(30.dp))
             }
-            Text("Play trailer",fontSize=14.sp,color=Color.White,fontWeight=FontWeight.SemiBold,modifier=Modifier.align(Alignment.BottomStart).padding(10.dp)
+            Text(name,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,color=Color.White,fontWeight=FontWeight.SemiBold,modifier=Modifier.align(Alignment.BottomStart).padding(10.dp)
                 .background(Color(0xCC000000),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=3.dp))
         }
     }

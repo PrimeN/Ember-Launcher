@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -167,7 +168,11 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
     // whatever lies below (the page colour, theme glow or tile colours) instead of ending in a line.
     val fadeFrom = HeroFade.start(Ui.isDay && !LocalNight.current)
     Box(Modifier.fillMaxWidth().fillMaxHeight(heightFraction.coerceIn(.5f,1f)).alpha(a)
-        .then(if (blur > 0.01f) Modifier.blur((28f * blur).dp) else Modifier)
+        // #673: in four steps rather than every scroll frame; #679: none on the Lighter setting.
+        .then(LocalRenderOptions.current.let { o ->
+            val step = (blur * 4f).roundToInt() / 4f
+            if (step > 0f && !o.lowPower && !o.solidSurfaces) Modifier.blur((28f * step).dp) else Modifier
+        })
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
