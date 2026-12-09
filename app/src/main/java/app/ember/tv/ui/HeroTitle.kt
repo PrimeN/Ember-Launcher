@@ -30,7 +30,9 @@ import coil.request.ImageRequest
 internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Boolean = false,
     details: Boolean = false, largeText: Boolean = false,
     /** The Cinematic carousel (#174) centres the logo or name; everywhere else it sits at the start. */
-    centered: Boolean = false) {
+    centered: Boolean = false,
+    /** #669: a larger logo (its height); the media page's glass view uses it. */
+    logoHeight: androidx.compose.ui.unit.Dp? = null) {
     val place = if (centered) Alignment.Center else Alignment.CenterStart
     val logo = meta.logo?.takeIf { it.isNotBlank() } ?: if(app.ember.tv.mediaserver.ServerRef.of(meta)==null)Posters.logoUrl(meta, PosterConfig()) else null
     var loaded by remember(logo) { mutableStateOf(false) }
@@ -39,7 +41,7 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     val request = remember(context,logo) { logo?.let { ImageRequest.Builder(context).data(it).size(720,220).allowRgb565(false).build() } }
     val font = if(details) { if(largeText)TvTokens.Type.DetailsLarge else TvTokens.Type.Details } else if(expanded)TvTokens.Type.HeroExpanded else TvTokens.Type.Hero
     val line = if(details)42 else if(expanded)44 else 34
-    val height = if(isEmberX && details)60.dp else if(details || expanded)78.dp else 64.dp
+    val height = logoHeight ?: if(isEmberX && details)60.dp else if(details || expanded)78.dp else 64.dp
     Box(modifier.fillMaxWidth().heightIn(min=height).semantics { contentDescription=meta.name }, contentAlignment=place) {
         Text(meta.name, fontSize=font.sp, lineHeight=line.sp, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
             maxLines=if(details && largeText)3 else 2, overflow=TextOverflow.Ellipsis, color=Fg,
@@ -48,7 +50,7 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
             modifier=Modifier.alpha(if(loaded && !failed)0f else 1f).clearAndSetSemantics { })
         if(request!=null && !failed)Box(Modifier.matchParentSize(),contentAlignment=place) {
             AsyncImage(request,null,contentScale=ContentScale.Fit,alignment=place,
-                modifier=Modifier.widthIn(max=if(expanded)400.dp else 360.dp).fillMaxSize().alpha(if(loaded)1f else 0f),
+                modifier=Modifier.widthIn(max=if(logoHeight!=null)logoHeight*4.5f else if(expanded)400.dp else 360.dp).fillMaxSize().alpha(if(loaded)1f else 0f),
                 onSuccess={loaded=true},onError={failed=true;loaded=false})
         }
     }

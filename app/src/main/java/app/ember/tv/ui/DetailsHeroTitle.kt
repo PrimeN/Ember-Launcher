@@ -7,7 +7,7 @@ import app.ember.tv.data.mediaKey
 
 /** Available title logos match the hero; missing/failed logos keep a readable full title. */
 @Composable
-internal fun DetailsHeroTitle(meta:Meta,largeText:Boolean,modifier:Modifier=Modifier) {
+internal fun DetailsHeroTitle(meta:Meta,largeText:Boolean,modifier:Modifier=Modifier,centered:Boolean=false,logoHeight:androidx.compose.ui.unit.Dp?=null) {
     val displayed=LocalBackdropArtwork.current.meta?.takeIf { it.mediaKey()==meta.mediaKey() } ?: meta
-    HeroTitle(displayed,modifier,details=true,largeText=largeText)
+    HeroTitle(displayed,modifier,details=true,largeText=largeText,centered=centered,logoHeight=logoHeight)
 }

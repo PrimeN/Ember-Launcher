@@ -445,7 +445,8 @@ fun DetailsScreen(
             // #668: the glass view opens on the logo (or the title), centred.
             if(heroPage)item(key="glassTitle") {
                 Box(Modifier.fillMaxWidth().padding(top=16.dp,bottom=4.dp),contentAlignment=Alignment.Center) {
-                    DetailsHeroTitle(meta,largeText,Modifier.fillMaxWidth(.5f))
+                    // #669: centred across the page and larger.
+                    DetailsHeroTitle(meta,largeText,Modifier.fillMaxWidth(),centered=true,logoHeight=120.dp)
                 }
             }
 
