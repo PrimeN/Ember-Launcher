@@ -64,7 +64,7 @@ internal object HeroArtworkState {
 }
 
 @Composable
-internal fun rememberHeroDecoration(meta: Meta?): HeroArtwork {
+internal fun rememberHeroDecoration(meta: Meta?, force: Boolean = false): HeroArtwork {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]?.toLanguageTag() ?: "en"
     val revision = ApiKeys.revision
@@ -75,9 +75,9 @@ internal fun rememberHeroDecoration(meta: Meta?): HeroArtwork {
     var art by remember(identity, id, locale, revision, mode) {
         mutableStateOf(HeroArtworkState.peek(meta, locale, revision, mode))
     }
-    LaunchedEffect(identity, id, meta?.tmdbId, meta?.imdb, locale, revision, mode, active) {
+    LaunchedEffect(identity, id, meta?.tmdbId, meta?.imdb, locale, revision, mode, active, force) {
         // #263: nothing to fetch when the addon already gave a background and a logo.
-        if (meta != null && active && !app.ember.tv.data.AddonMetadata.complete(meta)) {
+        if (meta != null && active && (force || !app.ember.tv.data.AddonMetadata.complete(meta))) {
             delay(250) // Decorative enrichment never races every repeated D-pad press.
             art = HeroArtworkState.load(context, meta, locale, revision, mode)
         }

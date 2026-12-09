@@ -34,7 +34,17 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     /** #669: a larger logo (its height); the media page's glass view uses it. */
     logoHeight: androidx.compose.ui.unit.Dp? = null) {
     val place = if (centered) Alignment.Center else Alignment.CenterStart
-    val logo = meta.logo?.takeIf { it.isNotBlank() } ?: if(app.ember.tv.mediaserver.ServerRef.of(meta)==null)Posters.logoUrl(meta, PosterConfig()) else null
+    // #681: a saved logo address can stop working (Continue watching keeps the one from when you played it);
+    // try it, then TMDB/fanart's, then the public logo service, before showing the name.
+    var storedFailed by remember(meta.logo) { mutableStateOf(false) }
+    val decoration = rememberHeroDecoration(meta, force = storedFailed)
+    val server = app.ember.tv.mediaserver.ServerRef.of(meta) != null
+    val logos = remember(meta.logo, decoration.logo, meta.imdb, server) {
+        listOfNotNull(meta.logo?.takeIf { it.isNotBlank() }, decoration.logo?.takeIf { it.isNotBlank() },
+            if (server) null else Posters.logoUrl(meta.copy(logo = null), PosterConfig())).distinct()
+    }
+    var attempt by remember(logos) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val logo = logos.getOrNull(attempt)
     var loaded by remember(logo) { mutableStateOf(false) }
     var failed by remember(logo) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -52,7 +62,7 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
         if(request!=null && !failed)Box(Modifier.matchParentSize(),contentAlignment=place) {
             AsyncImage(request,null,contentScale=ContentScale.Fit,alignment=place,
                 modifier=Modifier.widthIn(max=if(logoHeight!=null)logoHeight*4.5f else if(expanded)400.dp else 360.dp).fillMaxSize().alpha(if(loaded)1f else 0f),
-                onSuccess={loaded=true},onError={failed=true;loaded=false})
+                onSuccess={loaded=true},onError={loaded=false;if(logo==meta.logo)storedFailed=true;if(attempt<logos.lastIndex)attempt++ else failed=true})
         }
     }
 }
