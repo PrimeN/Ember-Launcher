@@ -84,7 +84,9 @@ private fun measuredDetailsActionWidth(label:String,detail:String?,icon:Boolean,
 @Composable
 internal fun DetailsActionButton(
     label:String, icon:ImageVector?=null, text:String?=null, detail:String?=null,
-    selected:Boolean=false, enabled:Boolean=true, width:Dp=56.dp, minHeight:Dp=42.dp, compact:Boolean=false, inline:Boolean=false, modifier:Modifier=Modifier, onClick:()->Unit,
+    selected:Boolean=false, enabled:Boolean=true, width:Dp=56.dp, minHeight:Dp=42.dp, compact:Boolean=false, inline:Boolean=false, modifier:Modifier=Modifier,
+    /** #693: a rounded rectangle of this radius instead of the interface's pill. */
+    cornerRadius:Int?=null, onClick:()->Unit,
 ) {
     var focused by remember {mutableStateOf(false)}
     val compactHeight=maxOf(minHeight,with(androidx.compose.ui.platform.LocalDensity.current){32.sp.toDp()}+10.dp)
@@ -94,15 +96,16 @@ internal fun DetailsActionButton(
     val foreground=if(!enabled)Fg.copy(alpha=.45f) else if(primary)Color.Black else if(focused)OnPillColor else Fg
     // Primary stays light, but focus must still read without the zoom (reduced motion or low power).
     val fill=if(primary && enabled)(if(focused)Color.White else Color.White.copy(alpha=.74f)) else detailsActionFill(enabled,focused,selected,PillColor,WashHi)
-    val shape=if(isEmberX)androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else CircleShape
+    val shape=cornerRadius?.let {androidx.compose.foundation.shape.RoundedCornerShape(it.dp)}
+        ?: if(isEmberX)androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else CircleShape
     Focusable(onClick={if(enabled)onClick()},enabled=enabled,modifier=modifier.width(width).then(when {inline->Modifier.height(inlineHeight);compact->Modifier.height(compactHeight);else->Modifier.heightIn(min=minHeight)})
         .onFocusChanged {focused=it.isFocused}.semantics {
             contentDescription=label
             if(selected)this.selected=true
             if(!enabled)disabled()
-        },radius=if(isEmberX)14 else TvTokens.Shape.Pill,container=Color.Transparent,focusedContainer=Color.Transparent,
+        },radius=cornerRadius ?: if(isEmberX)14 else TvTokens.Shape.Pill,container=Color.Transparent,focusedContainer=Color.Transparent,
         focusedContent=foreground,outline=false,focusedScale=TvTokens.Focus.Control) {
-        FrostedPill(Modifier.fillMaxWidth()) {
+        FrostedPill(Modifier.fillMaxWidth(),shape) {
             if(inline) {
                 Row(Modifier.fillMaxWidth().height(inlineHeight).navigationGlass(shape).background(fill,shape)
                     .padding(horizontal=if(text==null)10.dp else 12.dp,vertical=6.dp),
@@ -196,18 +199,18 @@ internal fun DetailsHeroActions(
     val h=maxOf(42.dp,with(androidx.compose.ui.platform.LocalDensity.current){18.sp.toDp()}+12.dp)
     Column(modifier.focusGroup(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().focusGroup(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(trailer)DetailsActionButton("Play trailer",text="Trailer",width=h,minHeight=h,inline=true,
+            if(trailer)DetailsActionButton("Play trailer",text="Trailer",width=h,minHeight=h,inline=true,cornerRadius=TvTokens.Shape.Large,
                 modifier=Modifier.weight(2f).onFocusChanged {trailerFocused=it.isFocused},onClick=onTrailer)
             DetailsActionButton(if(!canMarkWatched)"Select an episode before marking watched" else if(watched)"Mark as unwatched" else "Mark as watched",
                 if(watched)Icons.Filled.Visibility else Icons.Outlined.Visibility,
-                selected=watched,enabled=canMarkWatched,width=h,minHeight=h,inline=true,modifier=Modifier.weight(1f),onClick=onWatched)
+                selected=watched,enabled=canMarkWatched,width=h,minHeight=h,inline=true,cornerRadius=TvTokens.Shape.Large,modifier=Modifier.weight(1f),onClick=onWatched)
             DetailsActionButton(if(saved)"Remove from watchlist" else "Add to watchlist",if(saved)Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                selected=saved,width=h,minHeight=h,inline=true,
+                selected=saved,width=h,minHeight=h,inline=true,cornerRadius=TvTokens.Shape.Large,
                 modifier=Modifier.weight(1f).then(if(playback.enabled)Modifier else Modifier.focusRequester(first)),onClick=onSaved)
-            DetailsActionButton("About and more",Icons.Outlined.MoreHoriz,width=h,minHeight=h,inline=true,modifier=Modifier.weight(1f),onClick=onMore)
+            DetailsActionButton("About and more",Icons.Outlined.MoreHoriz,width=h,minHeight=h,inline=true,cornerRadius=TvTokens.Shape.Large,modifier=Modifier.weight(1f),onClick=onMore)
         }
         DetailsActionButton(listOfNotNull(playback.label,playback.detail).joinToString(" · "),Icons.Outlined.PlayArrow,
-            text=playback.label,enabled=playback.enabled,width=h,minHeight=h,inline=true,
+            text=playback.label,enabled=playback.enabled,width=h,minHeight=h,inline=true,cornerRadius=TvTokens.Shape.Large,
             modifier=Modifier.fillMaxWidth().then(if(playback.enabled)Modifier.focusRequester(first) else Modifier),onClick=onPlay)
     }
 }

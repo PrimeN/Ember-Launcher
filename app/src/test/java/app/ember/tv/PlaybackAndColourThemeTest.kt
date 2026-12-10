@@ -53,7 +53,8 @@ class PlaybackAndColourThemeTest {
         val action=detailsPlaybackPresentation("Play",target,null,MediaSourcePresentation(1,false),"Service")
         assertEquals(DetailsPlaybackTarget.SERVICE,target)
         assertTrue(action.enabled)
-        assertEquals("Service",action.detail)
+        assertEquals("Open in Service",action.label)
+        assertEquals(null,action.detail)
     }
 
     @Test fun bestSourceStillHonoursServerPriorityAndQualityCap() {

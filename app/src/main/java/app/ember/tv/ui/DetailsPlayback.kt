@@ -39,6 +39,9 @@ internal fun detailsPlaybackPresentation(
         DetailsPlaybackTarget.CHOOSE -> reason?.let {"Play button: $it · choose from ${availability.total}"}
             ?: ("Choose a source · ${availability.total} option"+if(availability.total==1)"" else "s")
     }
+    // #693: Play opens the service's app there, so it says so instead of "Resume from…".
+    if(target==DetailsPlaybackTarget.SERVICE && !serviceName.isNullOrBlank())
+        return DetailsPlaybackPresentation("Open in $serviceName",null,true)
     return DetailsPlaybackPresentation(playbackLabel,detail,true)
 }
 

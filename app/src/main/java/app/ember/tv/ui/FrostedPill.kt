@@ -153,6 +153,6 @@ internal fun Modifier.navigationGlass(shape: Shape? = null, focused: Boolean = f
 
 /** The material belongs to the control, so backgrounds are never painted twice. */
 @Composable
-fun FrostedPill(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.clip(navigationGlassShape(isEmberX)), content = content)
+fun FrostedPill(modifier: Modifier = Modifier, shape: Shape? = null, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.clip(navigationGlassShape(isEmberX, shape)), content = content)
 }

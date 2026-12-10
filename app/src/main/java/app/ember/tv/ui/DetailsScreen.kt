@@ -392,11 +392,16 @@ fun DetailsScreen(
                     // two equal-width button rows bottom left, details and synopsis bottom right.
                     if(heroPage) {
                         val pad=TvTokens.Space.Page.dp
+                        // #693: the lower part of the picture darkens so the synopsis and buttons read on bright artwork.
+                        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent,.4f to Color.Transparent,.75f to Color.Black.copy(alpha=.45f),1f to Color.Black.copy(alpha=.78f))))
                         DetailsHeroTitle(meta,largeText,Modifier.align(Alignment.TopStart).padding(start=pad,top=20.dp)
                             .fillMaxWidth(.34f).semantics { heading() },logoHeight=80.dp)
                         val shown = ratingSources.filter { d.ratings[it.id] != null }
                         if(shown.isNotEmpty())Row(Modifier.align(Alignment.TopEnd).padding(end=pad,top=20.dp)
-                            .glassSurface(RoundedCornerShape(50)).padding(horizontal=18.dp,vertical=8.dp),
+                            // #693: see-through frosted glass that takes the picture's colour, not a flat grey.
+                            .background(Color.White.copy(alpha=.16f),RoundedCornerShape(50))
+                            .border(1.dp,Color.White.copy(alpha=.32f),RoundedCornerShape(50)).padding(horizontal=18.dp,vertical=8.dp),
                             horizontalArrangement=Arrangement.spacedBy(18.dp),verticalAlignment=Alignment.CenterVertically) {
                             shown.forEach { src ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -407,9 +412,6 @@ fun DetailsScreen(
                         }
                         Column(Modifier.align(Alignment.BottomStart).padding(start=pad,bottom=40.dp).fillMaxWidth(.36f).widthIn(min=300.dp),
                             verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                            playbackAction.detail?.let {
-                                Text(if(primaryTarget==DetailsPlaybackTarget.CHOOSE)it else "on $it",fontSize=13.sp,color=Mute,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            }
                             d.episode?.let {ep ->
                                 Text(stringResource(R.string.tx_s_e, ep.season, ep.episode)+ep.title.takeIf {it.isNotBlank()}?.let {" - $it"}.orEmpty(),
                                     fontSize=26.sp,lineHeight=30.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,
