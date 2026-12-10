@@ -544,7 +544,11 @@ private fun RootContent(
                 val heroMeta = if (vm.heroOn) hero.getOrNull(heroIndex) else null
                 // #703: with Home's details panel on, the rows sit on the plain page instead of a second copy of the artwork.
                 val shown = if (atTop) heroMeta ?: ambient else if (vm.look.homeDetailsPanel) null else ambient
-                if (app.ember.tv.ui.LocalFocusBackdrop.current?.tile == null &&
+                // #708: Home's details panel artwork, from the top of the screen (under the menu) to the panel's bottom.
+                val panelArt = app.ember.tv.ui.HomePanelBackdrop.subject?.takeIf { !atTop }
+                if (panelArt != null) app.ember.tv.ui.HomePanelArt(panelArt, Modifier.fillMaxWidth()
+                    .height(with(androidx.compose.ui.platform.LocalDensity.current) { app.ember.tv.ui.HomePanelBackdrop.bottomPx.toDp() }))
+                else if (app.ember.tv.ui.LocalFocusBackdrop.current?.tile == null &&
                     app.ember.tv.data.FocusBackground.idleArtwork(atTop && vm.heroOn, vm.look.mediaFocusBackground))
                     app.ember.tv.ui.ModernBackdrop(shown, dim = if (atTop && vm.heroOn) 0f else 0.55f, heightFraction = if(app.ember.tv.ui.Ui.emberX)1f else app.ember.tv.data.HeroBanner.BACKDROP_FRACTION, shade = if (atTop && vm.heroOn) .82f else 1f, onPresented = { presentedHero = it })
             }

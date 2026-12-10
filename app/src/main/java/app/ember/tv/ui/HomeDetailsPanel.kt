@@ -33,11 +33,20 @@ internal sealed interface HomePanelSubject {
  * #699: the top half of Home once past the banner, as NuvioTV's Modern home: the focused title's artwork
  * on the right fading into the page, and its logo, details and story on the left.
  */
+/**
+ * #708: the panel's artwork is drawn by the page behind everything (MainRoot), from the top of the screen down to
+ * the panel's bottom edge, so it runs up under the menu instead of stopping at a dark band below it.
+ */
+internal object HomePanelBackdrop {
+    var subject by androidx.compose.runtime.mutableStateOf<HomePanelSubject?>(null)
+    var bottomPx by androidx.compose.runtime.mutableFloatStateOf(0f)
+}
+
 @Composable
-internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Modifier) {
+internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifier) {
     val page = Ink
     Box(modifier.background(page)) {
-        Crossfade(subject, label = "home-panel") { s ->
+        Crossfade(subject, label = "home-panel-art") { s ->
             Box(Modifier.fillMaxSize()) {
                 val meta = (s as? HomePanelSubject.Title)?.meta
                 val decorated = meta?.let { rememberHeroDecoration(it) }
@@ -45,9 +54,23 @@ internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Mo
                     is HomePanelSubject.Title -> decorated?.backgrounds?.firstOrNull() ?: s.meta.background ?: s.meta.poster
                     is HomePanelSubject.Folder -> s.folder.heroBackdropUrl ?: s.collection.backdropImageUrl ?: s.folder.coverImageUrl
                 }
-                art?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight()) }
+                art?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                    modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight()) }
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to page, .36f to page, .6f to page.copy(alpha = .55f), .8f to Color.Transparent)))
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.62f to Color.Transparent, 1f to page)))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.7f to Color.Transparent, 1f to page)))
+            }
+        }
+    }
+}
+
+/** #699: the panel's words; its artwork is [HomePanelArt], behind the page. */
+@Composable
+internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Crossfade(subject, label = "home-panel") { s ->
+            Box(Modifier.fillMaxSize()) {
+                val meta = (s as? HomePanelSubject.Title)?.meta
+                val decorated = meta?.let { rememberHeroDecoration(it) }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.46f).padding(start = TvTokens.Space.Page.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when (s) {

@@ -99,6 +99,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.blur
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -252,17 +255,28 @@ fun ModernHome(
     val panelShown = vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null
     val panelInset = remember { mutableFloatStateOf(0f) }
     val bring=remember(state,defaultBring,heroPosition) {HomeBringIntoViewSpec(state,defaultBring,{heroHasFocus},{heroFits.value},heroPosition,{panelInset.floatValue})}
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    var homeTop by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(Unit) { onDispose { HomePanelBackdrop.subject = null } }
+    BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { homeTop = it.positionInWindow().y }) {
         val panelHeight = maxHeight * .48f
         val density = androidx.compose.ui.platform.LocalDensity.current
-        androidx.compose.runtime.SideEffect { panelInset.floatValue = if (panelShown) with(density) { (panelHeight + 36.dp).toPx() } else 0f }
+        val panelPx = with(density) { panelHeight.toPx() }
+        androidx.compose.runtime.SideEffect {
+            panelInset.floatValue = if (panelShown) with(density) { (panelHeight + 36.dp).toPx() } else 0f
+            // #708: the page behind draws the artwork, from the screen's top to the panel's bottom.
+            HomePanelBackdrop.subject = if (panelShown) panelSubject else null
+            HomePanelBackdrop.bottomPx = homeTop + panelPx
+        }
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
         androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
             LocalRowBleed provides ROW_BLEED) {
         LazyColumn(
             state = state,
-            modifier = Modifier.fillMaxSize().clipToBounds(),
+            // #708: rows that scroll up past the panel are hidden there, so its artwork shows through.
+            modifier = Modifier.fillMaxSize().clipToBounds().drawWithContent {
+                if (panelShown) clipRect(top = panelPx) { this@drawWithContent.drawContent() } else drawContent()
+            },
             contentPadding = PaddingValues(start = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, end = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, top = 4.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
