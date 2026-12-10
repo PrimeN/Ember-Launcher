@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
  * has its way back on the same row.
  */
 @Composable
-internal fun SystemAccessPage(vm: HomeViewModel) {
+internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
     val context = LocalContext.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()
@@ -81,7 +81,8 @@ internal fun SystemAccessPage(vm: HomeViewModel) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Section(
+        // #705: Startup & Home button shows only the Home part; System access shows the rest.
+        if (!homeOnly) Section(
             "Connection", "Lets Ember change TV settings itself, with no computer.", id = "system-connection",
             info = "Ember connects to the TV's own debugging service, the same one a computer uses with adb.\n\n" +
                 "On most Google TVs that's Wireless debugging: pair once with the code the TV shows. Older TVs ask \"Allow debugging?\" once instead.\n\n" +
@@ -107,8 +108,8 @@ internal fun SystemAccessPage(vm: HomeViewModel) {
             }
         }
 
-        Section(
-            "Home screen", "Make Ember the TV's Home, or give it back.", id = "system-home",
+        if (homeOnly) Section(
+            "Turn off Google TV's home", "One press, from the TV: Ember becomes Home and the TV's own home is switched off. Uses System access.", id = "system-home",
             info = "Ember sets itself as the Home app and switches off the TV's own home screen, which stays installed. " +
                 "Give it back switches it on again and makes it Home.\n\nIf you uninstall Ember while the TV's home is off, the TV has no Home screen: give it back first.",
         ) {
@@ -127,16 +128,22 @@ internal fun SystemAccessPage(vm: HomeViewModel) {
                 )
                 if (!fire && !(emberHome && (stockOff || stock.isEmpty()))) SettingActionRow("Make Ember the TV's Home", "Switches the TV's own home screen off.") { confirmHome = true }
                 if (stock.any { !DefaultHome.isEnabled(app, it) }) SettingActionRow("Give Home back to the TV", "Switches the TV's own home screen on again.") { confirmGiveBack = true }
-                if (!serviceOn) SettingActionRow("Turn on the Home button service", "Sends the Home button to Ember on TVs that keep their own home.") {
-                    act { SystemTweaks.homeButtonService(app) }
+                (message ?: note)?.let { Text(it, color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp)) }
+                if (!granted && !devOn && state != SystemAccess.State.CONNECTED) SettingActionRow("Set up System access first", "Connects Ember to the TV's debugging service, once.") {
+                    vm?.openSettingsPage(SettingsTab.SYSTEM_ACCESS.name)
                 }
             }
         }
 
-        LighterSection(app, rev, ready = devOn || granted || state == SystemAccess.State.CONNECTED, busy = busy) { block -> act(block) }
+        if (!homeOnly) {
+            LighterSection(app, rev, ready = devOn || granted || state == SystemAccess.State.CONNECTED, busy = busy) { block -> act(block) }
 
-        Section("Ad blocking", "Blocks ads in every app through Private DNS.", id = "system-tweaks") {
-            SettingActionRow("Ad blocking", adBlockLine(adBlock)) { vm.openSettingsPage(SettingsTab.KEYS.name) }
+            Section("Ad blocking", "Blocks ads in every app through Private DNS.", id = "system-tweaks") {
+                SettingActionRow("Ad blocking", adBlockLine(adBlock)) { vm?.openSettingsPage(SettingsTab.KEYS.name) }
+            }
+            Section("Google TV's home", "Turning it off, or giving it back, is with the other Home choices.") {
+                SettingActionRow("Open ${SettingsTab.DEFAULT_HOME.label}") { vm?.openSettingsPage(SettingsTab.DEFAULT_HOME.name) }
+            }
         }
     }
 

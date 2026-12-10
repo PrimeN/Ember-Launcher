@@ -49,8 +49,8 @@
     <string name="settings_page_artwork_metadata">Posters &amp; cards</string>
     <string name="settings_page_storage_diagnostics">Storage &amp; diagnostics</string>
     <string name="settings_page_addons_catalogs">Addons &amp; catalogs</string>
-    <string name="settings_page_startup_screensaver">Startup</string>
-    <string name="settings_page_tv_remote">TV, remote &amp; system access</string>
+    <string name="settings_page_startup_screensaver">Startup &amp; Home button</string>
+    <string name="settings_page_tv_remote">TV &amp; projector tools</string>
     <string name="settings_page_audio_video">Audio &amp; video</string>
     <string name="settings_page_languages">Languages &amp; subtitles</string>
     <string name="settings_page_stream_results">Stream results &amp; badges</string>
@@ -58,7 +58,7 @@
     <string name="settings_page_backup">Backup &amp; restore</string>
     <string name="settings_summary_size">Interface and text size, margins, card spacing, glass and focus effects.</string>
     <string name="settings_summary_performance">Device profile, image quality, frosted glass and focus effects.</string>
-    <string name="settings_summary_remote">The remote\'s Settings button and remote sounds.</string>
+    <string name="settings_summary_remote">The remote\'s Settings button, remote sounds and loading as you scroll.</string>
     <string name="settings_summary_light_home">Background, carousel, apps\' recommendations and idle timing.</string>
     <string name="settings_summary_apps_folders">Apps on Home and the Apps page, folders, artwork and PIN locks.</string>
     <string name="settings_summary_widgets">Everything on Home in order, the apps on Home and your folders.</string>
@@ -66,7 +66,7 @@
     <string name="settings_summary_artwork_metadata">Details page layout, labels under tiles, posters and ratings.</string>
     <string name="settings_summary_storage_diagnostics">Cache sizes and durations, crash log and build details.</string>
     <string name="settings_summary_addons_catalogs">Add addons and choose where their catalogs show.</string>
-    <string name="settings_summary_startup_screensaver">What opens when the TV starts, and making Ember your Home.</string>
-    <string name="settings_summary_tv_remote">Remote, calibration, TV menus, inputs and system access.</string>
+    <string name="settings_summary_startup_screensaver">What opens when the TV starts, the Home button, and turning off Google TV\'s home.</string>
+    <string name="settings_summary_tv_remote">Calibration patterns and clips, TV and projector menus, and inputs.</string>
     <string name="settings_summary_audio_video">Audio output, lip sync, decoding, HDR, frame rate and buffering.</string>
 </resources>

@@ -135,10 +135,11 @@ internal enum class SettingsTab(val label: String, val group: String, private va
     SERVERS("Media servers", "Accounts"),
     KEYS("API keys", "Accounts"),
     // System: the TV, the phone and Ember's own housekeeping.
-    DEFAULT_HOME("Startup", "System"),
-    DEVICE_TOOLS("TV, remote & system access", "System"),
-    REMOTE("Remote", "System", "DEVICE_TOOLS"),
-    SYSTEM_ACCESS("System access", "System", "DEVICE_TOOLS"),
+    // #705: Home and startup together; the remote, system access and TV tools each on their own page.
+    DEFAULT_HOME("Startup & Home button", "System"),
+    REMOTE("Remote", "System"),
+    SYSTEM_ACCESS("System access", "System"),
+    DEVICE_TOOLS("TV & projector tools", "System"),
     PHONE("Phone setup", "System"),
     BACKUP("Backup & restore", "System"),
     FEATURES("Features", "System"),
@@ -214,12 +215,12 @@ fun SettingsScreen(vm: HomeViewModel) {
             "servers" to @Composable { MediaServersSection(vm) },
             "server-presentation" to @Composable { ServerPresentationSettings(vm) },
         )
-        // #164: the remote's settings lead the page they joined; #463: what Ember changes on the TV itself.
-        SettingsTab.DEVICE_TOOLS -> lookKeys(SettingsTab.REMOTE, vm.look.uiStyle).map { k -> "look:$k" to @Composable { AppearancePart(vm, k) } } + listOf(
+        // #705: the TV's own picture and service tools; the remote and system access have their own pages.
+        SettingsTab.DEVICE_TOOLS -> listOf(
             "device-tools" to @Composable { DeviceToolsSettings(vm) },
             "engineering" to @Composable { EngineeringMenusSettings(vm) },
-            "system-access" to @Composable { SystemAccessPage(vm) },
         )
+        SettingsTab.SYSTEM_ACCESS -> listOf("system-access" to @Composable { SystemAccessPage(vm) })
         else -> null
     }
     fun foldedOrder(t: SettingsTab): List<String>? = foldedParts(t)?.let { parts ->
@@ -318,7 +319,7 @@ fun SettingsScreen(vm: HomeViewModel) {
             SettingsTab.DEFAULT_HOME -> {
                 // #318: the everyday choice first; the one-time Ember as Home steps after it.
                 item(key = "startup") { HomeToolsPage(vm, HomeToolsPart.STARTUP) }
-                item(key = "defaulthome") { DefaultHomePage() }
+                item(key = "defaulthome") { DefaultHomePage(vm) }
             }
             SettingsTab.SYSTEM_ACCESS -> item(key = "system-access") { SystemAccessPage(vm) }
             SettingsTab.DEVICE_TOOLS -> foldedPage(tab)

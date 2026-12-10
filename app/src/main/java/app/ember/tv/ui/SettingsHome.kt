@@ -1,5 +1,6 @@
 package app.ember.tv.ui
 
+import app.ember.tv.HomeViewModel
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +39,7 @@ import app.ember.tv.home.HomeButtonService
  * The status at the top is read again whenever you come back from the TV's settings.
  */
 @Composable
-internal fun DefaultHomePage() {
+internal fun DefaultHomePage(vm: HomeViewModel? = null) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var rev by remember { mutableIntStateOf(0) }
@@ -148,6 +149,9 @@ internal fun DefaultHomePage() {
             }
         }
 
+        // #705: the one-press way sits right above the same thing done by hand.
+        SystemAccessPage(vm, homeOnly = true)
+
         Section(stringResource(R.string.home_m2_title), stringResource(R.string.home_m2_note)) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Steps(stringResource(R.string.home_m2_step1), stringResource(R.string.home_m2_step2))
@@ -168,7 +172,7 @@ internal fun DefaultHomePage() {
                 )
                 if (address == null) Note(stringResource(R.string.home_no_address))
                 Note(stringResource(R.string.home_m2_wireless))
-                Note("No computer? ${SettingsTab.SYSTEM_ACCESS.path} does this from the TV.")
+                Note("No computer? \"Turn off Google TV's home\" above does this from the TV.")
                 Steps(stringResource(R.string.home_m2_step4))
                 Text(stringResource(R.string.home_m2_undo_title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 Commands(off.map { "adb shell pm enable --user 0 $it" } + "adb reboot")

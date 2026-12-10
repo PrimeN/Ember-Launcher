@@ -153,7 +153,7 @@ internal object SettingsFolds {
         SettingsTab.PLAY_BUTTON to setOf("stremio"),
         SettingsTab.TRACKERS to setOf("trackersources", "trackercalendar"),
         SettingsTab.SERVERS to setOf("server-presentation"),
-        SettingsTab.DEVICE_TOOLS to setOf("look:auto-load", "engineering", "system-access"),
+        SettingsTab.DEVICE_TOOLS to setOf("engineering"),
     )
     /** The page's items in order: the everyday ones, the fold, then the advanced ones while it's open. */
     fun order(keys: List<String>, advanced: Set<String>, open: Boolean): List<String> {
