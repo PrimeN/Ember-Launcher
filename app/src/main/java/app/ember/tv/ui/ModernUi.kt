@@ -80,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
@@ -222,9 +223,12 @@ fun ModernHome(
     presentedHero: Meta? = null,
 ) {
     val hero = vm.heroItems
+    // #699: what the details panel shows; set by focusing a title or a collection folder.
+    var panelSubject by remember { mutableStateOf<HomePanelSubject?>(null) }
+    val focusTitle: (Meta?) -> Unit = { m -> panelSubject = m?.let(HomePanelSubject::Title); onAmbient(m) }
     val wide = vm.look.modernCards != "poster"
     val row: @Composable (List<Meta>, Boolean) -> Unit = { items, saved ->
-        MediaRow(items, wide, isSaved = { saved || vm.isSaved(it) }, onFocus = onAmbient, onOpen = onOpenTitle)
+        MediaRow(items, wide, isSaved = { saved || vm.isSaved(it) }, onFocus = focusTitle, onOpen = onOpenTitle)
     }
     val blocks = vm.homeBlocks
     // Widgets showing things on this TV: other apps' Continue watching is read only while one is on Home.
@@ -243,8 +247,14 @@ fun ModernHome(
     ReleaseHiddenHeroFocus(state,heroHasFocus)
     val heroFits=remember {mutableStateOf(true)}
     val defaultBring=androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
-    val bring=remember(state,defaultBring,heroPosition) {HomeBringIntoViewSpec(state,defaultBring,{heroHasFocus},{heroFits.value},heroPosition)}
+    // #699: past the banner, the focused row sits right under the details panel.
+    val panelShown = vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null
+    val panelInset = remember { mutableFloatStateOf(0f) }
+    val bring=remember(state,defaultBring,heroPosition) {HomeBringIntoViewSpec(state,defaultBring,{heroHasFocus},{heroFits.value},heroPosition,{panelInset.floatValue})}
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val panelHeight = maxHeight * .48f
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        androidx.compose.runtime.SideEffect { panelInset.floatValue = if (panelShown) with(density) { (panelHeight + 36.dp).toPx() } else 0f }
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
         androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
@@ -287,14 +297,15 @@ fun ModernHome(
                         // #161: one of your widgets draws in its own style and card shape.
                         val look = WidgetLook.of(b.widget, wide, b.shape)
                         MediaRow(
-                            b.row.items, look.wide, isSaved = { b.saved || vm.isSaved(it) }, onFocus = onAmbient, onOpen = onOpenTitle,
+                            b.row.items, look.wide, isSaved = { b.saved || vm.isSaved(it) }, onFocus = focusTitle, onOpen = onOpenTitle,
                             onSeeAll = if (vm.canSeeAll(b.row)) ({ onSeeAll(b.row) }) else null,
                             numbered = look.numbered,
                         )
                     } } }
                     is HomeViewModel.HomeBlock.Collection -> CollectionRow(b.collection, animations = vm.collections.heroPreviews && !vm.profiles.profile.kids,
                         onMove = if (vm.profiles.profile.kids) null else ({ f, delta -> vm.collections.moveFolder(b.collection, f, delta) }),
-                        onDelete = if (vm.profiles.profile.kids) null else ({ f -> if (f == null) vm.collections.remove(b.collection.id) else vm.collections.removeFolder(b.collection.id, f.id) })) { f -> vm.collections.openFolder(b.collection, f) }
+                        onDelete = if (vm.profiles.profile.kids) null else ({ f -> if (f == null) vm.collections.remove(b.collection.id) else vm.collections.removeFolder(b.collection.id, f.id) }),
+                        onFocus = { f -> panelSubject = HomePanelSubject.Folder(f, b.collection) }) { f -> vm.collections.openFolder(b.collection, f) }
                     is HomeViewModel.HomeBlock.Shortcuts -> ListButtons(vm, b.ids, onList)
                     // #184: a loading widget holds the room its style will take.
                     is HomeViewModel.HomeBlock.Loading -> ModernSection(b.title) {
@@ -350,6 +361,9 @@ fun ModernHome(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
+        }
+        androidx.compose.animation.AnimatedVisibility(panelShown, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            panelSubject?.let { HomeDetailsPanel(it, Modifier.fillMaxWidth().height(panelHeight)) }
         }
         }
     }

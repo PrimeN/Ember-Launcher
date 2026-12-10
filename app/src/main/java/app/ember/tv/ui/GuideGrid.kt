@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -60,6 +61,8 @@ internal fun GuideGrid(
     nowRequest:String?=null,onNowHandled:()->Unit={},
     jumpTime:Long?=null,onJumpHandled:()->Unit={},
 ) {
+    // #697: the accent marks what's on now: its cells, the time line and the progress bars.
+    val nowInk = AccentInk
     var start by rememberSaveable { mutableLongStateOf(GuideWindow.start(clock)) }
     var time by rememberSaveable { mutableLongStateOf(clock) }
     var followLive by rememberSaveable {mutableStateOf(true)}
@@ -175,7 +178,7 @@ internal fun GuideGrid(
                     }
                 }
                 // Scroll changes update placement/drawing, not the entire guide composition.
-                Text(timeOf(clock),color=LiveRed,fontSize=TvTokens.Type.Caption.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.width(64.dp)
+                Text(timeOf(clock),color=AccentInk,fontSize=TvTokens.Type.Caption.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.width(64.dp)
                     .clearAndSetSemantics { }
                     .absoluteOffset {
                         val x=GuideWindow.marker(fullWidth,railPixels,(clock-start)/60_000f*ppm,scroll.value.toFloat(),rtl)
@@ -183,14 +186,14 @@ internal fun GuideGrid(
                     })
                 Canvas(Modifier.matchParentSize()) {
                     GuideWindow.marker(fullWidth,railPixels,(clock-start)/60_000f*ppm,scroll.value.toFloat(),rtl)?.let {x->
-                        drawCircle(LiveRed,3.dp.toPx(),Offset(x,size.height-3.dp.toPx()))
+                        drawCircle(nowInk,3.dp.toPx(),Offset(x,size.height-3.dp.toPx()))
                     }
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                val rowHeight = (maxHeight / desiredRows.coerceIn(5, 7) - 4.dp)
+                val rowHeight = (maxHeight / desiredRows.coerceIn(5, 7) - 8.dp)
                     .coerceAtLeast(if (LocalDensity.current.fontScale > 1.25f) 72.dp else 52.dp)
-                LazyColumn(Modifier.fillMaxSize(), state = vertical, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = vertical, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
                     if (channels.isEmpty()) item("none") { Text(stringResource(R.string.tx_no_channels_here), color = Mute) }
                     itemsIndexed(channels, key = { _, c -> "grid:${c.key}" }) { index, channel ->
                         val requester = remember(channel.key) { FocusRequester() }
@@ -251,8 +254,11 @@ internal fun GuideGrid(
                                         shown.forEach { slot -> key(slot.from) {
                                             if (slot.from > cursor) Spacer(Modifier.width(5.dp * ((slot.from - cursor) / 60_000f)))
                                             val active = rowFocused && slot == selected
-                                            Box(Modifier.width(5.dp * ((slot.to - slot.from) / 60_000f)).fillMaxHeight().padding(end = 3.dp)
-                                                .background(if (active) LiveColors.Focus else if (clock in slot.from until slot.to) LiveColors.Current else LiveColors.Cell, RoundedCornerShape(12.dp))
+                                            // #697: what's on now is filled and outlined in the accent; programmes sit further apart.
+                                            val onNow = clock in slot.from until slot.to
+                                            Box(Modifier.width(5.dp * ((slot.to - slot.from) / 60_000f)).fillMaxHeight().padding(end = 6.dp)
+                                                .background(if (active) LiveColors.Focus else if (onNow) nowInk.copy(alpha = .24f) else LiveColors.Cell, RoundedCornerShape(12.dp))
+                                                .then(if (onNow && !active) Modifier.border(1.dp, nowInk.copy(alpha = .75f), RoundedCornerShape(12.dp)) else Modifier)
                                                 .pointerInput(channel.key, slot.from) { detectTapGestures(
                                                     onLongPress = { onFavourite(channel) }, onTap = {followLive=false; time = slot.from; selectedKey = channel.key; requester.requestFocus();
                                                         if (slot.programme != null && slot.programme.start > clock && onProgramme != null) onProgramme(channel, slot.programme) else onPlay(index) }) }) {
@@ -261,7 +267,7 @@ internal fun GuideGrid(
                                                     val done = ((clock - slot.from).toFloat() / (slot.to - slot.from).coerceAtLeast(1)).coerceIn(0f, 1f)
                                                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(3.dp)
                                                         .background(Color.White.copy(alpha = .14f), RoundedCornerShape(2.dp))) {
-                                                        Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(if (active) LiveColors.OnFocus else LiveRed, RoundedCornerShape(2.dp)))
+                                                        Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(if (active) LiveColors.OnFocus else nowInk, RoundedCornerShape(2.dp)))
                                                     }
                                                 }
                                                 Text(slot.programme?.title ?: "No programme information", fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -280,7 +286,7 @@ internal fun GuideGrid(
                 }
                 Canvas(Modifier.matchParentSize()) {
                     GuideWindow.marker(size.width, rail.toPx(), (clock - start) / 60_000f * ppm, scroll.value.toFloat(), rtl)?.let { x ->
-                        drawLine(LiveRed, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                        drawLine(nowInk, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
                     }
                 }
             }

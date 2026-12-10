@@ -72,7 +72,7 @@ import androidx.compose.material.icons.outlined.PlayCircleOutline as PlayCircleI
 @Composable
 fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((CollectionFolder, Int) -> Unit)? = null,
     /** Deletes the folder, or the whole collection when the folder is null (#157). */
-    onDelete: ((CollectionFolder?) -> Unit)? = null, onOpen: (CollectionFolder) -> Unit) {
+    onDelete: ((CollectionFolder?) -> Unit)? = null, onFocus: ((CollectionFolder) -> Unit)? = null, onOpen: (CollectionFolder) -> Unit) {
     // Hold OK on a folder to move it (#69), e.g. the ones used most to the front.
     var moving by remember(c.id) { mutableStateOf<CollectionFolder?>(null) }
     var deleting by remember(c.id) { mutableStateOf<Pair<Boolean, CollectionFolder>?>(null) }
@@ -88,8 +88,9 @@ fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((Col
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
             ) {
-                items(c.folders, key = { it.id }) { f -> FolderTile(f, tileSize(f, wide, poster), glow = c.focusGlowEnabled != false, animations = animations, owner = c.id, backdrop = c.backdropImageUrl,
-                    onLongClick = onMove?.let { { moving = f } }) { onOpen(f) } }
+                items(c.folders, key = { it.id }) { f -> Box(Modifier.onFocusChanged { if (it.hasFocus) onFocus?.invoke(f) }) {
+                    FolderTile(f, tileSize(f, wide, poster), glow = c.focusGlowEnabled != false, animations = animations, owner = c.id, backdrop = c.backdropImageUrl,
+                    onLongClick = onMove?.let { { moving = f } }) { onOpen(f) } } }
             }
         }
     }

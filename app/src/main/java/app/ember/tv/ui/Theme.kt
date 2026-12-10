@@ -174,6 +174,12 @@ val WashHi: Color
         (LocalArtworkAccent.current ?: if(isModernEmber && !dayHere)ModernEmberColors.Blue else MaterialTheme.colorScheme.primary)
             .copy(alpha = if (dayHere) 0.24f else 0.34f)
 
+/** #697: the accent as a colour to draw with (WashHi without its transparency): Google blue in the Android TV look. */
+val AccentInk: Color
+    @Composable @ReadOnlyComposable
+    get() = LocalArtworkAccent.current ?: if(isEmberX)EmberXColors.Accent
+        else if(isModernEmber && !dayHere)ModernEmberColors.Blue else MaterialTheme.colorScheme.primary
+
 /** A focused pill: white with dark text at night, dark with white text by day. */
 val PillColor: Color
     @Composable @ReadOnlyComposable

@@ -27,10 +27,14 @@ internal class HomeBringIntoViewSpec(
     private val heroFocused: () -> Boolean,
     private val heroFits: () -> Boolean,
     private val heroIndex: Int,
+    /** #699: with the details panel showing, the focused row's cards sit this far from the top. */
+    private val panelInset: () -> Float = { 0f },
 ) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val distance = normal.calculateScrollDistance(offset, size, containerSize)
         if (heroFocused()) return HeroLayout.focusScroll(true, distance, heroFits())
+        val inset = panelInset()
+        if (inset > 0f) return offset - inset
         val layout = state.layoutInfo
         if (heroIndex < 0) return distance
         val firstContent = layout.visibleItemsInfo.firstOrNull { it.index == heroIndex + 1 } ?: return distance

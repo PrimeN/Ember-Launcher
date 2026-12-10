@@ -231,7 +231,7 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
                     onScope = { categoryMenu = true }, onSidebar = { sidebarOpen = !sidebarOpen },
                     onSearch = { if (activeChoice.kind == "addons") searchAll = true; searchOpen = true },
                     onNow = { guideEngaged = true; guideJump = iptv.clock }, onMore = { moreOpen = true },
-                    showViews = activeChoice.kind != "addons" || searching)
+                    showViews = activeChoice.kind != "addons" || searching, detailed = view == LiveViews.DETAILED)
                 if (iptv.loading) Text(stringResource(R.string.tx_updating_channels), color = Mute, fontSize = 12.sp)
                 if(digits.isNotEmpty())Text(stringResource(R.string.tx_channel, digits),color=LiveColors.Text,fontSize=18.sp)
                 numberMessage?.let {Text(it,color=LiveColors.Muted,fontSize=12.sp)}
@@ -287,7 +287,7 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
                         if(!iptv.hasSources && vm.liveRows.isEmpty())item("add-source") {Chip("Add a playlist") {vm.openSettingsPage("LIVE")}}
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        if(!canvas && activeChoice.kind!="addons" && selected.isNotEmpty() && iptv.library.showProgrammePanel && viewportHeight>=320.dp) {
+                        if(!canvas && view!=LiveViews.DETAILED && activeChoice.kind!="addons" && selected.isNotEmpty() && iptv.library.showProgrammePanel && viewportHeight>=320.dp) {
                             val channel=focused?.takeIf {old->selected.any {it.key==old.key}} ?: selected.firstOrNull()
                             val programme=if(channel?.key==focused?.key)focusedProgramme else channel?.let {iptv.nowNext(it).first}
                             LiveProgrammePanel(channel,programme,iptv.clock,
@@ -330,6 +330,14 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
                                         onGuideFocus={guideEngaged=true},onExitSidebar=::returnSidebar,onExitUp={false},
                                         jumpTime=guideJump,onJumpHandled={guideJump=null})
                                 }
+                            } else if(view==LiveViews.DETAILED) {
+                                // #698
+                                LiveDetailedView(selected, { iptv.guide[it.key].orEmpty() }, iptv.favourites, iptv.clock,
+                                    onFocus = { focused = it; focusedProgramme = iptv.nowNext(it).first },
+                                    onOptions = { options = it }, onPlay = { play(selected, it) },
+                                    modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(bodyFocus),
+                                    entryKey = entryKey, entryVersion = entryVersion,
+                                    onEntryHandled = { entryKey = null; entryVersion = 0 })
                             } else {
                                 LiveOnNowCanvas(selected, { iptv.nowNext(it).first }, iptv.clock,
                                     remember(iptv.sources) { iptv.sources.associate { it.id to it.name } },
@@ -434,6 +442,7 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
     if (manage) LiveManagement(vm) { manage = false }
     if (moreOpen) OptionMenu("Live TV options",buildList {
         add(MenuOption("On now",icon=Icons.Outlined.Dashboard) {setView(LiveViews.CANVAS)})
+        add(MenuOption("Detailed",icon=Icons.Outlined.ViewSidebar) {setView(LiveViews.DETAILED)})
         add(MenuOption("Find a programme",icon=Icons.Outlined.Search) {programmeSearch=true})
         if(selected.isNotEmpty() && activeChoice.kind!="addons") {
             add(MenuOption("Jump to now",icon=Icons.Outlined.Schedule) {view="grid";vm.iptvSetup.updateIptvView(view);guideEngaged=true;guideJump=iptv.clock})

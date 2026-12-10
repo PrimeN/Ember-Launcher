@@ -66,6 +66,9 @@ class Prefs(context: Context) {
     var appFocusGlow: Boolean
         get() = runCatching { sp.read(PreferenceKeys.APP_FOCUS_GLOW) }.getOrDefault(true)
         set(value) = sp.edit { putBoolean(PreferenceKeys.APP_FOCUS_GLOW.name, value) }
+    var homeDetailsPanel: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.HOME_DETAILS_PANEL) }.getOrDefault(false)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.HOME_DETAILS_PANEL.name, value) }
     var accentFromArtwork: Boolean
         get() = runCatching { sp.read(PreferenceKeys.ACCENT_FROM_ARTWORK) }.getOrDefault(false)
         set(value) = sp.edit { putBoolean(PreferenceKeys.ACCENT_FROM_ARTWORK.name, value) }

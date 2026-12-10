@@ -19,6 +19,7 @@ class LookState(
     var heroArtworkMode by mutableStateOf(prefs.heroArtworkMode); private set
     var appFocusColors by mutableStateOf(prefs.appFocusColors); private set
     var accentFromArtwork by mutableStateOf(prefs.accentFromArtwork); private set
+    var homeDetailsPanel by mutableStateOf(prefs.homeDetailsPanel); private set
     /** Show the addon's name after catalog row titles (#144). */
     var rowAddonLabels by mutableStateOf(prefs.rowAddonLabels); private set
     fun updateRowAddonLabels(value: Boolean) { rowAddonLabels = value; prefs.rowAddonLabels = value }
@@ -62,6 +63,7 @@ class LookState(
     var mediaFocusBackground by mutableStateOf(prefs.mediaFocusBackground); private set
     var collectionFocusBackground by mutableStateOf(prefs.collectionFocusBackground); private set
     fun updateAppFocusColors(value: Boolean) { appFocusColors = value; prefs.appFocusColors = value }
+    fun updateHomeDetailsPanel(value: Boolean) { homeDetailsPanel = value; prefs.homeDetailsPanel = value }
     fun updateAccentFromArtwork(value: Boolean) { accentFromArtwork = value; prefs.accentFromArtwork = value }
     fun updateMediaFocusBackground(value: String) { mediaFocusBackground = app.ember.tv.data.FocusBackground.normalize(value); prefs.mediaFocusBackground = mediaFocusBackground }
     fun updateCollectionFocusBackground(value: String) { collectionFocusBackground = app.ember.tv.data.FocusBackground.normalize(value); prefs.collectionFocusBackground = collectionFocusBackground }
