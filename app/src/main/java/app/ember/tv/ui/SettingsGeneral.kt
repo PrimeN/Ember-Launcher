@@ -251,9 +251,7 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                 Chip(stringResource(R.string.ui_wide), selected = vm.look.modernCards != "poster") { vm.look.updateModernCards("wide") }
                 Chip(stringResource(R.string.ui_poster), selected = vm.look.modernCards == "poster") { vm.look.updateModernCards("poster") }
             }
-            // #699
-            ToggleRow("Details above the rows", "Once you scroll past the banner, the top half of Home shows the focused title or collection: its artwork, logo, details and story. The rows move in the bottom half.",
-                vm.look.homeDetailsPanel) { vm.look.updateHomeDetailsPanel(!vm.look.homeDetailsPanel) }
+
         }
         "device-performance" -> Section(SettingDefinitions.performance.title,stringResource(R.string.st_one_choice_sets_image_quality_effects),id="device-performance") {
             // #223: each profile as a picture: a meter for Low to Ultra, Auto choosing, Custom as sliders.

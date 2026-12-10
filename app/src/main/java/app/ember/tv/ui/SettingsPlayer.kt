@@ -536,25 +536,38 @@ internal fun LazyListScope.streamingPage(vm: HomeViewModel, openKeys: () -> Unit
     @Suppress("UNUSED_VARIABLE")
     val rev = vm.keysRev // read so the page updates when the Watchmode key changes
     item(key = "streaming") { StreamingServicesHeader(vm, openKeys) }
-    if (vm.watch.watchmodeAvailable) {
-        items(vm.watch.listedServices, key = { "svc:${it.externalId ?: it.id}" }) { s ->
-            Row(
-                modifier = Modifier.width(760.dp).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(s.name, fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    listOfNotNull(
+    // #707: one row that opens a popup with search, the services grouped into on and off.
+    if (vm.watch.watchmodeAvailable) item(key = "svc-picker") { WatchServicesPicker(vm) }
+}
+
+@Composable
+private fun WatchServicesPicker(vm: HomeViewModel) {
+    var open by remember { mutableStateOf(false) }
+    val all = vm.watch.listedServices
+    val onCount = all.count { vm.watch.isServiceOn(it) }
+    SettingActionRow("Choose services", "$onCount of ${all.size} on. Search, and turn services on or off.") { open = true }
+    if (!open) return
+    var query by remember { mutableStateOf("") }
+    // Grouped by how they stood when the popup opened, so a row doesn't jump away from focus as you switch it.
+    val wasOn = remember { all.filter { vm.watch.isServiceOn(it) }.map { it.externalId ?: it.id }.toSet() }
+    val shown = all.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
+    val groups = listOf("On" to shown.filter { (it.externalId ?: it.id) in wasOn }, "Off" to shown.filter { (it.externalId ?: it.id) !in wasOn })
+    TvDialog({ open = false }, width = 640.dp, height = 560.dp, resizeForKeyboard = true) {
+        DialogHeading("Where to watch services")
+        TvTextField(query, { query = it.take(60) }, Modifier.fillMaxWidth().padding(vertical = 8.dp), placeholder = "Search services")
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            groups.forEach { (label, list) ->
+                if (list.isNotEmpty()) item(key = "h:$label") {
+                    Text("$label · ${list.size}", fontSize = 14.sp, color = Mute, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                }
+                items(list, key = { "s:$label:${it.externalId ?: it.id}" }) { s ->
+                    ToggleRow(s.name, listOfNotNull(
                         if (vm.watch.installedPackage(s) != null) "Installed" else null,
-                        when (s.type) { "free" -> "Free"; "tve" -> "TV provider"; else -> null },
-                    ).joinToString(" · "),
-                    color = Mute,
-                    fontSize = 13.sp,
-                )
-                val on = vm.watch.isServiceOn(s)
-                SwitchChip("", on) { vm.watch.toggleService(s) }
+                        when (s.type) { "free" -> "Free"; "tve" -> "TV provider"; "sub" -> "Subscription"; else -> null },
+                    ).joinToString(" · ").ifBlank { null }, vm.watch.isServiceOn(s)) { vm.watch.toggleService(s) }
+                }
             }
+            if (shown.isEmpty()) item(key = "none") { Text("No service matches \"$query\".", fontSize = 15.sp, color = Mute) }
         }
     }
 }

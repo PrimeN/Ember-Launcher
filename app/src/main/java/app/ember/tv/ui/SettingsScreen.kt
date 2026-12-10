@@ -267,6 +267,13 @@ fun SettingsScreen(vm: HomeViewModel) {
             // #463: Home layout: widgets and collections, then the apps on Home and folders.
             SettingsTab.HOME_ROWS, SettingsTab.WIDGETS -> {
                 item(key = "widgets") { WidgetsSettings(vm) }
+                // #699, #706: with the other Home layout choices.
+                item(key = "home-details-panel") {
+                    Section("Details above the rows", "Once you scroll past the banner, the top half of Home shows the focused title or collection.", id = "home-details-panel") {
+                        ToggleRow("Details above the rows", "Its artwork, logo, details and story; the rows move in the bottom half.",
+                            vm.look.homeDetailsPanel) { vm.look.updateHomeDetailsPanel(!vm.look.homeDetailsPanel) }
+                    }
+                }
                 item(key="home-apps"){HomeToolsPage(vm, HomeToolsPart.APPS)}; appearancePage(vm, SettingsTab.HOME_TOOLS); item(key="home-tools"){HomeToolsPage(vm, HomeToolsPart.FOLDERS)}
             }
             SettingsTab.LIGHT_HOME -> {
