@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusProperties
@@ -545,7 +546,7 @@ private fun RootContent(
                 // #703: with Home's details panel on, the rows sit on the plain page instead of a second copy of the artwork.
                 val shown = if (atTop) heroMeta ?: ambient else if (vm.look.homeDetailsPanel) null else ambient
                 // #708: Home's details panel artwork, from the top of the screen (under the menu) to the panel's bottom.
-                val panelArt = app.ember.tv.ui.HomePanelBackdrop.subject?.takeIf { !atTop }
+                val panelArt: app.ember.tv.ui.HomePanelSubject? = if (atTop) null else app.ember.tv.ui.HomePanelBackdrop.subject
                 if (panelArt != null) app.ember.tv.ui.HomePanelArt(panelArt, Modifier.fillMaxWidth()
                     .height(with(androidx.compose.ui.platform.LocalDensity.current) { app.ember.tv.ui.HomePanelBackdrop.bottomPx.toDp() }))
                 else if (app.ember.tv.ui.LocalFocusBackdrop.current?.tile == null &&
