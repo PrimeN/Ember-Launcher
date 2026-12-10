@@ -256,10 +256,30 @@ object Updater {
      */
     fun install(context: Context, apk: File, progress: (Float) -> Unit = {}): Boolean {
         // #465: Ember reopens on Home after Android replaces it.
+        // #691: a damaged file never reaches Android's installer (which only says "problem parsing the package");
+        // it's thrown away so the next try downloads it again.
+        if (!readableApk(context, apk)) {
+            forgetDownload(context, apk)
+            report("The downloaded update is damaged. Check for updates again to download it fresh.")
+            return false
+        }
         app.ember.tv.home.StartupEvents.updateStarted(context)
-        val sessionStarted = runCatching { installWithSession(context.applicationContext, apk, progress) }.isSuccess
-        if (!sessionStarted) installWithIntent(context, apk)
-        return sessionStarted
+        val session = runCatching { installWithSession(context.applicationContext, apk, progress) }
+        // #691: say why Ember's own installer couldn't start before handing over to Android's.
+        session.exceptionOrNull()?.let { report("Ember's installer couldn't start (${it.javaClass.simpleName}: ${it.message ?: "no reason given"}); opening Android's installer.") }
+        if (session.isFailure) installWithIntent(context, apk)
+        return session.isSuccess
+    }
+
+    /** True when Android can read the file as an Ember APK (#691). */
+    private fun readableApk(context: Context, apk: File): Boolean = runCatching {
+        apk.isFile && apk.length() > 0 &&
+            context.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName == context.packageName
+    }.getOrDefault(false)
+
+    private fun forgetDownload(context: Context, apk: File) {
+        runCatching { File(context.cacheDir, "updates-verified").delete() }
+        runCatching { apk.delete() }
     }
 
     /** Copying into the session is the first part of the bar; Android's own installing is the rest (#212). */
