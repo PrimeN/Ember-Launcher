@@ -12,7 +12,7 @@ class SettingsNavigationTest {
         assertEquals(SettingsTab.entries.filterNot {it.merged}.toSet(),pages.toSet())
         // #463: pages that belong together share one.
         assertEquals(setOf(SettingsTab.HOME_ROWS,SettingsTab.HOME_TOOLS,SettingsTab.SCREENSAVER,SettingsTab.WEATHER,SettingsTab.TOP_MENU,SettingsTab.PERFORMANCE,
-            SettingsTab.WATCH_STATUS,SettingsTab.STREMIO,SettingsTab.CATALOGS,SettingsTab.STREAMING,SettingsTab.REMOTE,SettingsTab.SYSTEM_ACCESS,SettingsTab.CACHE),
+            SettingsTab.WATCH_STATUS,SettingsTab.STREMIO,SettingsTab.CATALOGS,SettingsTab.STREAMING,SettingsTab.CACHE),
             SettingsTab.entries.filter {it.merged}.toSet())
         SettingsTab.entries.filter {it.merged}.forEach {page->assertFalse(page.host.merged);assertEquals(page.group,page.host.group)}
         assertEquals(pages.size,pages.distinct().size)
@@ -55,16 +55,17 @@ class SettingsNavigationTest {
         assertEquals(listOf(SettingsTab.PLAYER,SettingsTab.PLAY_BUTTON,SettingsTab.HIDE_SOURCES,SettingsTab.AUDIO_VIDEO,SettingsTab.SUBTITLES),SettingsCategory.PLAYBACK.pages)
         assertEquals(listOf(SettingsTab.ADDONS,SettingsTab.DISCOVER,SettingsTab.METADATA,SettingsTab.LIVE),SettingsCategory.SOURCES.pages)
         assertEquals(listOf(SettingsTab.PROFILES,SettingsTab.TRACKERS,SettingsTab.SERVERS,SettingsTab.KEYS),SettingsCategory.ACCOUNTS.pages)
-        assertEquals(listOf(SettingsTab.DEFAULT_HOME,SettingsTab.DEVICE_TOOLS,SettingsTab.PHONE,SettingsTab.BACKUP,SettingsTab.FEATURES,SettingsTab.DEBUG),SettingsCategory.SYSTEM.pages)
+        // #705: Remote and System access are pages of their own again.
+        assertEquals(listOf(SettingsTab.DEFAULT_HOME,SettingsTab.REMOTE,SettingsTab.SYSTEM_ACCESS,SettingsTab.DEVICE_TOOLS,SettingsTab.PHONE,SettingsTab.BACKUP,SettingsTab.FEATURES,SettingsTab.DEBUG),SettingsCategory.SYSTEM.pages)
         assertEquals(SettingsTab.WIDGETS,SettingsLocation.open(SettingsTab.HOME_TOOLS).page)
         assertEquals(SettingsTab.SIZE,SettingsLocation.open(SettingsTab.PERFORMANCE).page)
         assertEquals(SettingsTab.PLAYER,SettingsLocation.open(SettingsTab.WATCH_STATUS).page)
         assertEquals(SettingsTab.PLAY_BUTTON,SettingsLocation.open(SettingsTab.STREMIO).page)
         assertEquals(SettingsTab.METADATA,SettingsLocation.open(SettingsTab.STREAMING).page)
-        assertEquals(SettingsTab.DEVICE_TOOLS,SettingsLocation.open(SettingsTab.SYSTEM_ACCESS).page)
+        assertEquals(SettingsTab.SYSTEM_ACCESS,SettingsLocation.open(SettingsTab.SYSTEM_ACCESS).page)
         assertEquals(SettingsTab.UPDATES,SettingsLocation.open(SettingsTab.UPDATES).page)
         assertEquals("Settings › Watching › Choosing a stream",SettingsTab.STREMIO.path)
-        assertEquals(SettingsTab.DEVICE_TOOLS,SettingsLocation.jump("REMOTE")!!.page);assertEquals(SettingsTab.ADDONS,SettingsLocation.open(SettingsTab.CATALOGS).page)
+        assertEquals(SettingsTab.REMOTE,SettingsLocation.jump("REMOTE")!!.page);assertEquals(SettingsTab.ADDONS,SettingsLocation.open(SettingsTab.CATALOGS).page)
         assertEquals(SettingsTab.HOME_EXTRAS,SettingsLocation.restore("HOME","SCREENSAVER").page)
         assertTrue(SettingsMerges.diagnosticsKeys.containsAll(CACHE_KEYS));assertEquals(0,SettingsMerges.diagnosticsKeys.indexOf(CACHE_KEYS.first()))
         assertEquals(SettingsMerges.diagnosticsKeys.size,SettingsMerges.diagnosticsKeys.distinct().size)
