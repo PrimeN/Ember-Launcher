@@ -215,7 +215,7 @@ private fun livePreviewActive(): Boolean {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    return resumed && !app.ember.tv.data.RuntimeBudgets.pressured && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    return resumed && !RuntimeBudgets.pressured && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
 }
 
 private val LivePreviewOwner = app.ember.tv.data.ExclusiveCollectionPreview<ExoPlayer> { runCatching { it.release() } }
