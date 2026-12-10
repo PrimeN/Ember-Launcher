@@ -161,7 +161,13 @@ object Updater {
                 }
             }
             verify(r, done, digest.digest().toHex())?.let { error(it) }
-            if (r.zippedApk) ActionsUpdates.extract(archive, out, r.assetName)
+            if (r.zippedApk) {
+                // #692: the app inside needs about twice the archive's size; check before unpacking.
+                ensureRoom(dir, r.sizeBytes * 2)
+                ActionsUpdates.extract(archive, out, r.assetName)
+                // #692: the archive isn't needed once the app is out of it; installing needs the room.
+                archive.delete()
+            }
             r.sha256?.let { runCatching { marker.writeText("$it|${out.length()}") } }
             Result.success(out)
         } catch (e: CancellationException) {
@@ -263,12 +269,28 @@ object Updater {
             report("The downloaded update is damaged. Check for updates again to download it fresh.")
             return false
         }
+        // #692: Android copies the app before installing it; say so plainly when there's no room.
+        val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()?.takeIf { it > 0 }
+        if (free != null && free < apk.length() * 2) {
+            report("Not enough storage on this TV to install the update (needs about ${apk.length() * 2 / (1024 * 1024)} MB free, " +
+                "${free / (1024 * 1024)} MB available). Free some space and press Install again.")
+            return false
+        }
         app.ember.tv.home.StartupEvents.updateStarted(context)
         val session = runCatching { installWithSession(context.applicationContext, apk, progress) }
         // #691: say why Ember's own installer couldn't start before handing over to Android's.
         session.exceptionOrNull()?.let { report("Ember's installer couldn't start (${it.javaClass.simpleName}: ${it.message ?: "no reason given"}); opening Android's installer.") }
         if (session.isFailure) installWithIntent(context, apk)
         return session.isSuccess
+    }
+
+    /** #692: a clear message instead of a half-written file when the TV is nearly full. */
+    private fun ensureRoom(dir: File, bytes: Long) {
+        val free = runCatching { android.os.StatFs(dir.path).availableBytes }.getOrNull()?.takeIf { it > 0 } ?: return
+        check(free >= bytes + 50L * 1024 * 1024) {
+            "Not enough storage on this TV for the update (needs about ${(bytes + 50L * 1024 * 1024) / (1024 * 1024)} MB free, " +
+                "${free / (1024 * 1024)} MB available). Free some space and try again."
+        }
     }
 
     /** True when Android can read the file as an Ember APK (#691). */
