@@ -33,4 +33,6 @@ internal class ExclusiveCollectionPreview<T : Any>(private val release: (T) -> U
         }
     }
     fun drop(value: T) { if (current === value) { current = null; release(value) } }
+    /** #709: let go of whatever is playing now, e.g. before the full player starts. */
+    fun releaseCurrent() { current?.let { current = null; release(it) } }
 }

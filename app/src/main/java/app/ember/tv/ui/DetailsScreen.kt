@@ -196,7 +196,10 @@ fun DetailsScreen(
     val latestDetails by androidx.compose.runtime.rememberUpdatedState(d)
     val availability = mediaSourcePresentation(d,offers.size)
     val service = offers.firstOrNull(offerInstalled)
-    val primaryTarget = detailsPlaybackTarget(playButton,best!=null,offers.size,availability.loading,service!=null,
+    // #713: a service needn't wait for slow addons; only for your own server, and not past 3 seconds.
+    var serviceWaitOver by remember(d.meta.id, d.episode?.id) { mutableStateOf(false) }
+    LaunchedEffect(d.meta.id, d.episode?.id) { kotlinx.coroutines.delay(3_000); serviceWaitOver = true }
+    val primaryTarget = detailsPlaybackTarget(playButton,best!=null,offers.size,d.loadingServer && !serviceWaitOver,service!=null,
         best?.let(app.ember.tv.data.PlayPicker::owned)==true)
     val playbackAction = detailsPlaybackPresentation(playbackLabel,primaryTarget,best,availability,service?.name,
         if(!playButton)null else bestReason)

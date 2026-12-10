@@ -21,6 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +58,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> List<Programme>, favourites: Set<String>, clock: Long,
     onFocus: (Channel) -> Unit, onOptions: (Channel) -> Unit, onPlay: (Int) -> Unit, modifier: Modifier = Modifier,
+    onExitSidebar: () -> Boolean = { false },
     entryKey: String? = null, entryVersion: Int = 0, onEntryHandled: () -> Unit = {}) {
     val list = rememberLazyListState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
@@ -83,13 +87,16 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
                 DisposableEffect(channel.key) { requesters[channel.key] = focus; onDispose { requesters.remove(channel.key) } }
                 val chosen = channel.key == current?.key
                 val now = remember(channel.key, clock) { guideFor(channel).firstOrNull { clock in it.start until it.stop } }
-                Focusable(onClick = { onPlay(index) }, onLongClick = { onOptions(channel) }, focusedScale = TvTokens.Focus.None,
+                // #709: the preview gives up the decoder before the full player asks for it.
+                Focusable(onClick = { LivePreviewOwner.releaseCurrent(); onPlay(index) }, onLongClick = { onOptions(channel) }, focusedScale = TvTokens.Focus.None,
                     container = if (chosen) ink.copy(alpha = .16f) else LiveColors.Cell, focusedContainer = ink.copy(alpha = .22f),
                     radius = TvTokens.Shape.Card,
                     modifier = Modifier.fillMaxWidth().height(62.dp).focusRequester(focus)
                         .then(if (chosen) Modifier.border(1.5.dp, ink, RoundedCornerShape(TvTokens.Shape.Card.dp)) else Modifier)
                         .semantics { contentDescription = channel.name + ", " + (now?.title ?: "No programme information") }
-                        .onFocusChanged { if (it.isFocused) { current = channel; onFocus(channel) } }) {
+                        .onFocusChanged { if (it.isFocused) { current = channel; onFocus(channel) } }
+                        // #714: Left goes to the sidebar, as in the guide.
+                        .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.DirectionLeft) { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onExitSidebar() else true } else false }) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(channel.number?.toString().orEmpty(), color = if (chosen) ink else LiveColors.Muted, fontSize = 14.sp,
@@ -175,13 +182,16 @@ private fun LiveChannelPreview(channel: Channel?, muted: Boolean, modifier: Modi
     val player by produceState<ExoPlayer?>(null, channel?.key, play, low) {
         value = null
         if (play && channel != null) {
-            delay(900) // only once focus settles on a channel
+            // Only once focus settles on a channel; #715: sooner for one previewed in the last few minutes.
+            delay(if (RecentPreviews.recent(channel.key)) 250 else 900)
+            RecentPreviews.mark(channel.key)
             val instance = runCatching {
                 val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(8000).setReadTimeoutMs(8000).setAllowCrossProtocolRedirects(true)
                     .setUserAgent(channel.userAgent ?: "Mozilla/5.0 (Linux; Android) Ember")
                     .apply { channel.referrer?.let { setDefaultRequestProperties(mapOf("Referer" to it)) } }
-                ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(http))
-                    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 6000, 700, 1500)
+                // #711: Plex live channels get a current Plex sign-in, as in the full player.
+                ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(app.ember.tv.iptv.PlexLive.resolving(context, http)))
+                    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 6000, 500, 1500)
                         .setTargetBufferBytes(12 * 1024 * 1024).build()).build()
             }.getOrNull() ?: return@produceState
             try {
@@ -195,7 +205,10 @@ private fun LiveChannelPreview(channel: Channel?, muted: Boolean, modifier: Modi
                     override fun onPlayerError(error: PlaybackException) { ready = false; instance.stop() }
                 })
                 LivePreviewOwner.claim(instance)
-                instance.setMediaItem(MediaItem.fromUri(channel.url)); instance.prepare(); instance.playWhenReady = true
+                // #710: links without a file ending say whether they're HLS or DASH, as for the full player.
+                instance.setMediaItem(MediaItem.Builder().setUri(channel.url)
+                    .apply { app.ember.tv.player.PlaybackErrors.mimeHint(channel.url)?.let(::setMimeType) }.build())
+                instance.prepare(); instance.playWhenReady = true
                 value = instance
                 awaitDispose { value = null; LivePreviewOwner.drop(instance) }
             } catch (e: CancellationException) { LivePreviewOwner.drop(instance); throw e }
@@ -219,6 +232,13 @@ private fun livePreviewActive(): Boolean {
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     return resumed && !RuntimeBudgets.pressured && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+}
+
+/** #715: channels previewed lately start without the full settle wait. */
+private object RecentPreviews {
+    private val seen = LinkedHashMap<String, Long>()
+    @Synchronized fun recent(key: String) = seen[key]?.let { System.currentTimeMillis() - it < 5 * 60_000 } == true
+    @Synchronized fun mark(key: String) { seen.remove(key); seen[key] = System.currentTimeMillis(); while (seen.size > 3) seen.remove(seen.keys.first()) }
 }
 
 private val LivePreviewOwner = app.ember.tv.data.ExclusiveCollectionPreview<ExoPlayer> { runCatching { it.release() } }

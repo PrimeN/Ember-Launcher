@@ -99,7 +99,17 @@ internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Mo
                                 alignment = Alignment.TopStart, modifier = Modifier.height(80.dp).fillMaxWidth(.85f))
                             else Text(s.folder.title.ifBlank { s.collection.title }, color = Fg, fontSize = 32.sp, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("Collection  •  " + s.collection.title, color = Mute, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            // #716: what the folder is made of, and its description when a collection pack brought one.
+                            val sources = s.folder.allSources
+                            Text(listOfNotNull("Collection  •  " + s.collection.title,
+                                sources.size.takeIf { it > 0 }?.let { if (it == 1) "1 source" else "$it sources" }).joinToString("  •  "),
+                                color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            folderSourceNames(s.folder).takeIf { it.isNotEmpty() }?.let {
+                                Text("From " + it.joinToString(", "), color = Mute, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            folderDescription(s.folder)?.let {
+                                Text(it, color = Fg.copy(alpha = .86f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -126,3 +136,14 @@ internal fun runtimeMinutes(runtime: String?): Int? {
     val minutes = Regex("""(\d+)\s*m""").find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
     return (hours * 60 + minutes).takeIf { it > 0 }
 }
+
+/** #716: a folder's own description, when the collection pack it came from had one. */
+internal fun folderDescription(folder: CollectionFolder): String? =
+    listOf("description", "overview", "subtitle").firstNotNullOfOrNull { key ->
+        (folder.extensionFields[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf(String::isNotEmpty)
+    }
+
+/** #716: the names of a folder's sources (list titles, or the genre or catalogue they come from), up to three. */
+internal fun folderSourceNames(folder: CollectionFolder): List<String> =
+    folder.allSources.mapNotNull { it.title?.takeIf(String::isNotBlank) ?: it.genre?.takeIf(String::isNotBlank) ?: it.catalogId?.takeIf(String::isNotBlank) }
+        .distinct().take(3)

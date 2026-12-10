@@ -366,7 +366,8 @@ internal object AviHeader {
     fun hasPackedMpeg4Marker(window: ByteArray, length: Int, stream: Int): Boolean {
         val end = minOf(length, window.size)
         if (end < 12 || fourCc(window, 0) != "RIFF" || fourCc(window, 8) != "AVI ") return false
-        val streamTag = "%02d".format(stream)
+        // #712: plain digits whatever the TV's language (Arabic, Persian and Hindi use their own).
+        val streamTag = "%02d".format(java.util.Locale.ROOT, stream)
         var inMovi = false
         var at = 12L
         while (at + 12 <= end) {

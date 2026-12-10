@@ -334,7 +334,7 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
                                 // #698
                                 LiveDetailedView(selected, { iptv.guide[it.key].orEmpty() }, iptv.favourites, iptv.clock,
                                     onFocus = { focused = it; focusedProgramme = iptv.nowNext(it).first },
-                                    onOptions = { options = it }, onPlay = { play(selected, it) },
+                                    onOptions = { options = it }, onPlay = { play(selected, it) }, onExitSidebar = ::returnSidebar,
                                     modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(bodyFocus),
                                     entryKey = entryKey, entryVersion = entryVersion,
                                     onEntryHandled = { entryKey = null; entryVersion = 0 })
