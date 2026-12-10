@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -98,7 +99,10 @@ internal fun DetailsActionButton(
     val fill=if(primary && enabled)(if(focused)Color.White else Color.White.copy(alpha=.74f)) else detailsActionFill(enabled,focused,selected,PillColor,WashHi)
     val shape=cornerRadius?.let {androidx.compose.foundation.shape.RoundedCornerShape(it.dp)}
         ?: if(isEmberX)androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else CircleShape
-    Focusable(onClick={if(enabled)onClick()},enabled=enabled,modifier=modifier.width(width).then(when {inline->Modifier.height(inlineHeight);compact->Modifier.height(compactHeight);else->Modifier.heightIn(min=minHeight)})
+    // #695: with the title's colour on, the focused Ember-page button glows in it.
+    val glow=LocalArtworkAccent.current?.takeIf {cornerRadius!=null && focused && enabled}
+    Focusable(onClick={if(enabled)onClick()},enabled=enabled,modifier=modifier.width(width)
+        .then(if(glow!=null)Modifier.shadow(18.dp,shape,clip=false,ambientColor=glow,spotColor=glow) else Modifier).then(when {inline->Modifier.height(inlineHeight);compact->Modifier.height(compactHeight);else->Modifier.heightIn(min=minHeight)})
         .onFocusChanged {focused=it.isFocused}.semantics {
             contentDescription=label
             if(selected)this.selected=true

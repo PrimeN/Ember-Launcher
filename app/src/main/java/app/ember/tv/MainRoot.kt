@@ -347,8 +347,19 @@ private fun RootContent(
         // #150: the theme's own night page colour, so the media page matches Home.
         val detailsBackground=if(mediaLayout == app.ember.tv.data.MediaPageLayouts.EMBER_X)app.ember.tv.ui.EmberXColors.Background
             else app.ember.tv.ui.emberColorScheme(vm.look.accent,false,app.ember.tv.ui.Ui.isOled).background
+        // #695: the title's own colour, when Settings asks for it and the picture has a clear one.
+        val artworkColor = app.ember.tv.ui.rememberLightPalette(d.meta.background ?: d.meta.poster, vm.look.accentFromArtwork,
+            androidx.compose.ui.graphics.Color.Unspecified)
+        val artworkAccent = remember(artworkColor, vm.look.accentFromArtwork) {
+            if (vm.look.accentFromArtwork) app.ember.tv.ui.artworkAccent(artworkColor) else null }
+        val baseScheme = app.ember.tv.ui.emberColorScheme(vm.look.accent,false,app.ember.tv.ui.Ui.isOled)
+        DisposableEffect(artworkAccent) {
+            app.ember.tv.ui.ArtworkAccentHolder.color = artworkAccent?.let { android.graphics.Color.argb(255,(it.red*255).toInt(),(it.green*255).toInt(),(it.blue*255).toInt()) }
+            onDispose { app.ember.tv.ui.ArtworkAccentHolder.color = null }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalArtworkAccent provides artworkAccent) {
         app.ember.tv.ui.MediaPageLayoutScope(mediaLayout) {
-        MaterialTheme(typography = app.ember.tv.ui.EmberTypography, colorScheme =app.ember.tv.ui.emberColorScheme(vm.look.accent,false,app.ember.tv.ui.Ui.isOled).copy(background=detailsBackground,
+        MaterialTheme(typography = app.ember.tv.ui.EmberTypography, colorScheme =baseScheme.copy(primary=artworkAccent ?: baseScheme.primary,background=detailsBackground,
             surface=detailsBackground,onSurface=androidx.compose.ui.graphics.Color.White,onBackground=androidx.compose.ui.graphics.Color.White)) {
         Box(Modifier.fillMaxSize().background(detailsBackground)) {
             // #668: Ember fills the screen with the picture, then turns it to blurred glass as the page scrolls down.
@@ -435,7 +446,7 @@ private fun RootContent(
                 }
             }
         }
-        } }
+        } } }
     } else if (vm.collections.open != null) {
         // A Collection folder; its titles open the title screen above, and Back returns here.
         androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalMediaFocusKind provides app.ember.tv.ui.FocusTileKind.COLLECTION) {

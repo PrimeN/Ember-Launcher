@@ -147,7 +147,9 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
     controls.seekLong = config.seekLongStepSec.coerceIn(1, 600) * 1000L
     advanced = PlayerInterfaces.customControls(playerInterface, live, trailer)
     // The accent colour (Settings > Appearance) for the progress bar and menus, in both player looks.
-    val accent = app.ember.tv.ui.emberColorScheme(prefs.accent, day = false, oled = false).primary
+    // #695: the title's own colour when it was opened from its media page with "Accent from the artwork" on.
+    val accent = app.ember.tv.ui.ArtworkAccentHolder.color?.takeIf { prefs.accentFromArtwork && !trailer }?.let { androidx.compose.ui.graphics.Color(it) }
+        ?: app.ember.tv.ui.emberColorScheme(prefs.accent, day = false, oled = false).primary
     controls.accent = accent
     accentArgb = android.graphics.Color.argb(255, (accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt())
     view.findViewById<androidx.media3.ui.DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {

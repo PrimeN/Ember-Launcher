@@ -170,8 +170,8 @@ val Wash: Color
 val WashHi: Color
     @Composable @ReadOnlyComposable
     get() = if(isEmberX)EmberXColors.Selected else
-        // Android TV marks what's chosen in Google blue (#146, #150).
-        (if(isModernEmber && !dayHere)ModernEmberColors.Blue else MaterialTheme.colorScheme.primary)
+        // Android TV marks what's chosen in Google blue (#146, #150); the title's colour wins on its own page (#695).
+        (LocalArtworkAccent.current ?: if(isModernEmber && !dayHere)ModernEmberColors.Blue else MaterialTheme.colorScheme.primary)
             .copy(alpha = if (dayHere) 0.24f else 0.34f)
 
 /** A focused pill: white with dark text at night, dark with white text by day. */
