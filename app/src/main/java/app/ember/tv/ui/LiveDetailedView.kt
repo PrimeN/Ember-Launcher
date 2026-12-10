@@ -59,7 +59,9 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
     val list = rememberLazyListState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val latestHandled by rememberUpdatedState(onEntryHandled)
-    var current by remember(channels) { mutableStateOf(channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull()) }
+    var current by remember { mutableStateOf(channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull()) }
+    // #702: keep previewing the focused channel while it's still listed; only fall back when it's gone.
+    LaunchedEffect(channels) { if (current?.key !in channels.map { it.key }) current = channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull() }
     var muted by rememberSaveable { mutableStateOf(true) }
     val ink = AccentInk
     LaunchedEffect(entryVersion) {
@@ -185,8 +187,9 @@ private fun LiveChannelPreview(channel: Channel?, muted: Boolean, modifier: Modi
             try {
                 instance.volume = 0f
                 instance.trackSelectionParameters = instance.trackSelectionParameters.buildUpon()
-                    .setMaxVideoSize(if (low) 1280 else 1920, if (low) 720 else 1080)
-                    .setMaxVideoBitrate(if (low) 2_500_000 else 6_000_000).build()
+                    // #704: the window is small; 720p starts sooner and uses less memory.
+                    .setMaxVideoSize(1280, 720)
+                    .setMaxVideoBitrate(if (low) 2_500_000 else 4_000_000).build()
                 instance.addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() { ready = true }
                     override fun onPlayerError(error: PlaybackException) { ready = false; instance.stop() }

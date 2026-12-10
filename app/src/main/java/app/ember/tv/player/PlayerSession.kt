@@ -158,7 +158,8 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
             concat.add(partItem, serverPlayback!!.placeholderDuration(index))
         }
         p.setMediaSource(concat.build())
-    } else if (config.stream.parallelConnections && parallelSession(url, media)) {
+    } else if (config.stream.parallelConnections && !live && parallelSession(url, media)) {
+        // #701: never for live channels, which are endless streams that can't be fetched in pieces.
         // #696: several connections at once, as NuvioTV's Custom Network does; 2 on small boxes, 4 with native memory.
         val totalMem = runCatching { android.app.ActivityManager.MemoryInfo().also((getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)::getMemoryInfo).totalMem }.getOrDefault(0L)
         val connections = app.ember.tv.player.nuvio.BufferSizing.defaultConnectionCount(totalMem, config.stream.nativeMemory, 2)

@@ -225,6 +225,7 @@ fun ModernHome(
     val hero = vm.heroItems
     // #699: what the details panel shows; set by focusing a title or a collection folder.
     var panelSubject by remember { mutableStateOf<HomePanelSubject?>(null) }
+    // #700: rows that aren't titles (apps, inputs, channels, banners) clear it, so the panel steps aside there.
     val focusTitle: (Meta?) -> Unit = { m -> panelSubject = m?.let(HomePanelSubject::Title); onAmbient(m) }
     val wide = vm.look.modernCards != "poster"
     val row: @Composable (List<Meta>, Boolean) -> Unit = { items, saved ->
@@ -278,20 +279,20 @@ fun ModernHome(
                     },onFocusState={heroHasFocus=it})
                     is HomeViewModel.HomeBlock.Apps -> ModernSection(stringResource(R.string.ui_your_apps)) {
                         HomeFolderLinks(vm)
-                        AppsGrid(vm, shape = vm.look.appIcons, onLaunch = onLaunch, onAppOptions = onAppOptions, onFocus = { onAmbient(null) })
+                        AppsGrid(vm, shape = vm.look.appIcons, onLaunch = onLaunch, onAppOptions = onAppOptions, onFocus = { focusTitle(null) })
                     }
                     // #183: holding OK on a title in a widget row also offers the widget's own actions.
                     is HomeViewModel.HomeBlock.Row -> WidgetActions(vm, b.widget) { if (b.widget?.style == app.ember.tv.data.HomeWidgets.HERO) ModernSection(b.row.displayTitle) {
                         // #161: a banner of its own, with its own artwork; the main hero keeps the page backdrop.
                         WidgetHero(b.key, b.row.items, minOf(heroHeight * .82f, maxHeight * .7f), vm::isSaved, vm::toggleWatchlist, onOpenTitle,
-                            rotating = interactive && LocalSceneInteractive.current, onFocus = { onAmbient(null) })
+                            rotating = interactive && LocalSceneInteractive.current, onFocus = { focusTitle(null) })
                     } else if (b.widget?.style == app.ember.tv.data.HomeWidgets.CAROUSEL) {
                         // #167, #201: the whole page, edge to edge, a title at a time; its name sits on the picture.
                         val at = blocks.indexOf(b) + if (blocks.firstOrNull() !is HomeViewModel.HomeBlock.Hero) 1 else 0
                         WidgetCarousel(b.key, b.row.items, maxHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp, vm::isSaved, onOpenTitle,
                             rotating = interactive && LocalSceneInteractive.current,
                             // Focusing it brings all of it on screen, as the banner does.
-                            onFocus = { onAmbient(null); scope.launch { state.animateScrollToItem(at) } },
+                            onFocus = { focusTitle(null); scope.launch { state.animateScrollToItem(at) } },
                             title = b.row.displayTitle, bleed = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp)
                     } else androidx.compose.runtime.CompositionLocalProvider(LocalDimWatched provides (vm.look.watchedOnHome == "dim" && (b.key.startsWith("addon:") || b.widget != null))) { ModernSection(b.row.displayTitle, b.row.addonName.takeIf { it.isNotBlank() && vm.look.rowAddonLabels }) {
                         // #161: one of your widgets draws in its own style and card shape.
@@ -320,16 +321,16 @@ fun ModernHome(
                         RecoveryPanel("This widget could not load", b.text, "Widget settings") { vm.openSettingsPage("WIDGETS") }
                     }
                     is HomeViewModel.HomeBlock.AppList -> ModernSection(b.title) {
-                        RecentAppsRow(vm, b.apps, onLaunch, onAppOptions) { onAmbient(null) }
+                        RecentAppsRow(vm, b.apps, onLaunch, onAppOptions) { focusTitle(null) }
                     }
                     is HomeViewModel.HomeBlock.Inputs -> ModernSection(b.title) {
-                        TvInputsRow(vm, b.inputs) { onAmbient(null) }
+                        TvInputsRow(vm, b.inputs) { focusTitle(null) }
                     }
                     is HomeViewModel.HomeBlock.Channels -> ModernSection(b.title) {
-                        LiveChannelsRow(vm, b.channels) { onAmbient(null) }
+                        LiveChannelsRow(vm, b.channels) { focusTitle(null) }
                     }
                     is HomeViewModel.HomeBlock.AppMedia -> ModernSection(b.title) {
-                        AppMediaRow(vm, b.items, onLaunch) { onAmbient(null) }
+                        AppMediaRow(vm, b.items, onLaunch) { focusTitle(null) }
                     }
                     is HomeViewModel.HomeBlock.AppMediaPermission -> ModernSection(b.title) {
                         RecoveryPanel("Show what you are watching in your apps",

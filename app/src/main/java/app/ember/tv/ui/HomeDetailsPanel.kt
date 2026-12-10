@@ -54,6 +54,8 @@ internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Mo
                         is HomePanelSubject.Title -> {
                             val m = decorated?.applyTo(s.meta) ?: s.meta
                             HeroTitle(m, Modifier.fillMaxWidth(.85f), logoHeight = 80.dp, top = true)
+                            // #703: Continue watching says which episode and how long is left.
+                            resumeLine(m)?.let { Text(it, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             val line = TitleInfoLine.parts(m.type, m.releaseInfo, m.genres, m.runtime)
                             if (line.isNotEmpty()) Text(line.joinToString("  •  "), color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val rating = m.ageRating?.trim()?.takeIf { it.isNotEmpty() }
@@ -79,4 +81,23 @@ internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Mo
             }
         }
     }
+}
+
+/** #703: "S1 E1 · 1h 1m left" for a title you're part way through; null otherwise. */
+internal fun resumeLine(m: Meta): String? {
+    val progress = m.progress?.takeIf { it > .01f && it < .99f } ?: return null
+    val episode = if (m.season != null && m.episode != null) "S${m.season} E${m.episode}" else null
+    val left = runtimeMinutes(m.runtime)?.let { total ->
+        val mins = (total * (1f - progress)).toInt().coerceAtLeast(1)
+        (if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${mins}m") + " left"
+    }
+    return listOfNotNull(episode, left).joinToString("  •  ").ifBlank { null }
+}
+
+/** Minutes in a runtime like "1h 49m", "1h49min", "110 min" or "45m". */
+internal fun runtimeMinutes(runtime: String?): Int? {
+    val r = runtime?.lowercase() ?: return null
+    val hours = Regex("""(\d+)\s*h""").find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    val minutes = Regex("""(\d+)\s*m""").find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    return (hours * 60 + minutes).takeIf { it > 0 }
 }
