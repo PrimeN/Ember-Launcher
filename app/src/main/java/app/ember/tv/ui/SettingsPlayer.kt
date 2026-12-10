@@ -216,7 +216,8 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
         }
         "dolby_vision" -> Section(stringResource(R.string.ui_dolby_vision), "When to use Dolby Vision.", id = "dolby_vision", info = stringResource(R.string.ui_auto_plays_dolby_vision_only_when)) {
         Choice(
-            listOf("auto" to "Auto", "always" to "Always use it", "hdr10" to "Always HDR10"),
+            // #696: Convert to DV 8.1 forces the full conversion; Pass through sends Profile 7 to the box as it is.
+            listOf("auto" to "Auto", "always" to "Always use it", "dv81" to "Convert to DV 8.1", "native" to "Pass through untouched", "hdr10" to "Always HDR10"),
             c.dolbyVision,
         ) { v -> vm.playerSettings.updatePlaybackConfig { it.copy(dolbyVision = v) } }
     }
@@ -372,6 +373,11 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
             // #309: network time limits for both players, and optional custom buffering.
             val stream = c.stream.normalized()
             fun saveStream(value: app.ember.tv.player.StreamConfig) = vm.playerSettings.updatePlaybackConfig { it.copy(stream = value.normalized()) }
+            // #696
+            ToggleRow("Native memory", "Keep the buffer outside Ember's own memory, so 4K remuxes can buffer further ahead. On boxes with little memory Android may close other apps. Applies to the next video.",
+                stream.nativeMemory) { saveStream(stream.copy(nativeMemory = !stream.nativeMemory)) }
+            ToggleRow("Parallel connections", "Fetch a film over several connections at once (2, or 4 with native memory); faster on slow servers. Some debrid services limit connections and may refuse or slow down.",
+                stream.parallelConnections) { saveStream(stream.copy(parallelConnections = !stream.parallelConnections)) }
             app.ember.tv.player.timeoutFields.forEach { f ->
                 Choice(f.choices(stream).map { it.toString() to "$it ${f.unit}" }, f.read(stream).toString(), f.label) { v -> saveStream(f.write(stream, v.toInt())) }
             }

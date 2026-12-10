@@ -11,14 +11,19 @@ data class StreamConfig(
     val refillSeconds:Int=5,val pauseForBuffer:Boolean=true,val readAheadSeconds:Int=20,
     /** #593: the stream cache on storage, in MB; 0 is off (the default). */
     val diskCacheMb:Int=0,
+    /** #696: the buffer in native memory, outside Ember's app memory (Nuvio engine mode). */
+    val nativeMemory:Boolean=false,
+    /** #696: films fetched over several connections at once. */
+    val parallelConnections:Boolean=false,
 ) {
     fun normalized()=copy(connectSeconds=connectSeconds.coerceIn(5,120),readSeconds=readSeconds.coerceIn(5,300),
         forwardMiB=forwardMiB.coerceIn(8,512),rewindMiB=rewindMiB.coerceIn(0,128),aheadSeconds=aheadSeconds.coerceIn(10,600),
         refillSeconds=refillSeconds.coerceIn(1,30),readAheadSeconds=readAheadSeconds.coerceIn(0,300))
     companion object {
-        fun plan(config:PlaybackConfig,heap:Long,low:Boolean):StreamPlan {
+        fun plan(config:PlaybackConfig,heap:Long,low:Boolean,nativeMb:Int?=null):StreamPlan {
             val p=config.stream.normalized()
-            val budget=(minOf(192L,heap/(4*1024*1024)).coerceAtLeast(16)).toInt().coerceAtMost(if(low)24 else 192)
+            // #696: native memory isn't bound by the app's own memory; it gets the box's RAM-based allowance.
+            val budget=nativeMb ?: (minOf(192L,heap/(4*1024*1024)).coerceAtLeast(16)).toInt().coerceAtMost(if(low)24 else 192)
             val requested=if(p.custom)p.forwardMiB else when(config.buffer){"normal"->48;"huge"->160;else->96}
             val rewind=if(p.custom)p.rewindMiB else when(config.buffer){"normal"->8;"huge"->32;else->16}
             val total=(requested+rewind).coerceAtMost(budget)
@@ -31,7 +36,8 @@ data class StreamConfig(
         fun plan(context:Context,config:PlaybackConfig):StreamPlan {
             val manager=context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memory=ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-            return plan(config,Runtime.getRuntime().maxMemory(),manager.isLowRamDevice||memory.lowMemory)
+            return plan(config,Runtime.getRuntime().maxMemory(),manager.isLowRamDevice||memory.lowMemory,
+                if(config.stream.nativeMemory)app.ember.tv.player.nuvio.BufferSizing.autoBufferMbForRam(memory.totalMem) else null)
         }
     }
 }

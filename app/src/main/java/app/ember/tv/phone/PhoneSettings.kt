@@ -167,7 +167,7 @@ internal class PhoneSettings(private val vm: HomeViewModel) {
             "buffer" to Field("Buffer", listOf("normal" to "Normal", "large" to "Large (4K remux)", "huge" to "Huge")),
             "audioPick" to Field("Sound track", listOf("quality" to "Best quality", "language" to "My language, then quality", "default" to "File's default")),
             "infoOnStart" to Field("Show playback info at start"),
-            "dolbyVision" to Field("Dolby Vision", listOf("auto" to "Auto", "always" to "Always use it", "hdr10" to "Always HDR10")),
+            "dolbyVision" to Field("Dolby Vision", listOf("auto" to "Auto", "always" to "Always use it", "dv81" to "Convert to DV 8.1", "native" to "Pass through untouched", "hdr10" to "Always HDR10")),
             "audioDelayMs" to Field("Sound timing (ms)", range = app.ember.tv.data.AudioTiming.MIN..app.ember.tv.data.AudioTiming.MAX, note = "Positive plays the sound later"),
             "skipIntro" to Field("Skip intro", SettingDefinitions.skipIntro.options),
             "introDb" to Field("IntroDB community timings"),

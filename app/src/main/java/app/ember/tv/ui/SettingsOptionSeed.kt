@@ -200,6 +200,8 @@ internal object SettingsOptionSeed {
         E(SettingsTab.AUDIO_VIDEO, "dolby_vision", "Dolby Vision", "Dolby Vision"),
         E(SettingsTab.AUDIO_VIDEO, "dolby_vision", "Dolby Vision", "Always use it"),
         E(SettingsTab.AUDIO_VIDEO, "dolby_vision", "Dolby Vision", "Always HDR10"),
+        E(SettingsTab.AUDIO_VIDEO, "dolby_vision", "Dolby Vision", "Convert to DV 8.1"),
+        E(SettingsTab.AUDIO_VIDEO, "dolby_vision", "Dolby Vision", "Pass through untouched"),
         E(SettingsTab.AUDIO_VIDEO, "display", "Display", "Display"),
         E(SettingsTab.AUDIO_VIDEO, "display", "Display", "Match frame rate"),
         E(SettingsTab.AUDIO_VIDEO, "display", "Display", "Only if seamless"),

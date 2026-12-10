@@ -136,6 +136,9 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
         controllerShowTimeoutMs = 4000
     }
     config = prefs.playbackConfig
+    // #696: the player's buffer outside Ember's own memory when asked; set before the player and its allocator are made.
+    androidx.media3.common.NuvioEngineConfig.set(if (config.stream.nativeMemory) androidx.media3.common.NuvioEngineConfig.nuvioMode()
+        else androidx.media3.common.NuvioEngineConfig.stockMode())
     if(config.rememberDecoderChoices)lifecycleScope.launch {
         val health=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){DecoderHealth.load(this@createPlayer)}
         if(!isFinishing)codecs.decoderHealth=health
@@ -181,7 +184,7 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
     // Dolby Vision only where the screen shows it; projectors and most TVs without it get the HDR10 picture.
     codecs.dvAsHevc = when (config.dolbyVision) {
         "hdr10" -> true
-        "always" -> false
+        "always", "dv81", "native" -> false
         else -> !Playback.screenHasDolbyVision(this)
     }
     val subCfg = prefs.subtitleConfig

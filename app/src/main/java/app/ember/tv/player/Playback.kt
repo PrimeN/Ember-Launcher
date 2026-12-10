@@ -386,7 +386,12 @@ object Playback {
     fun loadControl(c: PlaybackConfig, context: Context): DefaultLoadControl {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-        val bytes = PlaybackBuffer.bytes(c.buffer, Runtime.getRuntime().maxMemory(), manager.isLowRamDevice || memory.lowMemory)
+        val bytes = if (c.stream.nativeMemory) {
+            // #696: native memory: the preset's size, capped by the box's RAM rather than Ember's app memory.
+            val mib = 1024L * 1024
+            minOf(when (c.buffer) { "normal" -> 64; "huge" -> 400; else -> 200 } * mib,
+                app.ember.tv.player.nuvio.BufferSizing.autoBufferMbForRam(memory.totalMem) * mib).toInt()
+        } else PlaybackBuffer.bytes(c.buffer, Runtime.getRuntime().maxMemory(), manager.isLowRamDevice || memory.lowMemory)
         val min = if(c.buffer == "normal") 30_000 else if(c.buffer == "huge") 60_000 else 50_000
         val max = if(c.buffer == "normal") 60_000 else if(c.buffer == "huge") 240_000 else 120_000
         if (c.stream.custom) {

@@ -63,10 +63,12 @@ internal fun ExtractorsFactory.withAssMkvSupport(parsers: EmberAssParsers, handl
 internal fun PlayerActivity.nuvioDolbyVision(defaults: ExtractorsFactory): ExtractorsFactory {
     fun current(): ExtractorsFactory {
         val hdr10 = codecs.dvAsHevc
-        val convert = !hdr10 && app.ember.tv.player.nuvio.DoviBridge.isAvailable()
+        // #696: "Pass through untouched" leaves Profile 7 as it is; "Convert to DV 8.1" forces the full conversion.
+        val mode = config.dolbyVision
+        val convert = !hdr10 && mode != "native" && app.ember.tv.player.nuvio.DoviBridge.isAvailable()
         return app.ember.tv.player.nuvio.DolbyVisionExtractorsFactory(
             delegate = defaults,
-            config = app.ember.tv.player.nuvio.DolbyVisionConversionConfig(active = convert),
+            config = app.ember.tv.player.nuvio.DolbyVisionConversionConfig(active = convert, manualDv81 = convert && mode == "dv81"),
             stripDvRpu = hdr10,
             hdr10BaseLayerMode = hdr10,
         )

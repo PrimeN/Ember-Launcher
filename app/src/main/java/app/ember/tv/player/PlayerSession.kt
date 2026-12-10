@@ -158,6 +158,15 @@ internal fun PlayerActivity.start(url: String, title: String, addonSubs: List<Su
             concat.add(partItem, serverPlayback!!.placeholderDuration(index))
         }
         p.setMediaSource(concat.build())
+    } else if (config.stream.parallelConnections && parallelSession(url, media)) {
+        // #696: several connections at once, as NuvioTV's Custom Network does; 2 on small boxes, 4 with native memory.
+        val totalMem = runCatching { android.app.ActivityManager.MemoryInfo().also((getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager)::getMemoryInfo).totalMem }.getOrDefault(0L)
+        val connections = app.ember.tv.player.nuvio.BufferSizing.defaultConnectionCount(totalMem, config.stream.nativeMemory, 2)
+        val session = app.ember.tv.player.nuvio.ParallelRangeDataSource.Factory(
+            httpFactory, parallelConnections = connections, chunkSize = 8L * 1024 * 1024,
+            useNativeMemory = config.stream.nativeMemory,
+        )
+        p.setMediaSource(mediaSourceFactory(DefaultDataSource.Factory(this, session)).createMediaSource(media))
     } else if (nuvioMp4Session(url)) {
         // Nuvio's MP4 session: progressive MP4 read through one connection in 8 MB chunks that
         // outlive the data source, so scatter reads and seeks in non-faststart files stay fast.
@@ -309,6 +318,15 @@ internal fun PlayerActivity.recordWatched() {
 }
 
 /** A progressive MP4 over HTTP (by its path), as Nuvio's chunk-session shape decides. */
+/** #696: a single web file (not HLS or DASH), which parallel connections can fetch in pieces. */
+internal fun parallelSession(url: String, media: MediaItem): Boolean {
+    if (!url.startsWith("http://") && !url.startsWith("https://")) return false
+    val mime = media.localConfiguration?.mimeType
+    if (mime == androidx.media3.common.MimeTypes.APPLICATION_M3U8 || mime == androidx.media3.common.MimeTypes.APPLICATION_MPD) return false
+    val lower = url.lowercase()
+    return !lower.contains(".m3u8") && !lower.contains(".mpd") && !lower.contains("/manifest")
+}
+
 internal fun nuvioMp4Session(url: String): Boolean {
     if (!url.startsWith("http://") && !url.startsWith("https://")) return false
     val path = runCatching { android.net.Uri.parse(url).path }.getOrNull()?.lowercase() ?: return false
