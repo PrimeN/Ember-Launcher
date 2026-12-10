@@ -180,3 +180,34 @@ internal fun DetailsActions(
     }
     }
 }
+
+/**
+ * #690: the Ember page's buttons, Apple TV style. Two rows of the same width: Trailer (as wide as two buttons),
+ * Watched, Watchlist and More on top; one large Play below.
+ */
+@Composable
+internal fun DetailsHeroActions(
+    saved:Boolean,watched:Boolean,canMarkWatched:Boolean,playback:DetailsPlaybackPresentation,trailer:Boolean,
+    first:FocusRequester,onWatched:()->Unit,onSaved:()->Unit,onMore:()->Unit,
+    onPlay:()->Unit,onTrailer:()->Unit,modifier:Modifier=Modifier,
+) {
+    var trailerFocused by remember {mutableStateOf(false)}
+    LaunchedEffect(trailer) {if(!trailer && trailerFocused)runCatching {first.requestFocus()}}
+    val h=maxOf(42.dp,with(androidx.compose.ui.platform.LocalDensity.current){18.sp.toDp()}+12.dp)
+    Column(modifier.focusGroup(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().focusGroup(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+            if(trailer)DetailsActionButton("Play trailer",text="Trailer",width=h,minHeight=h,inline=true,
+                modifier=Modifier.weight(2f).onFocusChanged {trailerFocused=it.isFocused},onClick=onTrailer)
+            DetailsActionButton(if(!canMarkWatched)"Select an episode before marking watched" else if(watched)"Mark as unwatched" else "Mark as watched",
+                if(watched)Icons.Filled.Visibility else Icons.Outlined.Visibility,
+                selected=watched,enabled=canMarkWatched,width=h,minHeight=h,inline=true,modifier=Modifier.weight(1f),onClick=onWatched)
+            DetailsActionButton(if(saved)"Remove from watchlist" else "Add to watchlist",if(saved)Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                selected=saved,width=h,minHeight=h,inline=true,
+                modifier=Modifier.weight(1f).then(if(playback.enabled)Modifier else Modifier.focusRequester(first)),onClick=onSaved)
+            DetailsActionButton("About and more",Icons.Outlined.MoreHoriz,width=h,minHeight=h,inline=true,modifier=Modifier.weight(1f),onClick=onMore)
+        }
+        DetailsActionButton(listOfNotNull(playback.label,playback.detail).joinToString(" · "),Icons.Outlined.PlayArrow,
+            text=playback.label,enabled=playback.enabled,width=h,minHeight=h,inline=true,
+            modifier=Modifier.fillMaxWidth().then(if(playback.enabled)Modifier.focusRequester(first) else Modifier),onClick=onPlay)
+    }
+}

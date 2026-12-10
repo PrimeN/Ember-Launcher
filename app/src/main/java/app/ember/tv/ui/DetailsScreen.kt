@@ -376,6 +376,66 @@ fun DetailsScreen(
             item(key = "header") {
                 // The header grows with long titles and wrapped buttons inside the content viewport.
                 Box(Modifier.fillMaxWidth().heightIn(min = headerHeight).onSizeChanged { headerHeightPx = it.height }) {
+                        val playPrimary: () -> Unit = {when(primaryTarget) {
+                                DetailsPlaybackTarget.SOURCE -> best?.let(onPlay)
+                                DetailsPlaybackTarget.SERVICE -> service?.let(onOpenOffer)
+                                DetailsPlaybackTarget.CHOOSE -> scope.launch {
+                                    panelSources=true
+                                    repeat(2) {
+                                        if(!split)listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails,heroPage))
+                                        withFrameNanos { }
+                                        if(runCatching {sourcesFocus.requestFocus()}.getOrDefault(false))return@launch
+                                    }
+                                }
+                            }}
+                    // #690: the Ember page, laid out like Apple TV's: logo top left, ratings top right,
+                    // two equal-width button rows bottom left, details and synopsis bottom right.
+                    if(heroPage) {
+                        val pad=TvTokens.Space.Page.dp
+                        DetailsHeroTitle(meta,largeText,Modifier.align(Alignment.TopStart).padding(start=pad,top=20.dp)
+                            .fillMaxWidth(.34f).semantics { heading() },logoHeight=80.dp)
+                        val shown = ratingSources.filter { d.ratings[it.id] != null }
+                        if(shown.isNotEmpty())Row(Modifier.align(Alignment.TopEnd).padding(end=pad,top=20.dp)
+                            .glassSurface(RoundedCornerShape(50)).padding(horizontal=18.dp,vertical=8.dp),
+                            horizontalArrangement=Arrangement.spacedBy(18.dp),verticalAlignment=Alignment.CenterVertically) {
+                            shown.forEach { src ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RatingIcon(src)
+                                    Text(d.ratings.getValue(src.id), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        Column(Modifier.align(Alignment.BottomStart).padding(start=pad,bottom=40.dp).fillMaxWidth(.36f).widthIn(min=300.dp),
+                            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            playbackAction.detail?.let {
+                                Text(if(primaryTarget==DetailsPlaybackTarget.CHOOSE)it else "on $it",fontSize=13.sp,color=Mute,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            d.episode?.let {ep ->
+                                Text(stringResource(R.string.tx_s_e, ep.season, ep.episode)+ep.title.takeIf {it.isNotBlank()}?.let {" - $it"}.orEmpty(),
+                                    fontSize=26.sp,lineHeight=30.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,
+                                    modifier=Modifier.padding(bottom=6.dp))
+                            }
+                            DetailsHeroActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
+                                onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
+                                onPlay=playPrimary,onTrailer={d.credits?.trailer?.let(onPlayTrailer)},
+                                modifier=Modifier.fillMaxWidth().onFocusChanged {headerActionsFocused=it.hasFocus})
+                        }
+                        Column(Modifier.align(Alignment.BottomEnd).padding(end=pad,bottom=40.dp).fillMaxWidth(.5f),
+                            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            val facts=TitleInfoLine.parts(null,d.episode?.released ?: meta.releaseInfo,meta.genres,meta.runtime,d.facts,maxGenres=3)
+                            Row(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                                meta.ageRating?.trim()?.takeIf {it.isNotEmpty()}?.let {
+                                    Text(it,fontSize=13.sp,fontWeight=FontWeight.SemiBold,
+                                        modifier=Modifier.border(1.dp,Fg,RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=1.dp))
+                                }
+                                Text((facts+listOfNotNull(best?.quality,best?.audio).filter(String::isNotBlank)).distinct().joinToString("   "),
+                                    fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
+                            detailsSynopsis(d)?.let {
+                                ReadableDescription(it,fontSize=16.sp,lineHeight=21.sp,maxLines=3)
+                            }
+                        }
+                    } else {
                     Column(
                         modifier = Modifier.align(Alignment.BottomStart).padding(start=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,end=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,top=4.dp,bottom=if(heroPage)40.dp else 12.dp).fillMaxWidth(headerFraction),
                         verticalArrangement = Arrangement.spacedBy(if(flix)4.dp else 6.dp),
@@ -423,23 +483,12 @@ fun DetailsScreen(
                         detailsSynopsis(d)?.let {
                             ReadableDescription(it,fontSize=if(flix)14.sp else 15.sp,lineHeight=19.sp,maxLines=if(flix)2 else 3,modifier=Modifier.padding(top=if(flix)6.dp else 0.dp))
                         }
-                        val playPrimary: () -> Unit = {when(primaryTarget) {
-                                DetailsPlaybackTarget.SOURCE -> best?.let(onPlay)
-                                DetailsPlaybackTarget.SERVICE -> service?.let(onOpenOffer)
-                                DetailsPlaybackTarget.CHOOSE -> scope.launch {
-                                    panelSources=true
-                                    repeat(2) {
-                                        if(!split)listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails,heroPage))
-                                        withFrameNanos { }
-                                        if(runCatching {sourcesFocus.requestFocus()}.getOrDefault(false))return@launch
-                                    }
-                                }
-                            }}
                         DetailsActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
                             onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
                             onPlay=playPrimary,onTrailer={d.credits?.trailer?.let(onPlayTrailer)},
                             modifier=Modifier.padding(top=8.dp).fillMaxWidth().onFocusChanged {headerActionsFocused=it.hasFocus}.focusGroup())
 
+                    }
                     }
                     // #668: a small arrow: there is more below.
                     // #678: only when something lies below.
