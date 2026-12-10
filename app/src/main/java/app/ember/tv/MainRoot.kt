@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -355,6 +356,11 @@ private fun RootContent(
             if (heroPage) {
                 app.ember.tv.ui.ModernBackdrop(d.meta,dim=0f,backgroundColor=detailsBackground,heightFraction=1f,fade=false,blur=detailsDim)
                 Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0E0E14).copy(alpha=.58f*detailsDim)))
+                // #694: the lower picture darkens to the very bottom edge behind the synopsis and buttons;
+                // it gives way to the glass view's own dimming as you scroll down.
+                Box(Modifier.fillMaxSize().alpha(1f-detailsDim).background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to androidx.compose.ui.graphics.Color.Transparent,.4f to androidx.compose.ui.graphics.Color.Transparent,
+                    .75f to androidx.compose.ui.graphics.Color.Black.copy(alpha=.45f),1f to androidx.compose.ui.graphics.Color.Black.copy(alpha=.78f))))
             } else app.ember.tv.ui.ModernBackdrop(d.meta,dim=detailsDim,backgroundColor=detailsBackground,heightFraction=1f)
             app.ember.tv.ui.MediaPageRightFade(detailsBackground)
             Column(Modifier.fillMaxSize().sceneEnter("details:${d.meta.mediaKey()}")) {

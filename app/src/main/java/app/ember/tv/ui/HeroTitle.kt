@@ -33,8 +33,10 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     /** The Cinematic carousel (#174) centres the logo or name; everywhere else it sits at the start. */
     centered: Boolean = false,
     /** #669: a larger logo (its height); the media page's glass view uses it. */
-    logoHeight: androidx.compose.ui.unit.Dp? = null) {
-    val place = if (centered) Alignment.Center else Alignment.CenterStart
+    logoHeight: androidx.compose.ui.unit.Dp? = null,
+    top: Boolean = false) {
+    // #694: top-aligned beside the ratings on the Ember page.
+    val place = if (centered) Alignment.Center else if (top) Alignment.TopStart else Alignment.CenterStart
     // #681: a saved logo address can stop working (Continue watching keeps the one from when you played it);
     // try it, then TMDB/fanart's, then the public logo service, before showing the name.
     var storedFailed by remember(meta.mediaKey(), meta.logo) { mutableStateOf(false) }

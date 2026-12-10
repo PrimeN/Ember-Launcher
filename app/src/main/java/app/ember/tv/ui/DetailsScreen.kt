@@ -392,49 +392,51 @@ fun DetailsScreen(
                     // two equal-width button rows bottom left, details and synopsis bottom right.
                     if(heroPage) {
                         val pad=TvTokens.Space.Page.dp
-                        // #693: the lower part of the picture darkens so the synopsis and buttons read on bright artwork.
-                        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to Color.Transparent,.4f to Color.Transparent,.75f to Color.Black.copy(alpha=.45f),1f to Color.Black.copy(alpha=.78f))))
-                        DetailsHeroTitle(meta,largeText,Modifier.align(Alignment.TopStart).padding(start=pad,top=20.dp)
-                            .fillMaxWidth(.34f).semantics { heading() },logoHeight=80.dp)
+                        val radius = HERO_BUTTON_RADIUS
+                        val shape = RoundedCornerShape(radius.dp)
+                        // #694: the logo and the ratings share one top line.
+                        DetailsHeroTitle(meta,largeText,Modifier.align(Alignment.TopStart).padding(start=pad,top=24.dp)
+                            .fillMaxWidth(.34f).semantics { heading() },logoHeight=80.dp,top=true)
                         val shown = ratingSources.filter { d.ratings[it.id] != null }
-                        if(shown.isNotEmpty())Row(Modifier.align(Alignment.TopEnd).padding(end=pad,top=20.dp)
-                            // #693: see-through frosted glass that takes the picture's colour, not a flat grey.
-                            .background(Color.White.copy(alpha=.16f),RoundedCornerShape(50))
-                            .border(1.dp,Color.White.copy(alpha=.32f),RoundedCornerShape(50)).padding(horizontal=18.dp,vertical=8.dp),
-                            horizontalArrangement=Arrangement.spacedBy(18.dp),verticalAlignment=Alignment.CenterVertically) {
-                            shown.forEach { src ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    RatingIcon(src)
-                                    Text(d.ratings.getValue(src.id), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        // #694: the same glass as the buttons, and their corners.
+                        if(shown.isNotEmpty())FrostedPill(Modifier.align(Alignment.TopEnd).padding(end=pad,top=24.dp),shape) {
+                            Row(Modifier.navigationGlass(shape).padding(horizontal=18.dp,vertical=8.dp),
+                                horizontalArrangement=Arrangement.spacedBy(18.dp),verticalAlignment=Alignment.CenterVertically) {
+                                shown.forEach { src ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        RatingIcon(src)
+                                        Text(d.ratings.getValue(src.id), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                    }
                                 }
                             }
                         }
-                        Column(Modifier.align(Alignment.BottomStart).padding(start=pad,bottom=40.dp).fillMaxWidth(.36f).widthIn(min=300.dp),
-                            verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                            d.episode?.let {ep ->
-                                Text(stringResource(R.string.tx_s_e, ep.season, ep.episode)+ep.title.takeIf {it.isNotBlank()}?.let {" - $it"}.orEmpty(),
-                                    fontSize=26.sp,lineHeight=30.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,
-                                    modifier=Modifier.padding(bottom=6.dp))
-                            }
-                            DetailsHeroActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
-                                onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
-                                onPlay=playPrimary,onTrailer={d.credits?.trailer?.let(onPlayTrailer)},
-                                modifier=Modifier.fillMaxWidth().onFocusChanged {headerActionsFocused=it.hasFocus})
-                        }
-                        Column(Modifier.align(Alignment.BottomEnd).padding(end=pad,bottom=40.dp).fillMaxWidth(.5f),
-                            verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                            val facts=TitleInfoLine.parts(null,d.episode?.released ?: meta.releaseInfo,meta.genres,meta.runtime,d.facts,maxGenres=3)
-                            Row(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically) {
-                                meta.ageRating?.trim()?.takeIf {it.isNotEmpty()}?.let {
-                                    Text(it,fontSize=13.sp,fontWeight=FontWeight.SemiBold,
-                                        modifier=Modifier.border(1.dp,Fg,RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=1.dp))
+                        // #694: the synopsis sits right beside the buttons, its last line level with Play, with more room.
+                        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=pad,end=pad,bottom=40.dp),
+                            horizontalArrangement=Arrangement.spacedBy(36.dp),verticalAlignment=Alignment.Bottom) {
+                            Column(Modifier.weight(.4f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                d.episode?.let {ep ->
+                                    Text(stringResource(R.string.tx_s_e, ep.season, ep.episode)+ep.title.takeIf {it.isNotBlank()}?.let {" - $it"}.orEmpty(),
+                                        fontSize=26.sp,lineHeight=30.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,
+                                        modifier=Modifier.padding(bottom=6.dp))
                                 }
-                                Text((facts+listOfNotNull(best?.quality,best?.audio).filter(String::isNotBlank)).distinct().joinToString("   "),
-                                    fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                DetailsHeroActions(saved,watched,meta.type in setOf("movie","series","anime","tv","show"),playbackAction,d.credits?.trailer!=null,firstButton,
+                                    onWatched=onMarkWatched,onSaved=onToggleSaved,onMore={more=true},
+                                    onPlay=playPrimary,onTrailer={d.credits?.trailer?.let(onPlayTrailer)},radius=radius,
+                                    modifier=Modifier.fillMaxWidth().onFocusChanged {headerActionsFocused=it.hasFocus})
                             }
-                            detailsSynopsis(d)?.let {
-                                ReadableDescription(it,fontSize=16.sp,lineHeight=21.sp,maxLines=3)
+                            Column(Modifier.weight(.6f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                val facts=TitleInfoLine.parts(null,d.episode?.released ?: meta.releaseInfo,meta.genres,meta.runtime,d.facts,maxGenres=3)
+                                Row(horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    meta.ageRating?.trim()?.takeIf {it.isNotEmpty()}?.let {
+                                        Text(it,fontSize=13.sp,fontWeight=FontWeight.SemiBold,
+                                            modifier=Modifier.border(1.dp,Fg,RoundedCornerShape(4.dp)).padding(horizontal=5.dp,vertical=1.dp))
+                                    }
+                                    Text((facts+listOfNotNull(best?.quality,best?.audio).filter(String::isNotBlank)).distinct().joinToString("   "),
+                                        fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                }
+                                detailsSynopsis(d)?.let {
+                                    ReadableDescription(it,fontSize=17.sp,lineHeight=22.sp,maxLines=4)
+                                }
                             }
                         }
                     } else {
