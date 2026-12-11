@@ -271,6 +271,9 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putBoolean(PreferenceKeys.HOME_OVERRIDE.name, v) }
 
     /** "screen": when Google TV's home appears (keeps long-press Home); "key": catch the Home press itself. */
+    var micButton: String
+        get() = runCatching { sp.read(PreferenceKeys.MIC_BUTTON) }.getOrNull()?.takeIf { it in setOf("off", "ember", "always") } ?: "off"
+        set(v) = sp.edit { putString(PreferenceKeys.MIC_BUTTON.name, v) }
     var homeOverrideMode: String
         get() = sp.read(PreferenceKeys.HOME_OVERRIDE_MODE)!!
         set(v) = sp.edit { putString(PreferenceKeys.HOME_OVERRIDE_MODE.name, v) }

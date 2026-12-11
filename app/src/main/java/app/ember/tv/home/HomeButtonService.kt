@@ -62,7 +62,8 @@ class HomeButtonService : AccessibilityService() {
         }
         callbacks.attempt(HomeServiceIssue.CONFIGURATION) {
             val info=serviceInfo ?: return@attempt
-            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key"
+            // #724: the mic button is caught too when it should open Ember's voice search.
+            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || prefs.micButton!="off"
             info.flags=if(catchKey)info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
                 else info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
             info.eventTypes=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -82,6 +83,7 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event:KeyEvent?):Boolean {
+        if(event!=null && event.keyCode in MIC_KEYS)return micKey(event)
         if(event?.keyCode!=KeyEvent.KEYCODE_HOME)return false
         if(event.action==KeyEvent.ACTION_UP)return keys.up()
         var handled=false
@@ -93,6 +95,17 @@ class HomeButtonService : AccessibilityService() {
     }
     override fun onInterrupt(){keys.reset()}
 
+    /** #724: the mic button opens Ember's voice search instead of Google's, by the Remote setting. */
+    private fun micKey(event:KeyEvent):Boolean {
+        val mode=prefs.micButton
+        if(mode=="off" || mode=="ember" && !MainActivity.onScreen)return false
+        if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) callbacks.attempt(HomeServiceIssue.LAUNCH) {
+            startActivity(Intent(this,MainActivity::class.java).setAction(MainActivity.ACTION_VOICE_SEARCH)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+        return true
+    }
+
     private fun openEmber():Boolean=launches.open(SystemClock.elapsedRealtime()) {
         callbacks.attempt(HomeServiceIssue.LAUNCH) {
             startActivity(Intent(this,MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -101,6 +114,8 @@ class HomeButtonService : AccessibilityService() {
     }
 
     companion object {
+        /** The remote's Assistant/mic and Search keys. */
+        val MIC_KEYS=setOf(KeyEvent.KEYCODE_ASSIST,KeyEvent.KEYCODE_VOICE_ASSIST,KeyEvent.KEYCODE_SEARCH)
         @Volatile var instance:HomeButtonService?=null
         @Volatile var bypassUntil=0L
     }

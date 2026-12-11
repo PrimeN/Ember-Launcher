@@ -1,5 +1,6 @@
 package app.ember.tv.ui
 
+import kotlinx.coroutines.flow.first
 import app.ember.tv.submitSearch
 
 import android.app.Activity
@@ -21,11 +22,23 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     onAppOptions: (AppEntry) -> Unit, autoFocus: Boolean = true, navigationUp: FocusRequester? = null,
     localApps: List<AppEntry> = emptyList(), localShortcuts: List<SearchShortcut> = emptyList()) {
     var voiceProfile by remember { mutableStateOf<String?>(null) }
+    // #724: what was said, until the search for it finishes and can open one clear match.
+    var spoken by remember { mutableStateOf<String?>(null) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && voiceProfile == vm.profiles.profileId) {
             result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-                ?.let { vm.submitSearch(it) }
+                ?.let { said -> vm.submitSearch(VoiceMatch.query(said)); spoken = said }
         }
+    }
+    // #724: as Google TV does, one clear match ("Dune: Part Two", or "Dune 2021") opens its page; several stay as results.
+    LaunchedEffect(spoken) {
+        val said = spoken ?: return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(20_000) {
+            kotlinx.coroutines.withTimeoutOrNull(3_000) { androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { it } }
+            androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { !it }
+            VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })?.let(onOpen)
+        }
+        spoken = null
     }
     val startVoice = {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -79,4 +92,24 @@ private fun aiRow(vm: HomeViewModel): SearchAi? {
     val spark = vm.spark
     if (!spark.searchOn || !vm.profiles.personalOn || !app.ember.tv.tracker.Tmdb.available || !app.ember.tv.data.AiSettings.ready()) return null
     return SearchAi(app.ember.tv.data.AiSettings.provider.label, spark.searchQuestion, spark.searchAnswer?.items.orEmpty(), spark.searchAsking, spark.searchError)
+}
+
+/** #724: turning what was said into a search, and finding the one title it clearly names. */
+internal object VoiceMatch {
+    private val lead = Regex("^(?:play|watch|open|find|search for|search|show me|put on)\\s+", RegexOption.IGNORE_CASE)
+    private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+
+    /** "Play Dune" searches for "Dune". */
+    fun query(said: String): String = said.trim().replace(lead, "").trim().ifBlank { said.trim() }
+
+    fun norm(s: String): String = s.lowercase().replace("&", " and ").replace(nonWord, " ").trim().removePrefix("the ").trim()
+
+    /** The one result whose name (or name and year) is exactly what was said; null when none or several are. */
+    fun pick(said: String, items: List<app.ember.tv.data.Meta>): app.ember.tv.data.Meta? {
+        val q = norm(query(said)).takeIf { it.isNotEmpty() } ?: return null
+        return items.filter { m ->
+            val n = norm(m.name)
+            n == q || m.releaseInfo?.take(4)?.let { y -> "$n $y" == q } == true
+        }.distinctBy { it.imdbId ?: it.id }.singleOrNull()
+    }
 }

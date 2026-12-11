@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
                 return keys.dispatchKeyEvent(event)
             }
         }
+        openVoiceSearch(intent) // #724: a cold start from the mic button
         setContent {
             // Interface and text size (Settings > Appearance): scales dp and sp for the whole app.
             val base = androidx.compose.ui.platform.LocalDensity.current
@@ -227,7 +228,19 @@ class MainActivity : ComponentActivity() {
         override fun home() { vm.closeDetails(); tab = NavTabs.HOME }
     }
 
+    /** #724: the remote's mic button, caught by the Home button service, opens Search and listens. */
+    private fun openVoiceSearch(intent: Intent?): Boolean {
+        if (intent?.action != ACTION_VOICE_SEARCH || NavTabs.SEARCH !in vm.visibleTabs) return false
+        vm.closeDetails()
+        vm.collections.closeFolder()
+        vm.quickPanel = false
+        tab = NavTabs.SEARCH
+        vm.search.requestVoice()
+        return true
+    }
+
     override fun onPause() {
+        onScreen = false
         window?.decorView?.removeCallbacks(settled)
         if (LauncherNotice.sink != null) LauncherNotice.sink = null
         super.onPause()
@@ -242,6 +255,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        onScreen = true
         // #442: Home that stays up a few seconds has started properly.
         blackSince = 0L
         window.decorView.postDelayed(settled, app.ember.tv.data.StartupGuard.SETTLE_MS)
@@ -320,6 +334,7 @@ class MainActivity : ComponentActivity() {
     /** Pressing the Home button while the launcher is open returns to the Home tab. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (openVoiceSearch(intent)) return
         tab = NavTabs.HOME
         vm.closeDetails() // Home from a title screen goes all the way back to Home
         // ...and from a collection folder or any panel over the page.
@@ -604,4 +619,10 @@ class MainActivity : ComponentActivity() {
     }
     private fun playbackAllowed(req:PlayRequest):Boolean =
         app.ember.tv.data.KidsContentPolicy.playbackAllowed(vm.profile,req.profileId,req.contentMeta)
+
+    companion object {
+        const val ACTION_VOICE_SEARCH = "app.ember.tv.VOICE_SEARCH"
+        /** #724: Ember's Home screen is in front (the mic setting "While Ember is on screen"). */
+        @Volatile var onScreen = false
+    }
 }

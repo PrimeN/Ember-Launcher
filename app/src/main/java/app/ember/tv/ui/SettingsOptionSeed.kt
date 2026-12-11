@@ -101,6 +101,7 @@ internal object SettingsOptionSeed {
         E(SettingsTab.REMOTE, "Remote's Settings button", "Remote's Settings button", "Remote's Settings button"),
         E(SettingsTab.REMOTE, "Remote's Settings button", "Remote's Settings button", "Ember"),
         E(SettingsTab.REMOTE, "Remote's Settings button", "Remote's Settings button", "TV or projector"),
+        E(SettingsTab.REMOTE, "mic-button", "Mic button", "Mic button"),
         E(SettingsTab.REMOTE, "remote-sounds", "Remote sounds", "Remote sounds"),
         E(SettingsTab.REMOTE, "auto-load", "Load more as I scroll", "Load more as I scroll"),
         E(SettingsTab.POSTERS, "Poster enhancement", "Poster enhancement", "Poster enhancement"),

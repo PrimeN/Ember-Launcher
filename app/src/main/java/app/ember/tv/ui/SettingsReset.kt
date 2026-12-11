@@ -42,7 +42,7 @@ internal object SettingsReset {
         SettingsTab.POSTERS -> listOf(K.POSTER_CONFIG, K.RATINGS_ON, K.RATINGS_OFF, K.RATINGS_ORDER, K.ROW_ADDON_LABELS, K.TILE_LABELS_OFF, K.MEDIA_PAGE_LAYOUT)
         SettingsTab.METADATA -> listOf(K.META_CONFIG)
         SettingsTab.DISCOVER -> listOf(K.DISCOVER_SECTIONS, K.AI_DISCOVERY_ENABLED)
-        SettingsTab.REMOTE -> listOf(K.REMOTE_SETTINGS_KEY, K.REMOTE_SOUNDS)
+        SettingsTab.REMOTE -> listOf(K.REMOTE_SETTINGS_KEY, K.REMOTE_SOUNDS, K.MIC_BUTTON)
         SettingsTab.UPDATES -> listOf(K.UPDATE_AUTO_CHECK, K.UPDATE_BETA, K.UPDATE_BETA_SOURCE, K.UPDATE_CHANNEL)
         SettingsTab.DEBUG -> listOf(K.CACHE_CONFIG)
         else -> emptyList()

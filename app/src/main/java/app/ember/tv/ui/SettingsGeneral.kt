@@ -124,7 +124,7 @@ internal fun lookKeys(tab: SettingsTab, style: String): List<String> {
         SettingsTab.POSTERS -> listOf("media-page-layout", "tile-labels", "row-addon-labels")
         SettingsTab.SIZE -> listOf("interface-size", "text-size", "density", "screen_margins")
         SettingsTab.PERFORMANCE -> listOf("device-performance", "artwork", "focus-backgrounds", "card-focus")
-        SettingsTab.REMOTE -> listOf("remote_s_settings_button", "remote-sounds", "auto-load")
+        SettingsTab.REMOTE -> listOf("remote_s_settings_button", "mic-button", "remote-sounds", "auto-load")
         // #190: how app tiles look sits with the other app settings.
         SettingsTab.HOME_TOOLS -> buildList { if (active == "modern" || active == app.ember.tv.data.InterfaceStyles.EMBER_X) add("app_icons") }
         SettingsTab.LIGHT_HOME -> listOf("wallpaper")
@@ -234,6 +234,18 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
     }
         "auto-load" -> Section(stringResource(R.string.st_load_more_as_i_scroll), stringResource(R.string.st_discover_collections_media_libraries_and_epis), id = "auto-load") {
             SettingToggle(stringResource(R.string.st_load_more_as_i_scroll), null, vm.collections.autoPage) { vm.collections.updateAutoPage(!vm.collections.autoPage) }
+        }
+        // #724
+        "mic-button" -> Section("Mic button", "Hold the remote's mic button and say a title: Ember's search listens, and opens the title's page when it finds one clear match.", id = "mic-button") {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            var mode by remember { mutableStateOf(vm.prefs.micButton) }
+            Choice(listOf("off" to "Google Assistant (off)", "ember" to "Ember, while Ember is on screen", "always" to "Ember, always"), mode, "Mic button") {
+                mode = it; vm.prefs.micButton = it
+                app.ember.tv.home.HomeButtonService.instance?.applyConfig()
+            }
+            if (mode != "off" && !app.ember.tv.home.DefaultHome.serviceOn(context))
+                Text("This uses the Home button service. Turn it on in ${SettingsTab.DEFAULT_HOME.label}.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+            if (mode == "always") Text("Google Assistant can't be reached from this button while this is on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
         }
         "remote-sounds" -> Section(stringResource(R.string.st_remote_sounds), stringResource(R.string.st_a_soft_click_for_the_arrows), id = "remote-sounds") {
         val soundContext = androidx.compose.ui.platform.LocalContext.current
