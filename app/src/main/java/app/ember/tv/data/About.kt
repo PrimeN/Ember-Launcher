@@ -20,6 +20,20 @@ object About {
     /** Newest first. */
     val CHANGELOG = listOf(
         Release(
+            "1.6.0", "A fresh look for every title",
+            listOf(
+                "A new Ember media page: a full-screen picture with the logo, ratings in a glass pill and a large Play button, then a glass view with episodes and Cast and crew, More like this, Collection and Trailer tabs. Optionally, the page takes its accent from the artwork.",
+                "Play favours your own server's copy, then a streaming service you have installed (\"Open in …\"), then addon streams. A filter beside the sources list shares your Hide sources rules, now with audio and whole sections.",
+                "Live TV: Plex live TV with its guide, a detailed view with a muted live preview, what's on now marked in your accent, Live TV on Home as widgets, and the Ember player's controls.",
+                "Home: an optional details panel above the rows, profiles (Standard, Kids and Admin) with a PIN and Who's watching, and rows that reach the edges of the screen.",
+                "Player: redesigned menus and a new Basic look, one large seek picture, the parental advisory as a title starts, subtitle sync, and Up next that finds the next episode's source during the countdown.",
+                "Downloaded subtitles work again and cope with far more files, try the next one by themselves, and say why when one can't be shown.",
+                "Dolby Vision: Convert to DV 8.1 and pass-through modes. Native memory, parallel connections and a stream cache on storage are there for those who want them, all off by default.",
+                "Settings: Startup & Home button holds every Home choice; Remote, System access and TV & projector tools have pages of their own; Where to watch services are chosen in a popup with search.",
+                "Safer updates that check the download and the storage first, and many fixes across the app.",
+            ),
+        ),
+        Release(
             "1.5.0", "A new playback engine",
             listOf(
                 "A new playback engine built on Nuvio's: steadier starts, smarter buffering for big 4K remuxes, and automatic recovery that retries, falls back or moves to the next source by itself.",
