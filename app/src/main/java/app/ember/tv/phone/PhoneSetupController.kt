@@ -623,9 +623,9 @@ internal class PhoneSetupController(private val vm: HomeViewModel) {
                 // changes and the TV's own restore (#52).
                 val sent = onPhoneMain {
                     stage("Restore a backup from your phone ($what). This replaces every setting, sign-in and key, then restarts Ember.") {
-                        phoneNote("Restoring a backup from your phone ($what)")
-                        backup.restoreNow(payload)
-                        "Restoring the backup. Ember restarts in a moment."
+                        // #721: say so when the TV is busy with another backup task and the restore didn't start.
+                        if (backup.restoreNow(payload)) { phoneNote("Restoring a backup from your phone ($what)"); "Restoring the backup. Ember restarts in a moment." }
+                        else "The TV is busy with another backup task, so the restore didn't start. Send the backup again in a moment."
                     }
                 }
                 return if (sent.startsWith("Sent to the TV")) "Backup checked: $what. Approve the restore on the TV to replace its settings; Ember then restarts." else sent

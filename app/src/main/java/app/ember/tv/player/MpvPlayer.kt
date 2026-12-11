@@ -157,6 +157,8 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
             listOf("time-pos","duration","demuxer-cache-time").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_DOUBLE)}
             listOf("pause","paused-for-cache","eof-reached","seekable").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_FLAG)}
             listOf("track-list","video-params","audio-out-params").forEach {native.observeProperty(it,MPVLib.MpvFormat.MPV_FORMAT_NONE)}
+            // #717: the output channel count comes as an event, so menus never wait on mpv for it.
+            native.observeProperty("audio-out-params/channel-count",MPVLib.MpvFormat.MPV_FORMAT_INT64)
     }
     init {
         try {
@@ -410,8 +412,17 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         fail()
     }
     private fun fail(code:Int?=null){handler.removeCallbacks(startupTick);resetPicture();refreshPending=false;refreshAgain=false;fileLoadingInfoPending=false;telemetry.finishQuery(null);status=Player.STATE_IDLE;busy=false;error=PlaybackException("Compatibility playback failed. Try another version or server quality.",null,code?:transport?.failureCode?:PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED);invalidateState()}
-    override fun eventProperty(property:String)=onMain { if (!loading && !stopping) refreshTracks() }
-    override fun eventProperty(property:String,value:Long) {}
+    override fun eventProperty(property:String)=onMain {
+        // #717: no sound output (between files, or stopped) clears the kept channel count.
+        if (property=="audio-out-params/channel-count") { cachedOutputChannels=0; return@onMain }
+        if (!loading && !stopping) refreshTracks() }
+    override fun eventProperty(property:String,value:Long) {
+        if(property=="audio-out-params/channel-count")onMain {
+            val changed=cachedOutputChannels!=value.toInt(); cachedOutputChannels=value.toInt()
+            // #717: the filters depend on it (Dialogue boost on a stereo mix), so they follow a change.
+            if(changed && !stopping)applyAudioEffects()
+        }
+    }
     override fun eventProperty(property:String,value:String)=eventProperty(property)
     override fun eventProperty(property: String, value: Double) {
         val receivedAt = SystemClock.elapsedRealtime()
@@ -828,8 +839,9 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         return runCatching { setString("af",value); appliedEffects=value;true }.getOrDefault(false)
     }
     fun isPassthrough() = trackInfo.audioFormat?.startsWith("spdif") == true
-    /** Channels mpv sends to the device, 0 before sound starts. */
-    val outputChannels get() = runCatching { native.getPropertyInt("audio-out-params/channel-count") ?: 0 }.getOrDefault(0)
+    /** Channels mpv sends to the device, 0 before sound starts; #717: kept from mpv's events, never read on the spot. */
+    @Volatile private var cachedOutputChannels = 0
+    val outputChannels get() = cachedOutputChannels
     private fun decoderChoice():NativeDecoderChoice {
         val preference=config.decoderRules.preference(source.urls[partIndex],currentVideoMime,source.filename)
         return NativeDecoderProfile.choose(requestedDecoderProfile, manualSoftwareVideo, preference, config.ffmpegVideo=="always", deinterlacing,

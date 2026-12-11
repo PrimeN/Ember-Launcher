@@ -175,6 +175,10 @@ class UpdatesState(
                     } catch (e: Throwable) { installProgress = null; throw e }
                     if (!session) { installProgress = null; updateMessage = ASKS }
                 }.onFailure { e -> updateMessage = e.message ?: "The download failed." }
+            } catch (e: app.ember.tv.data.Updater.Rejected) {
+                // #718: Ember turned it down (damaged file, no room); Android's installer was never opened.
+                installProgress = null
+                updateMessage = e.message
             } catch (_: ActivityNotFoundException) {
                 updateMessage = "No Android package installer is available on this device. The downloaded update was not installed."
             } catch (_: SecurityException) {

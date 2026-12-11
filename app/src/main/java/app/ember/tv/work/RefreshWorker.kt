@@ -38,16 +38,21 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val prefs = Prefs(applicationContext)
         if (!prefs.backgroundRefresh) return Result.success()
-        runCatching { refreshHomeRows(applicationContext, prefs) }
-        if (Features.LIVE !in prefs.featuresOff) runCatching { refreshIptv(applicationContext) }
-        return Result.success()
+        // #723: a stop from Android is passed on, and a run where every catalog failed is tried again (twice at most).
+        val home = try { refreshHomeRows(applicationContext, prefs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { HomeOutcome.FAILED }
+        if (Features.LIVE !in prefs.featuresOff) try { refreshIptv(applicationContext) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        return if (home == HomeOutcome.FAILED && runAttemptCount < 2) Result.retry() else Result.success()
     }
 
     /** Reloads the catalogs behind the saved Home and Live TV rows (instant Home), each with a time limit. */
-    private suspend fun refreshHomeRows(context: Context, prefs: Prefs) {
-        val snap = HomeSnapshot.load(context) ?: return
+    private enum class HomeOutcome { NOTHING, REFRESHED, FAILED }
+
+    private suspend fun refreshHomeRows(context: Context, prefs: Prefs): HomeOutcome {
+        val snap = HomeSnapshot.load(context) ?: return HomeOutcome.NOTHING
         val urls = prefs.addons.filter { AddonAccess.key(it) !in prefs.pausedAddons }
-        if (urls.isEmpty()) return
+        if (urls.isEmpty()) return HomeOutcome.NOTHING
+        val answered = java.util.concurrent.atomic.AtomicInteger()
+        val failed = java.util.concurrent.atomic.AtomicInteger()
         val client = AddonClient()
         val limit = prefs.addonTimeout * 2000L
         val caps = DevicePerformance.capabilities(context)
@@ -65,13 +70,19 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     val d = r.catalogKey?.let { defs[it] } ?: return@async r
                     permits.withPermit {
                         val items = withTimeoutOrNull(limit) { runCatching { client.browse(d) }.getOrNull() }
+                        // #723: a failure keeps the old row; an empty answer also keeps it (a catalog that is briefly
+                        // empty shouldn't wipe a Home row) but counts as answered, unlike a failure.
+                        if (items == null) failed.incrementAndGet() else answered.incrementAndGet()
                         if (items.isNullOrEmpty()) r else r.copy(items = items)
                     }
                 }
             }.awaitAll()
         }
-        val fresh = snap.copy(rows = reload(snap.rows), live = reload(snap.live), savedAt = System.currentTimeMillis())
-        HomeSnapshot.save(context, fresh)
+        val rows = reload(snap.rows); val live = reload(snap.live)
+        // #723: the snapshot only counts as fresh when a catalog actually answered.
+        if (answered.get() == 0) return if (failed.get() > 0) HomeOutcome.FAILED else HomeOutcome.NOTHING
+        HomeSnapshot.save(context, snap.copy(rows = rows, live = live, savedAt = System.currentTimeMillis()))
+        return HomeOutcome.REFRESHED
     }
 
     /** Reloads IPTV channels and the guide into their caches. */

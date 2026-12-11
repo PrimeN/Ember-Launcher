@@ -119,14 +119,17 @@ class BackupState(
         pendingRestore = null
     }
 
-    /** Restores a backup that was already checked (from the phone page); Ember restarts afterwards. */
-    fun restoreNow(payload: JsonObject) {
+    /** Restores a backup that was already checked (from the phone page); Ember restarts afterwards.
+     *  #721: false when another backup task is running and the restore didn't start. */
+    fun restoreNow(payload: JsonObject): Boolean {
+        if (backupBusy) return false
         pendingRestore = null
         backupJob {
             withContext(Dispatchers.IO) { Backup.restore(app, payload) }
             restartNeeded = true
             "Restored from your phone. Ember is restarting…"
         }
+        return true
     }
 
     fun confirmRestore() {

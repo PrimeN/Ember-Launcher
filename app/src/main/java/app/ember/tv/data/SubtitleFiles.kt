@@ -61,7 +61,7 @@ object SubtitleFiles {
                 check(++count <= MAX_ENTRIES) { "Too many subtitle archive entries." }
                 if (!entry.isDirectory) {
                     val data = read(zip, minOf(MAX_DOWNLOAD, MAX_EXPANDED - total)); total += data.size
-                    if (entry.name.substringAfterLast('.').lowercase() in setOf("srt","vtt","ass","ssa","ttml","xml","sub","smi","sami")) files += entry.name to data
+                    if (entry.name.substringAfterLast('.').lowercase() in setOf("srt","vtt","ass","ssa","ttml","dfxp","xml","sub","smi","sami")) files += entry.name to data // #719: DFXP is TTML
                 }
                 zip.closeEntry()
             }

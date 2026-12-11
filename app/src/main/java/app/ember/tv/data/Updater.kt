@@ -248,6 +248,9 @@ object Updater {
     @Volatile var statusListener: ((String) -> Unit)? = null
     fun report(message: String) { statusListener?.invoke(message) }
 
+    /** #718: Ember turned the update down before Android's installer was opened; the message says why. */
+    class Rejected(message: String) : Exception(message)
+
     /**
      * Hands the APK to Android's installer (#99). A PackageInstaller session reports back: Android
      * asks for the confirmation it needs (opened by [UpdateInstallReceiver]) and says why when it
@@ -266,15 +269,14 @@ object Updater {
         // it's thrown away so the next try downloads it again.
         if (!readableApk(context, apk)) {
             forgetDownload(context, apk)
-            report("The downloaded update is damaged. Check for updates again to download it fresh.")
-            return false
+            // #718: a rejection, not a hand-over: the screen shows this instead of "Android will ask…".
+            throw Rejected("The downloaded update is damaged. Check for updates again to download it fresh.")
         }
         // #692: Android copies the app before installing it; say so plainly when there's no room.
         val free = runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrNull()?.takeIf { it > 0 }
         if (free != null && free < apk.length() * 2) {
-            report("Not enough storage on this TV to install the update (needs about ${apk.length() * 2 / (1024 * 1024)} MB free, " +
+            throw Rejected("Not enough storage on this TV to install the update (needs about ${apk.length() * 2 / (1024 * 1024)} MB free, " +
                 "${free / (1024 * 1024)} MB available). Free some space and press Install again.")
-            return false
         }
         app.ember.tv.home.StartupEvents.updateStarted(context)
         val session = runCatching { installWithSession(context.applicationContext, apk, progress) }

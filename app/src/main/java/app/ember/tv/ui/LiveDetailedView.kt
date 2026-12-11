@@ -63,9 +63,11 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
     val list = rememberLazyListState()
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val latestHandled by rememberUpdatedState(onEntryHandled)
-    var current by remember { mutableStateOf(channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull()) }
+    // #720: the choice is kept by key and read from the current list, so a refreshed link or header is used.
+    var currentKey by remember { mutableStateOf((channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull())?.key) }
+    val current = channels.firstOrNull { it.key == currentKey }
     // #702: keep previewing the focused channel while it's still listed; only fall back when it's gone.
-    LaunchedEffect(channels) { if (current?.key !in channels.map { it.key }) current = channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull() }
+    LaunchedEffect(channels) { if (channels.none { it.key == currentKey }) currentKey = (channels.firstOrNull { it.key == entryKey } ?: channels.firstOrNull())?.key }
     var muted by rememberSaveable { mutableStateOf(true) }
     val ink = AccentInk
     LaunchedEffect(entryVersion) {
@@ -94,7 +96,7 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
                     modifier = Modifier.fillMaxWidth().height(62.dp).focusRequester(focus)
                         .then(if (chosen) Modifier.border(1.5.dp, ink, RoundedCornerShape(TvTokens.Shape.Card.dp)) else Modifier)
                         .semantics { contentDescription = channel.name + ", " + (now?.title ?: "No programme information") }
-                        .onFocusChanged { if (it.isFocused) { current = channel; onFocus(channel) } }
+                        .onFocusChanged { if (it.isFocused) { currentKey = channel.key; onFocus(channel) } }
                         // #714: Left goes to the sidebar, as in the guide.
                         .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.DirectionLeft) { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onExitSidebar() else true } else false }) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -178,8 +180,10 @@ private fun LiveChannelPreview(channel: Channel?, muted: Boolean, modifier: Modi
     val context = LocalContext.current
     val low = LocalRenderOptions.current.lowPower
     val play = channel != null && livePreviewActive()
-    var ready by remember(channel?.key, play) { mutableStateOf(false) }
-    val player by produceState<ExoPlayer?>(null, channel?.key, play, low) {
+    // #720: a new link or new request headers for the same channel start the preview again.
+    val request = channel?.let { listOf(it.key, it.url, it.userAgent, it.referrer) }
+    var ready by remember(request, play) { mutableStateOf(false) }
+    val player by produceState<ExoPlayer?>(null, request, play, low) {
         value = null
         if (play && channel != null) {
             // Only once focus settles on a channel; #715: sooner for one previewed in the last few minutes.

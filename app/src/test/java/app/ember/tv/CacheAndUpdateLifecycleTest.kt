@@ -86,6 +86,17 @@ class CacheAndUpdateLifecycleTest {
             assertFalse(f.state.downloading)
         } finally { f.close() }
     }
+    // #718: a file Ember turned down shows why, not "Android will ask".
+    @Test fun aRejectedUpdateShowsItsReason() {
+        val f = UpdateFixture()
+        try {
+            f.state.installRelease = { _, _ -> throw app.ember.tv.data.Updater.Rejected("The downloaded update is damaged.") }
+            f.state.installUpdate()
+            assertEquals("The downloaded update is damaged.", f.state.updateMessage)
+            assertNull(f.state.installProgress)
+            assertFalse(f.state.downloading)
+        } finally { f.close() }
+    }
     @Test fun anInstallerPermissionDenialShowsRecoveryAndAllowsRetry() {
         val f = UpdateFixture()
         try {
