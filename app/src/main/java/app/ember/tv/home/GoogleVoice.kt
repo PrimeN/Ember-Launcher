@@ -81,12 +81,12 @@ internal object VoiceRequestCapture {
     private const val NOT_CONNECTED = "System access isn't connected. Connect it in Settings › System › System access."
 
     fun start(context: android.content.Context) {
-        val app = context.applicationContext
+        val ctx = context.applicationContext
         job?.cancel()
         lines = emptyList()
         job = scope.launch {
             status = "Preparing…"
-            if (app.ember.tv.system.SystemAccess.run(app, "echo ember-ok", timeoutMs = 10_000) == null) {
+            if (app.ember.tv.system.SystemAccess.run(ctx, "echo ember-ok", timeoutMs = 10_000) == null) {
                 status = NOT_CONNECTED; return@launch
             }
             val startedAt = System.currentTimeMillis()
@@ -95,22 +95,22 @@ internal object VoiceRequestCapture {
                 status = "Now press the mic and ask for a film, e.g. \"Play Spider-Man: Far From Home\". Reading the log in $left s…"
                 kotlinx.coroutines.delay(1_000)
             }
-            readLog(app, startedAt)
+            readLog(ctx, startedAt)
         }
     }
 
     fun readNow(context: android.content.Context) {
-        val app = context.applicationContext
+        val ctx = context.applicationContext
         val startedAt = System.currentTimeMillis() - 60_000
         job?.cancel()
-        job = scope.launch { readLog(app, startedAt) }
+        job = scope.launch { readLog(ctx, startedAt) }
     }
 
     fun stop() { job?.cancel(); running = false }
 
-    private suspend fun readLog(app: android.content.Context, startedAt: Long) {
+    private suspend fun readLog(ctx: android.content.Context, startedAt: Long) {
         status = "Reading the TV's log…"
-        val log = app.ember.tv.system.SystemAccess.run(app, readCommand(startedAt), timeoutMs = 25_000)
+        val log = app.ember.tv.system.SystemAccess.run(ctx, readCommand(startedAt), timeoutMs = 25_000)
         running = false
         if (log == null) {
             status = if (app.ember.tv.system.SystemAccess.state.value == app.ember.tv.system.SystemAccess.State.CONNECTED)
