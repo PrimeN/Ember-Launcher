@@ -1,5 +1,7 @@
 package app.ember.tv.home
 
+import kotlinx.coroutines.launch
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -60,10 +62,68 @@ internal object VoiceRequestCapture {
      * #728: the whole log is too much to carry back over the debugging link, so the TV filters it first and
      * only the matching lines come back. timeout stops logcat if it doesn't finish; the echo marks the end.
      */
-    const val READ_COMMAND = "timeout 15 logcat -d -v time -t 4000 2>&1 | grep -iE '$PATTERN' | tail -n 120; echo ember-ok"
+    private const val FILTER = " 2>&1 | grep -iE '$PATTERN' | tail -n 120; echo ember-ok"
+
+    /** #729: no clearing; only lines since [startedAt] (this TV's own clock) are read. */
+    fun readCommand(startedAt: Long): String {
+        val since = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(startedAt))
+        return "timeout 15 logcat -d -v time -T '$since'$FILTER"
+    }
+
+    // #729: the capture lives here, not in the dialog, so it carries on while Google's page is open and the
+    // result is waiting when you come back to Ember.
+    var status by mutableStateOf("")
+        private set
+    var lines by mutableStateOf<List<String>>(emptyList())
+        private set
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    private var job: kotlinx.coroutines.Job? = null
+    private const val NOT_CONNECTED = "System access isn't connected. Connect it in Settings › System › System access."
+
+    fun start(context: android.content.Context) {
+        val app = context.applicationContext
+        job?.cancel()
+        lines = emptyList()
+        job = scope.launch {
+            status = "Preparing…"
+            if (app.ember.tv.system.SystemAccess.run(app, "echo ember-ok", timeoutMs = 10_000) == null) {
+                status = NOT_CONNECTED; return@launch
+            }
+            val startedAt = System.currentTimeMillis()
+            running = true
+            for (left in 30 downTo 1) {
+                status = "Now press the mic and ask for a film, e.g. \"Play Spider-Man: Far From Home\". Reading the log in $left s…"
+                kotlinx.coroutines.delay(1_000)
+            }
+            readLog(app, startedAt)
+        }
+    }
+
+    fun readNow(context: android.content.Context) {
+        val app = context.applicationContext
+        val startedAt = System.currentTimeMillis() - 60_000
+        job?.cancel()
+        job = scope.launch { readLog(app, startedAt) }
+    }
+
+    fun stop() { job?.cancel(); running = false }
+
+    private suspend fun readLog(app: android.content.Context, startedAt: Long) {
+        status = "Reading the TV's log…"
+        val log = app.ember.tv.system.SystemAccess.run(app, readCommand(startedAt), timeoutMs = 25_000)
+        running = false
+        if (log == null) {
+            status = if (app.ember.tv.system.SystemAccess.state.value == app.ember.tv.system.SystemAccess.State.CONNECTED)
+                "System access is connected, but the TV didn't answer in time. Try again." else NOT_CONNECTED
+            return
+        }
+        lines = relevant(log)
+        status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 30 seconds." else
+            "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
+    }
 
     /** While a capture runs, the mic setting steps aside so Google handles the request as usual. */
-    @Volatile var running = false
+    var running by mutableStateOf(false)
 
     fun relevant(log: String, max: Int = 80): List<String> =
         log.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && worth.containsMatchIn(it) }

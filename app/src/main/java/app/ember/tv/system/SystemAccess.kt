@@ -72,19 +72,37 @@ object SystemAccess {
     }
 
     /** Runs a shell [command] with the TV's debugging rights. Null when Ember could not connect or it failed. */
-    suspend fun run(context: Context, command: String): String? = withContext(Dispatchers.IO) {
+    suspend fun run(context: Context, command: String, timeoutMs: Long = 120_000): String? = withContext(Dispatchers.IO) {
         lock.withLock {
             val app = context.applicationContext
             repeat(2) {
                 if (!connectLocked(app)) return@withLock null
                 try {
-                    return@withLock shell(command)
+                    val out = shellWithin(command, timeoutMs)
+                    if (out == null) reset()
+                    return@withLock out
                 } catch (_: Throwable) {
                     reset()
                 }
             }
             null
         }
+    }
+
+    /**
+     * #729: a command that never answers used to hold the lock for good, and every later command waited behind it.
+     * Past [timeoutMs] the connection is closed, which ends the read, and null comes back.
+     */
+    private fun shellWithin(command: String, timeoutMs: Long): String? {
+        var out: String? = null
+        var error: Throwable? = null
+        val worker = Thread({
+            try { out = shell(command) } catch (t: Throwable) { error = t }
+        }, "ember-shell").apply { isDaemon = true; start() }
+        worker.join(timeoutMs)
+        if (worker.isAlive) return null
+        error?.let { throw it }
+        return out
     }
 
     /**

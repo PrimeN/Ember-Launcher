@@ -1,8 +1,5 @@
 package app.ember.tv.ui
 
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
 import app.ember.tv.toggleBackgroundRefresh
 import app.ember.tv.toggleFeature
 
@@ -683,56 +680,20 @@ internal fun FeaturesPage(vm: HomeViewModel) {
 }
 
 /**
- * #726: "Capture Google's request": clears the TV's log, waits while you ask Google Assistant or Gemini for a title,
+ * #726: "Capture Google's request": waits while you ask Google Assistant or Gemini for a title,
  * then shows what it tried to open. Shown on this TV only; nothing is sent anywhere.
  */
 @Composable
 private fun VoiceRequestCaptureRow() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    var open by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var lines by remember { mutableStateOf<List<String>>(emptyList()) }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun read() {
-        job?.cancel()
-        job = scope.launch {
-            status = "Reading the TV's log…"
-            // Awaited, not run inline, so the dialog stops waiting after 30 s even if the link itself hangs.
-            val reading = scope.async { app.ember.tv.system.SystemAccess.run(context, app.ember.tv.home.VoiceRequestCapture.READ_COMMAND) }
-            val log = kotlinx.coroutines.withTimeoutOrNull(30_000) { reading.await() }
-            if (log == null) reading.cancel()
-            app.ember.tv.home.VoiceRequestCapture.running = false
-            if (log == null) {
-                status = if (app.ember.tv.system.SystemAccess.state.value == app.ember.tv.system.SystemAccess.State.CONNECTED)
-                    "System access is connected, but the TV didn't answer in time. Try again." else
-                    "System access isn't connected. Connect it in Settings › System › System access."
-                return@launch
-            }
-            lines = app.ember.tv.home.VoiceRequestCapture.relevant(log)
-            status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 20 seconds." else
-                "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
-        }
-    }
+    val capture = app.ember.tv.home.VoiceRequestCapture
+    var open by remember { mutableStateOf(capture.status.isNotEmpty()) }
+    val status = capture.status
+    val lines = capture.lines
     SettingActionRow("Capture Google's request", "Needs System access. Ask Google Assistant or Gemini for a title, and see what it tried to open.") {
-        open = true; lines = emptyList()
-        job?.cancel()
-        job = scope.launch {
-            status = "Preparing…"
-            // #727: "logcat -c" prints nothing, so it's followed by an echo; a failed clear doesn't stop the capture.
-            val cleared = app.ember.tv.system.SystemAccess.run(context, "logcat -c 2>&1; echo ember-ok")
-            if (cleared == null && app.ember.tv.system.SystemAccess.state.value != app.ember.tv.system.SystemAccess.State.CONNECTED) {
-                status = "System access isn't connected. Connect it in Settings › System › System access."; return@launch
-            }
-            app.ember.tv.home.VoiceRequestCapture.running = true
-            for (left in 20 downTo 1) {
-                status = "Now press the mic and ask for a film, e.g. \"Play Spider-Man: Far From Home\". Reading the log in $left s…"
-                kotlinx.coroutines.delay(1_000)
-            }
-            read()
-        }
+        open = true; capture.start(context)
     }
-    if (open) TvDialog({ open = false; app.ember.tv.home.VoiceRequestCapture.running = false; job?.cancel() }, width = 900.dp, height = 560.dp) {
+    if (open) TvDialog({ open = false; capture.stop() }, width = 900.dp, height = 560.dp) {
         DialogHeading("Google's request")
         Text(status, color = Mute, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -743,6 +704,6 @@ private fun VoiceRequestCaptureRow() {
                 }
             }
         }
-        if (app.ember.tv.home.VoiceRequestCapture.running) SettingActionRow("Read the log now") { read() }
+        if (capture.running) SettingActionRow("Read the log now") { capture.readNow(context) }
     }
 }
