@@ -697,9 +697,14 @@ private fun VoiceRequestCaptureRow() {
         job?.cancel()
         job = scope.launch {
             status = "Reading the TV's log…"
-            val log = app.ember.tv.system.SystemAccess.run(context, "logcat -d -v time -t 4000")
+            val log = app.ember.tv.system.SystemAccess.run(context, "logcat -d -v time -t 4000 2>&1; echo ember-ok")
             app.ember.tv.home.VoiceRequestCapture.running = false
-            if (log == null) { status = "System access isn't connected. Connect it in Settings › System › System access."; return@launch }
+            if (log == null) {
+                status = if (app.ember.tv.system.SystemAccess.state.value == app.ember.tv.system.SystemAccess.State.CONNECTED)
+                    "System access is connected, but the TV didn't let Ember read its log. Try again." else
+                    "System access isn't connected. Connect it in Settings › System › System access."
+                return@launch
+            }
             lines = app.ember.tv.home.VoiceRequestCapture.relevant(log)
             status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 20 seconds." else
                 "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
@@ -710,7 +715,9 @@ private fun VoiceRequestCaptureRow() {
         job?.cancel()
         job = scope.launch {
             status = "Preparing…"
-            if (app.ember.tv.system.SystemAccess.run(context, "logcat -c") == null) {
+            // #727: "logcat -c" prints nothing, so it's followed by an echo; a failed clear doesn't stop the capture.
+            val cleared = app.ember.tv.system.SystemAccess.run(context, "logcat -c 2>&1; echo ember-ok")
+            if (cleared == null && app.ember.tv.system.SystemAccess.state.value != app.ember.tv.system.SystemAccess.State.CONNECTED) {
                 status = "System access isn't connected. Connect it in Settings › System › System access."; return@launch
             }
             app.ember.tv.home.VoiceRequestCapture.running = true
