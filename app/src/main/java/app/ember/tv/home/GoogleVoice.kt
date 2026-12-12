@@ -58,17 +58,16 @@ internal object VoiceRequestCapture {
             "gemini|bard|googlequicksearchbox|assistant|VoiceInteraction|act=|dat=|cmp="
     private val worth = Regex(PATTERN, RegexOption.IGNORE_CASE)
 
-    /**
-     * #728: the whole log is too much to carry back over the debugging link, so the TV filters it first and
-     * only the matching lines come back. timeout stops logcat if it doesn't finish; the echo marks the end.
-     */
-    private const val FILTER = " 2>&1 | grep -iE '$PATTERN' | tail -n 120; echo ember-ok"
+    private fun since(startedAt: Long): String =
+        java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(startedAt))
 
-    /** #729: no clearing; only lines since [startedAt] (this TV's own clock) are read. */
-    fun readCommand(startedAt: Long): String {
-        val since = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.ROOT).format(java.util.Date(startedAt))
-        return "timeout 15 logcat -d -v time -T '$since'$FILTER"
-    }
+    /**
+     * #730: the log doesn't come back over the debugging link directly. The TV writes the log to a file first
+     * (timeout stops logcat if it doesn't finish), then only the matching lines are read from that file.
+     */
+    private const val FILE = "/data/local/tmp/ember-voice.log"
+    fun saveCommand(startedAt: Long): String = "timeout 12 logcat -d -v time -T '${since(startedAt)}' > $FILE 2>&1; echo ember-ok"
+    const val FILTER_COMMAND = "grep -iE '$PATTERN' $FILE | tail -n 120; rm -f $FILE; echo ember-ok"
 
     // #729: the capture lives here, not in the dialog, so it carries on while Google's page is open and the
     // result is waiting when you come back to Ember.
@@ -109,17 +108,50 @@ internal object VoiceRequestCapture {
     fun stop() { job?.cancel(); running = false }
 
     private suspend fun readLog(ctx: android.content.Context, startedAt: Long) {
-        status = "Reading the TV's log…"
-        val log = app.ember.tv.system.SystemAccess.run(ctx, readCommand(startedAt), timeoutMs = 25_000)
+        val access = app.ember.tv.system.SystemAccess
+        status = "Reading the TV's log (step 1 of 2)…"
+        val saved = access.run(ctx, saveCommand(startedAt), timeoutMs = 25_000)
+        var log: String? = null
+        val step1 = saved != null
+        if (saved != null) {
+            status = "Reading the TV's log (step 2 of 2)…"
+            log = access.run(ctx, FILTER_COMMAND, timeoutMs = 15_000)
+        }
+        if (log == null) {
+            // Fallback: Ember reads the log itself, with the log permission granted through System access.
+            status = "Reading the TV's log another way…"
+            log = readInProcess(ctx, startedAt)
+        }
         running = false
         if (log == null) {
-            status = if (app.ember.tv.system.SystemAccess.state.value == app.ember.tv.system.SystemAccess.State.CONNECTED)
-                "System access is connected, but the TV didn't answer in time. Try again." else NOT_CONNECTED
+            status = when {
+                access.state.value != app.ember.tv.system.SystemAccess.State.CONNECTED -> NOT_CONNECTED
+                !step1 -> "The TV didn't finish saving its log, and Ember couldn't read it directly. If the TV asked to allow Ember to read its logs, choose Allow, then try again."
+                else -> "The TV saved its log, but didn't send the lines back, and Ember couldn't read it directly. If the TV asked to allow Ember to read its logs, choose Allow, then try again."
+            }
             return
         }
         lines = relevant(log)
         status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 30 seconds." else
             "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
+    }
+
+    /** Reads the log in Ember's own process. Null when the permission isn't in effect or logcat doesn't finish. */
+    private suspend fun readInProcess(ctx: android.content.Context, startedAt: Long): String? {
+        val perm = "android.permission.READ_LOGS"
+        if (ctx.checkSelfPermission(perm) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            app.ember.tv.system.SystemAccess.run(ctx, "pm grant ${ctx.packageName} $perm; echo ember-ok", timeoutMs = 10_000)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val process = ProcessBuilder("logcat", "-d", "-v", "time", "-T", since(startedAt)).redirectErrorStream(true).start()
+                val out = StringBuilder()
+                val reader = Thread({
+                    runCatching { process.inputStream.bufferedReader().forEachLine { if (worth.containsMatchIn(it)) out.appendLine(it) } }
+                }, "ember-logcat").apply { isDaemon = true; start() }
+                reader.join(15_000)
+                if (reader.isAlive) { process.destroy(); null } else out.toString()
+            }.getOrNull()
+        }
     }
 
     /** While a capture runs, the mic setting steps aside so Google handles the request as usual. */
