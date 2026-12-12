@@ -1,6 +1,7 @@
 package app.ember.tv.ui
 
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import app.ember.tv.toggleBackgroundRefresh
 import app.ember.tv.toggleFeature
@@ -697,11 +698,14 @@ private fun VoiceRequestCaptureRow() {
         job?.cancel()
         job = scope.launch {
             status = "Reading the TV's log…"
-            val log = app.ember.tv.system.SystemAccess.run(context, "logcat -d -v time -t 4000 2>&1; echo ember-ok")
+            // Awaited, not run inline, so the dialog stops waiting after 30 s even if the link itself hangs.
+            val reading = scope.async { app.ember.tv.system.SystemAccess.run(context, app.ember.tv.home.VoiceRequestCapture.READ_COMMAND) }
+            val log = kotlinx.coroutines.withTimeoutOrNull(30_000) { reading.await() }
+            if (log == null) reading.cancel()
             app.ember.tv.home.VoiceRequestCapture.running = false
             if (log == null) {
                 status = if (app.ember.tv.system.SystemAccess.state.value == app.ember.tv.system.SystemAccess.State.CONNECTED)
-                    "System access is connected, but the TV didn't let Ember read its log. Try again." else
+                    "System access is connected, but the TV didn't answer in time. Try again." else
                     "System access isn't connected. Connect it in Settings › System › System access."
                 return@launch
             }

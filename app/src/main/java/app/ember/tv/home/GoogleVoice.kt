@@ -51,9 +51,16 @@ internal object MicProbe {
  */
 internal object VoiceRequestCapture {
     /** Lines worth showing: activity starts, failed starts, and Google's voice and Gemini apps. */
-    private val worth = Regex(
+    private const val PATTERN =
         "START u0|ActivityTaskManager|ActivityNotFound|No Activity found|Unable to find|launcherx|katniss|tvsearch|" +
-            "gemini|bard|googlequicksearchbox|assistant|VoiceInteraction|act=|dat=|cmp=", RegexOption.IGNORE_CASE)
+            "gemini|bard|googlequicksearchbox|assistant|VoiceInteraction|act=|dat=|cmp="
+    private val worth = Regex(PATTERN, RegexOption.IGNORE_CASE)
+
+    /**
+     * #728: the whole log is too much to carry back over the debugging link, so the TV filters it first and
+     * only the matching lines come back. timeout stops logcat if it doesn't finish; the echo marks the end.
+     */
+    const val READ_COMMAND = "timeout 15 logcat -d -v time -t 4000 2>&1 | grep -iE '$PATTERN' | tail -n 120; echo ember-ok"
 
     /** While a capture runs, the mic setting steps aside so Google handles the request as usual. */
     @Volatile var running = false
