@@ -30,6 +30,11 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
                 ?.let { said -> vm.submitSearch(VoiceMatch.query(said)); spoken = said }
         }
     }
+    LaunchedEffect(vm.search.heardPending) {
+        val said = vm.search.heardPending ?: return@LaunchedEffect
+        vm.search.heardHandled()
+        vm.submitSearch(VoiceMatch.query(said)); spoken = said
+    }
     // #724: as Google TV does, one clear match ("Dune: Part Two", or "Dune 2021") opens its page; several stay as results.
     LaunchedEffect(spoken) {
         val said = spoken ?: return@LaunchedEffect

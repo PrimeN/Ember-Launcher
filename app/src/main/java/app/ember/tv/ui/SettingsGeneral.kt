@@ -246,6 +246,18 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
             if (mode != "off" && !app.ember.tv.home.DefaultHome.serviceOn(context))
                 Text("This uses the Home button service. Turn it on in ${SettingsTab.DEFAULT_HOME.label}.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
             if (mode == "always") Text("Google Assistant can't be reached from this button while this is on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+            // #725: what Ember sees when the mic button is pressed.
+            SettingActionRow("Test the mic button", app.ember.tv.home.MicProbe.result ?: "Shows what Ember sees when you press it: a key, Google's listening screen, or nothing.") {
+                app.ember.tv.home.MicProbe.arm(android.os.SystemClock.elapsedRealtime())
+                app.ember.tv.home.HomeButtonService.instance?.applyConfig()
+            }
+            LaunchedEffect(app.ember.tv.home.MicProbe.result) {
+                if (app.ember.tv.home.MicProbe.armed(android.os.SystemClock.elapsedRealtime())) {
+                    kotlinx.coroutines.delay(15_500); app.ember.tv.home.MicProbe.timedOut(android.os.SystemClock.elapsedRealtime())
+                    app.ember.tv.home.HomeButtonService.instance?.applyConfig()
+                }
+            }
+            if (!app.ember.tv.home.DefaultHome.serviceOn(context)) Text("The test needs the Home button service on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
         }
         "remote-sounds" -> Section(stringResource(R.string.st_remote_sounds), stringResource(R.string.st_a_soft_click_for_the_arrows), id = "remote-sounds") {
         val soundContext = androidx.compose.ui.platform.LocalContext.current

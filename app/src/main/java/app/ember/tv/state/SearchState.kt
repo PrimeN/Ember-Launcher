@@ -64,6 +64,10 @@ class SearchState(
     var voicePending by mutableStateOf(false); private set
     fun requestVoice() { voicePending = true }
     fun voiceHandled() { voicePending = false }
+    /** #725: words Google's listening screen heard, for the Search screen to run like its own voice result. */
+    var heardPending by mutableStateOf<String?>(null); private set
+    fun heard(words: String) { heardPending = words }
+    fun heardHandled() { heardPending = null }
 
     /** Drop results and in-flight work when the active profile changes. */
     fun reset() {

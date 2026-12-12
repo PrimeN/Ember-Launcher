@@ -63,11 +63,17 @@ class HomeButtonService : AccessibilityService() {
         callbacks.attempt(HomeServiceIssue.CONFIGURATION) {
             val info=serviceInfo ?: return@attempt
             // #724: the mic button is caught too when it should open Ember's voice search.
-            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || prefs.micButton!="off"
+            val mic=prefs.micButton!="off" || MicProbe.armed(SystemClock.elapsedRealtime())
+            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || mic
             info.flags=if(catchKey)info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
                 else info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
-            info.eventTypes=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            info.packageNames=(windows?.packages ?: DefaultHome.STOCK_HOMES).toTypedArray()
+            // #725: Google's listening screen may not hold focus, so every window on screen can be read.
+            info.flags=if(mic)info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                else info.flags and AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS.inv()
+            // #725: with the mic setting on, Google's listening screen is watched too (and read, for what it heard).
+            info.eventTypes=if(mic)AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            info.packageNames=((windows?.packages ?: DefaultHome.STOCK_HOMES) + (if(mic)GoogleVoice.PACKAGES else emptySet())).toTypedArray()
             serviceInfo=info
         }
     }
@@ -75,6 +81,7 @@ class HomeButtonService : AccessibilityService() {
     private fun active()=prefs.homeOverride && SystemClock.elapsedRealtime()>bypassUntil && !DefaultHome.emberIsDefault(this)
 
     override fun onAccessibilityEvent(event:AccessibilityEvent?) {
+        if(event!=null && event.packageName?.toString() in GoogleVoice.PACKAGES) { googleVoice(event); return }
         if(event?.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)return
         callbacks.attempt(HomeServiceIssue.WINDOW_EVENT) {
             val detector=windows ?: HomeWindowMatcher(packageName,DefaultHome.STOCK_HOMES,emptySet())
@@ -83,6 +90,9 @@ class HomeButtonService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event:KeyEvent?):Boolean {
+        val now=SystemClock.elapsedRealtime()
+        if(event!=null && event.action==KeyEvent.ACTION_DOWN && MicProbe.armed(now) && event.keyCode !in PROBE_IGNORED)
+            MicProbe.saw(now,"Ember received the key ${KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}).")
         if(event!=null && event.keyCode in MIC_KEYS)return micKey(event)
         if(event?.keyCode!=KeyEvent.KEYCODE_HOME)return false
         if(event.action==KeyEvent.ACTION_UP)return keys.up()
@@ -97,13 +107,78 @@ class HomeButtonService : AccessibilityService() {
 
     /** #724: the mic button opens Ember's voice search instead of Google's, by the Remote setting. */
     private fun micKey(event:KeyEvent):Boolean {
-        val mode=prefs.micButton
-        if(mode=="off" || mode=="ember" && !MainActivity.onScreen)return false
-        if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0) callbacks.attempt(HomeServiceIssue.LAUNCH) {
-            startActivity(Intent(this,MainActivity::class.java).setAction(MainActivity.ACTION_VOICE_SEARCH)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        }
+        if(!micWanted())return false
+        if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0)openVoice(null)
         return true
+    }
+
+    /** "While Ember is on screen" counts Ember as on screen for a moment after Google's screen covers it. */
+    private fun micWanted():Boolean {
+        val mode=prefs.micButton
+        return mode=="always" || mode=="ember" && (MainActivity.onScreen || SystemClock.elapsedRealtime()-MainActivity.leftScreenAt<2_000)
+    }
+
+    private fun openVoice(heard:String?)=callbacks.attempt(HomeServiceIssue.LAUNCH) {
+        startActivity(Intent(this,MainActivity::class.java).setAction(MainActivity.ACTION_VOICE_SEARCH)
+            .apply { heard?.let { putExtra(MainActivity.EXTRA_HEARD,it) } }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+
+    // #725: Google's listening screen: read what it heard once the words stop changing, then close it and search in Ember.
+    private val handler=android.os.Handler(android.os.Looper.getMainLooper())
+    private var watchStarted=0L
+    private var heard:String?=null
+    private var heardAt=0L
+    private var lastGoogleEventAt=0L
+    private val watch=object:Runnable { override fun run() { checkGoogleVoice() } }
+
+    private fun googleVoice(event:AccessibilityEvent) {
+        val now=SystemClock.elapsedRealtime()
+        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            MicProbe.saw(now,"Google's listening screen opened (${event.packageName}). Ember can catch it this way.")
+        lastGoogleEventAt=now
+        // Words Google shows can also come with its own update events.
+        (event.text.map { it.toString() } + listOfNotNull(event.contentDescription?.toString()) + texts(event.source))
+            .let(GoogleVoice::transcript)?.let { if(watchStarted!=0L && it!=heard){heard=it;heardAt=now} }
+        if(watchStarted!=0L || !micWanted())return
+        watchStarted=now;heard=null;heardAt=now
+        handler.post(watch)
+    }
+
+    private fun checkGoogleVoice() {
+        val now=SystemClock.elapsedRealtime()
+        callbacks.attempt(HomeServiceIssue.WINDOW_EVENT) {
+            val root=googleRoot()
+            val words=root?.let { GoogleVoice.transcript(texts(it)) }
+            if(words!=null && words!=heard){heard=words;heardAt=now}
+            val settled=heard!=null && now-heardAt>=GoogleVoice.SETTLE_MS
+            val gone=root==null && now-lastGoogleEventAt>1_500 && now-watchStarted>1_500
+            when {
+                settled -> finishGoogleVoice(heard)
+                gone || now-watchStarted>GoogleVoice.GIVE_UP_MS -> finishGoogleVoice(heard)
+                else -> handler.postDelayed(watch,300)
+            }
+        }
+    }
+
+    private fun finishGoogleVoice(words:String?) {
+        watchStarted=0L
+        if(googleRoot()!=null)performGlobalAction(GLOBAL_ACTION_BACK)
+        // Without words Ember listens itself; you say the title again.
+        openVoice(words)
+    }
+
+    /** Google's listening screen, wherever it is among the windows on screen. */
+    private fun googleRoot():android.view.accessibility.AccessibilityNodeInfo? =
+        runCatching { getWindows().firstNotNullOfOrNull { w -> w.root?.takeIf { it.packageName?.toString() in GoogleVoice.PACKAGES } } }.getOrNull()
+            ?: rootInActiveWindow?.takeIf { it.packageName?.toString() in GoogleVoice.PACKAGES }
+
+    private fun texts(node:android.view.accessibility.AccessibilityNodeInfo?,out:MutableList<String> = mutableListOf(),depth:Int=0):List<String> {
+        if(node==null || depth>25 || out.size>80)return out
+        node.text?.toString()?.let(out::add)
+        node.contentDescription?.toString()?.let(out::add)
+        for(i in 0 until node.childCount)texts(node.getChild(i),out,depth+1)
+        return out
     }
 
     private fun openEmber():Boolean=launches.open(SystemClock.elapsedRealtime()) {
@@ -116,6 +191,9 @@ class HomeButtonService : AccessibilityService() {
     companion object {
         /** The remote's Assistant/mic and Search keys. */
         val MIC_KEYS=setOf(KeyEvent.KEYCODE_ASSIST,KeyEvent.KEYCODE_VOICE_ASSIST,KeyEvent.KEYCODE_SEARCH)
+        /** Moving around Settings to the test row isn't what the test is looking for. */
+        private val PROBE_IGNORED=setOf(KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER,KeyEvent.KEYCODE_BACK)
         @Volatile var instance:HomeButtonService?=null
         @Volatile var bypassUntil=0L
     }

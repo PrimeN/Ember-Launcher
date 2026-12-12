@@ -235,12 +235,14 @@ class MainActivity : ComponentActivity() {
         vm.collections.closeFolder()
         vm.quickPanel = false
         tab = NavTabs.SEARCH
-        vm.search.requestVoice()
+        // #725: Google already heard it; search for that (one clear match opens), else listen here.
+        intent.getStringExtra(EXTRA_HEARD)?.takeIf { it.isNotBlank() }?.let { vm.search.heard(it) } ?: vm.search.requestVoice()
         return true
     }
 
     override fun onPause() {
         onScreen = false
+        leftScreenAt = android.os.SystemClock.elapsedRealtime()
         window?.decorView?.removeCallbacks(settled)
         if (LauncherNotice.sink != null) LauncherNotice.sink = null
         super.onPause()
@@ -622,6 +624,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_VOICE_SEARCH = "app.ember.tv.VOICE_SEARCH"
+        /** #725: what Google's listening screen heard, when Ember read it. */
+        const val EXTRA_HEARD = "app.ember.tv.HEARD"
+        @Volatile var leftScreenAt = 0L
         /** #724: Ember's Home screen is in front (the mic setting "While Ember is on screen"). */
         @Volatile var onScreen = false
     }
