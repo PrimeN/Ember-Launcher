@@ -104,7 +104,8 @@ class HomeServiceReliabilityTest {
             (categories.getElementsByTagName("category").item(it) as org.w3c.dom.Element).getAttributeNS(ns,"name")=="android.intent.category.HOME"
         })
         val config=factory.newDocumentBuilder().parse(File(root,"res/xml/home_button_service.xml")).documentElement
-        assertEquals("false",config.getAttributeNS(ns,"canRetrieveWindowContent"))
+        // #725: window content is read only for Google's voice search packages, and only with Remote › Mic button on.
+        assertEquals("true",config.getAttributeNS(ns,"canRetrieveWindowContent"))
         assertEquals("true",config.getAttributeNS(ns,"canRequestFilterKeyEvents"))
         assertEquals("typeWindowStateChanged",config.getAttributeNS(ns,"accessibilityEventTypes"))
     }
