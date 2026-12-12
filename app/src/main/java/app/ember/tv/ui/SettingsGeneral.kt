@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import app.ember.tv.toggleBackgroundRefresh
 import app.ember.tv.toggleFeature
 
@@ -258,6 +260,8 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                 }
             }
             if (!app.ember.tv.home.DefaultHome.serviceOn(context)) Text("The test needs the Home button service on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+            // #726
+            VoiceRequestCaptureRow()
         }
         "remote-sounds" -> Section(stringResource(R.string.st_remote_sounds), stringResource(R.string.st_a_soft_click_for_the_arrows), id = "remote-sounds") {
         val soundContext = androidx.compose.ui.platform.LocalContext.current
@@ -674,5 +678,60 @@ internal fun FeaturesPage(vm: HomeViewModel) {
                 stringResource(R.string.ui_where_to_watch_metadata_anilist_tvdb),
             )
         }
+    }
+}
+
+/**
+ * #726: "Capture Google's request": clears the TV's log, waits while you ask Google Assistant or Gemini for a title,
+ * then shows what it tried to open. Shown on this TV only; nothing is sent anywhere.
+ */
+@Composable
+private fun VoiceRequestCaptureRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var lines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun read() {
+        job?.cancel()
+        job = scope.launch {
+            status = "Reading the TV's log…"
+            val log = app.ember.tv.system.SystemAccess.run(context, "logcat -d -v time -t 4000")
+            app.ember.tv.home.VoiceRequestCapture.running = false
+            if (log == null) { status = "System access isn't connected. Connect it in Settings › System › System access."; return@launch }
+            lines = app.ember.tv.home.VoiceRequestCapture.relevant(log)
+            status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 20 seconds." else
+                "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
+        }
+    }
+    SettingActionRow("Capture Google's request", "Needs System access. Ask Google Assistant or Gemini for a title, and see what it tried to open.") {
+        open = true; lines = emptyList()
+        job?.cancel()
+        job = scope.launch {
+            status = "Preparing…"
+            if (app.ember.tv.system.SystemAccess.run(context, "logcat -c") == null) {
+                status = "System access isn't connected. Connect it in Settings › System › System access."; return@launch
+            }
+            app.ember.tv.home.VoiceRequestCapture.running = true
+            for (left in 20 downTo 1) {
+                status = "Now press the mic and ask for a film, e.g. \"Play Spider-Man: Far From Home\". Reading the log in $left s…"
+                kotlinx.coroutines.delay(1_000)
+            }
+            read()
+        }
+    }
+    if (open) TvDialog({ open = false; app.ember.tv.home.VoiceRequestCapture.running = false; job?.cancel() }, width = 900.dp, height = 560.dp) {
+        DialogHeading("Google's request")
+        Text(status, color = Mute, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            items(lines.size) { i ->
+                Focusable(onClick = {}, modifier = Modifier.fillMaxWidth(), radius = TvTokens.Shape.Small, focusedScale = TvTokens.Focus.None) {
+                    Text(lines[i], fontSize = 12.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+        }
+        if (app.ember.tv.home.VoiceRequestCapture.running) SettingActionRow("Read the log now") { read() }
     }
 }

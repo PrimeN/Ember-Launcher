@@ -44,3 +44,21 @@ internal object MicProbe {
     fun saw(now: Long, what: String) { if (armed(now)) { result = what; armedUntil = 0 } }
     fun timedOut(now: Long) { if (armedUntil in 1..now) { armedUntil = 0; result = "Nothing reached Ember in 15 seconds: no key, and no Google listening screen." } }
 }
+
+/**
+ * #726: with Google TV's home switched off, Google Assistant or Gemini has nowhere to show a title. To route that
+ * request to Ember we first need to see what it tries to open; System access can read the TV's own log for that.
+ */
+internal object VoiceRequestCapture {
+    /** Lines worth showing: activity starts, failed starts, and Google's voice and Gemini apps. */
+    private val worth = Regex(
+        "START u0|ActivityTaskManager|ActivityNotFound|No Activity found|Unable to find|launcherx|katniss|tvsearch|" +
+            "gemini|bard|googlequicksearchbox|assistant|VoiceInteraction|act=|dat=|cmp=", RegexOption.IGNORE_CASE)
+
+    /** While a capture runs, the mic setting steps aside so Google handles the request as usual. */
+    @Volatile var running = false
+
+    fun relevant(log: String, max: Int = 80): List<String> =
+        log.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && worth.containsMatchIn(it) }
+            .map { if (it.length > 260) it.take(260) + "…" else it }.toList().takeLast(max)
+}

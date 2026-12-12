@@ -114,6 +114,7 @@ class HomeButtonService : AccessibilityService() {
 
     /** "While Ember is on screen" counts Ember as on screen for a moment after Google's screen covers it. */
     private fun micWanted():Boolean {
+        if(VoiceRequestCapture.running)return false
         val mode=prefs.micButton
         return mode=="always" || mode=="ember" && (MainActivity.onScreen || SystemClock.elapsedRealtime()-MainActivity.leftScreenAt<2_000)
     }
