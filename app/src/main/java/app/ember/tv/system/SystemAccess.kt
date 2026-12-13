@@ -78,9 +78,8 @@ object SystemAccess {
             repeat(2) {
                 if (!connectLocked(app)) return@withLock null
                 try {
-                    val out = shellWithin(command, timeoutMs)
-                    if (out == null) reset()
-                    return@withLock out
+                    // #734: a command that runs too long has only its own stream closed; the connection stays.
+                    return@withLock shellWithin(command, timeoutMs)
                 } catch (_: Throwable) {
                     reset()
                 }
@@ -96,11 +95,15 @@ object SystemAccess {
     private fun shellWithin(command: String, timeoutMs: Long): String? {
         var out: String? = null
         var error: Throwable? = null
+        var open: java.io.Closeable? = null
         val worker = Thread({
-            try { out = shell(command) } catch (t: Throwable) { error = t }
+            try { out = shell(command) { open = it } } catch (t: Throwable) { error = t }
         }, "ember-shell").apply { isDaemon = true; start() }
         worker.join(timeoutMs)
-        if (worker.isAlive) return null
+        if (worker.isAlive) {
+            runCatching { open?.close() }
+            return null
+        }
         error?.let { throw it }
         return out
     }
@@ -209,9 +212,9 @@ object SystemAccess {
         return true
     }
 
-    private fun shell(command: String): String {
+    private fun shell(command: String, opened: (java.io.Closeable) -> Unit = {}): String {
         val m = manager ?: error("not connected")
-        return m.openStream("shell:$command").use { stream ->
+        return m.openStream("shell:$command").also(opened).use { stream ->
             stream.openInputStream().readBytes().toString(Charsets.UTF_8)
         }
     }

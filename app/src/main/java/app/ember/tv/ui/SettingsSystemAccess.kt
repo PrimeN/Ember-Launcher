@@ -7,6 +7,12 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,8 +95,12 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
                 "After the first connection Ember keeps permission to change secure settings (Private DNS, animation speed), so those keep working even with debugging off.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(statusLine(state, granted, devOn), fontSize = 15.sp,
-                    color = if (state == SystemAccess.State.CONNECTED || granted) MaterialTheme.colorScheme.primary else Fg)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ConnectionLight(state) // #736
+                    Text(statusLine(state, granted, devOn), fontSize = 15.sp,
+                        color = if (state == SystemAccess.State.CONNECTED || granted) MaterialTheme.colorScheme.primary else Fg,
+                        modifier = Modifier.padding(start = 10.dp))
+                }
                 (message ?: note)?.let { Text(it, color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp)) }
                 // #473: Fire TV hides Developer options under its device name and uses ADB debugging.
                 if (!devOn) SettingActionRow("Turn on Developer options",
@@ -99,7 +109,7 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
                     DefaultHome.open(context, Settings.ACTION_DEVICE_INFO_SETTINGS)
                 }
                 SettingActionRow(if (busy) "Connecting…" else "Connect", "Uses Wireless debugging, or USB debugging on older TVs.") {
-                    act { if (SystemAccess.connect(app)) "Connected." else null }
+                    act { SystemAccess.connect(app); null } // #735: the status line above already says Connected.
                 }
                 if (SystemAccess.wireless && !fire) SettingActionRow("Pair with a code", "Once, for Wireless debugging (most Google TVs).") { pairing = true }
                 SettingActionRow("Open Developer options") {
@@ -129,6 +139,7 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
                 if (!fire && !(emberHome && (stockOff || stock.isEmpty()))) SettingActionRow("Make Ember the TV's Home", "Switches the TV's own home screen off.") { confirmHome = true }
                 if (stock.any { !DefaultHome.isEnabled(app, it) }) SettingActionRow("Give Home back to the TV", "Switches the TV's own home screen on again.") { confirmGiveBack = true }
                 (message ?: note)?.let { Text(it, color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp)) }
+                SystemAccessBar() // #736
                 if (!granted && !devOn && state != SystemAccess.State.CONNECTED) SettingActionRow("Set up System access first", "Connects Ember to the TV's debugging service, once.") {
                     vm?.openSettingsPage(SettingsTab.SYSTEM_ACCESS.name)
                 }
@@ -275,4 +286,51 @@ internal object SystemTweaks {
         }.getOrDefault(false)
         if (ok) "The Home button service is on." else "The TV didn't accept the change."
     }
+}
+
+
+/** #736: green when System access is connected, amber while connecting, red when it isn't. */
+@Composable
+internal fun ConnectionLight(state: SystemAccess.State) {
+    val color = when (state) {
+        SystemAccess.State.CONNECTED -> Color(0xFF3DDC84)
+        SystemAccess.State.WORKING, SystemAccess.State.APPROVE_ON_TV -> Color(0xFFFFC542)
+        else -> Color(0xFFE5484D)
+    }
+    Box(Modifier.size(12.dp).background(color, CircleShape))
+}
+
+/**
+ * #736: for pages and dialogs that need System access: the light, what it means, and Connect (or Pair) right there,
+ * so there's no going back to the System access page.
+ */
+@Composable
+internal fun SystemAccessBar() {
+    val app = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val state by SystemAccess.state.collectAsState()
+    val note by SystemAccess.note.collectAsState()
+    var pairing by remember { mutableStateOf(false) }
+    val connected = state == SystemAccess.State.CONNECTED
+    val working = state == SystemAccess.State.WORKING || state == SystemAccess.State.APPROVE_ON_TV
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ConnectionLight(state)
+            Text(when {
+                connected -> "System access: connected"
+                state == SystemAccess.State.APPROVE_ON_TV -> "System access: waiting for Allow on the TV…"
+                working -> "System access: connecting…"
+                else -> "System access: not connected"
+            }, fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
+        }
+        if (!connected && !working) {
+            note?.let { Text(it, color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp)) }
+            SettingActionRow("Connect", "Uses Wireless debugging, or USB debugging on older TVs.") {
+                scope.launch { SystemAccess.connect(app) }
+            }
+            if (state == SystemAccess.State.NEEDS_PAIRING && SystemAccess.wireless)
+                SettingActionRow("Pair with a code", "Once, for Wireless debugging (most Google TVs).") { pairing = true }
+        }
+    }
+    if (pairing) PairDialog { pairing = false }
 }

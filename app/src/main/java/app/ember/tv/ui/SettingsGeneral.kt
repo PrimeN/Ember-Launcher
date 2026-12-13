@@ -260,6 +260,8 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                 }
             }
             if (!app.ember.tv.home.DefaultHome.serviceOn(context)) Text("The test needs the Home button service on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+            // #736
+            SystemAccessBar()
             // #731
             if (mode != "off") GoogleVoiceAccessRow()
             // #726
@@ -724,11 +726,17 @@ private fun VoiceRequestCaptureRow() {
     var open by remember { mutableStateOf(capture.status.isNotEmpty()) }
     val status = capture.status
     val lines = capture.lines
+    // #732
+    if (!app.ember.tv.home.DefaultHome.serviceOn(context))
+        SettingActionRow("Turn on the Home button service and check it", "Needs System access. Ember switches it on, waits a few seconds and shows whether Android switched it off again, and why.") {
+            open = true; capture.checkService(context)
+        }
     SettingActionRow("Capture Google's request", "Needs System access. Ask Google Assistant or Gemini for a title, and see what it tried to open.") {
         open = true; capture.start(context)
     }
     if (open) TvDialog({ open = false; capture.stop() }, width = 900.dp, height = 560.dp) {
         DialogHeading("Google's request")
+        SystemAccessBar() // #736
         Text(status, color = Mute, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(lines.size) { i ->
