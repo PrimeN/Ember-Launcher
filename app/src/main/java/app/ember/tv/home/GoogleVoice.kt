@@ -55,7 +55,9 @@ internal object VoiceRequestCapture {
     /** Lines worth showing: activity starts, failed starts, and Google's voice and Gemini apps. */
     private const val PATTERN =
         "START u0|ActivityTaskManager|ActivityNotFound|No Activity found|Unable to find|launcherx|katniss|tvsearch|" +
-            "gemini|bard|googlequicksearchbox|assistant|VoiceInteraction|act=|dat=|cmp="
+            "gemini|bard|googlequicksearchbox|assistant|VoiceInteraction|act=|dat=|cmp=|" +
+            // #732: what Android does with Ember's Home button service (switched off, crashed, killed).
+            "Accessibility|HomeButtonService|FATAL|AndroidRuntime|am_crash|am_kill|ANR in|Process app.ember"
     private val worth = Regex(PATTERN, RegexOption.IGNORE_CASE)
 
     private fun since(startedAt: Long): String =
@@ -160,7 +162,7 @@ internal object VoiceRequestCapture {
     var running by mutableStateOf(false)
 
     /** Lines that say what was opened: kept whole and always shown, however many other lines there are. */
-    private val key = Regex("START u0|ActivityNotFound|No Activity found|Unable to find|INTENT_RECEIVED|intent=|realActivity", RegexOption.IGNORE_CASE)
+    private val key = Regex("START u0|ActivityNotFound|No Activity found|Unable to find|INTENT_RECEIVED|intent=|realActivity|HomeButtonService|FATAL|ANR in", RegexOption.IGNORE_CASE)
 
     fun relevant(log: String, max: Int = 150): List<String> {
         val all = log.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && worth.containsMatchIn(it) }.toList()
