@@ -28,6 +28,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.lifecycleScope
 import android.view.KeyEvent
 import android.widget.Toast
@@ -234,11 +235,23 @@ class MainActivity : ComponentActivity() {
         vm.closeDetails()
         vm.collections.closeFolder()
         vm.quickPanel = false
-        tab = NavTabs.SEARCH
-        // #725: Google already heard it; search for that (one clear match opens), else listen here.
-        intent.getStringExtra(EXTRA_HEARD)?.takeIf { it.isNotBlank() }?.let { vm.search.heard(it) } ?: vm.search.requestVoice()
+        // #737: Google already heard it: search without showing Search; one clear match opens its page directly,
+        // and Search shows only when Ember isn't sure. Nothing heard: Search listens itself.
+        val said = intent.getStringExtra(EXTRA_HEARD)?.takeIf { it.isNotBlank() }
+        if (said == null) { tab = NavTabs.SEARCH; vm.search.requestVoice(); return true }
+        heardJob?.cancel()
+        heardJob = lifecycleScope.launch {
+            vm.submitSearch(app.ember.tv.ui.VoiceMatch.query(said))
+            val match = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                kotlinx.coroutines.withTimeoutOrNull(3_000) { androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { it } }
+                androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { !it }
+                app.ember.tv.ui.VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })
+            }
+            if (match != null) vm.openDetails(match) else tab = NavTabs.SEARCH
+        }
         return true
     }
+    private var heardJob: kotlinx.coroutines.Job? = null
 
     override fun onPause() {
         onScreen = false
