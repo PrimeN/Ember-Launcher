@@ -51,6 +51,7 @@ class HomeButtonService : AccessibilityService() {
     }
     private fun disconnected() {
         stopWake?.invoke();stopWake=null
+        voiceLog.stop()
         keys.reset()
         if(instance===this){instance=null;HomeServiceRuntime.disconnected()}
     }
@@ -76,6 +77,22 @@ class HomeButtonService : AccessibilityService() {
             info.packageNames=((windows?.packages ?: DefaultHome.STOCK_HOMES) + (if(mic)GoogleVoice.PACKAGES else emptySet())).toTypedArray()
             serviceInfo=info
         }
+        // #731: follow Google's voice requests in the log while the mic setting is on and Ember may read the log.
+        if(prefs.micButton!="off" && GoogleVoiceLog.canRead(this))voiceLog.start() else voiceLog.stop()
+    }
+
+    private val voiceLog=GoogleVoiceLog.Watcher { words -> handler.post { googleTitle(words) } }
+
+    /**
+     * #731: Google Assistant or Gemini is opening a title on Google TV's page: open it in Ember instead.
+     * Ember comes in a moment later, so it lands over Google's page when Google's home is on.
+     */
+    private fun googleTitle(words:String) {
+        if(VoiceRequestCapture.running)return
+        val mode=prefs.micButton
+        val wanted=mode=="always" || mode=="ember" &&
+            (MainActivity.onScreen || SystemClock.elapsedRealtime()-MainActivity.leftScreenAt<GoogleVoiceLog.PAIR_MS)
+        if(wanted)handler.postDelayed({ openVoice(words) },600)
     }
 
     private fun active()=prefs.homeOverride && SystemClock.elapsedRealtime()>bypassUntil && !DefaultHome.emberIsDefault(this)

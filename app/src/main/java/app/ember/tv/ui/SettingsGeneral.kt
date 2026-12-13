@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import kotlinx.coroutines.launch
+
 import app.ember.tv.toggleBackgroundRefresh
 import app.ember.tv.toggleFeature
 
@@ -258,6 +260,8 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                 }
             }
             if (!app.ember.tv.home.DefaultHome.serviceOn(context)) Text("The test needs the Home button service on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+            // #731
+            if (mode != "off") GoogleVoiceAccessRow()
             // #726
             VoiceRequestCaptureRow()
         }
@@ -675,6 +679,36 @@ internal fun FeaturesPage(vm: HomeViewModel) {
             Note(
                 stringResource(R.string.ui_where_to_watch_metadata_anilist_tvdb),
             )
+        }
+    }
+}
+
+/**
+ * #731: Google Assistant and Gemini open titles on Google TV's own page, which nothing else can answer. Ember reads
+ * what they heard from the TV's log instead, which needs the log permission, granted once through System access.
+ */
+@Composable
+private fun GoogleVoiceAccessRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var granted by remember { mutableStateOf(app.ember.tv.home.GoogleVoiceLog.canRead(context)) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val detail = note ?: if (granted)
+        "On. When Google Assistant or Gemini opens a title, Ember opens it instead. If the TV asks whether Ember may read its logs, choose Allow."
+    else "Needs System access, once. Then asking Google Assistant or Gemini for a title opens it in Ember, even with Google TV's home off."
+    SettingActionRow(if (granted) "Google Assistant and Gemini open titles in Ember" else "Let Google Assistant and Gemini open titles in Ember", detail) {
+        if (granted) return@SettingActionRow
+        scope.launch {
+            note = "Asking the TV…"
+            app.ember.tv.system.SystemAccess.run(context, "pm grant ${context.packageName} ${app.ember.tv.home.GoogleVoiceLog.READ_LOGS}; echo ember-ok", timeoutMs = 10_000)
+            granted = app.ember.tv.home.GoogleVoiceLog.canRead(context)
+            note = when {
+                granted -> null
+                app.ember.tv.system.SystemAccess.state.value != app.ember.tv.system.SystemAccess.State.CONNECTED ->
+                    "System access isn't connected. Connect it in Settings › System › System access."
+                else -> "The TV didn't allow it. Close Ember, open it again and try once more."
+            }
+            app.ember.tv.home.HomeButtonService.instance?.applyConfig()
         }
     }
 }
