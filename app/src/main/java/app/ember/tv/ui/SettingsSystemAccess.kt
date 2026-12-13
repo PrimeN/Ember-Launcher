@@ -235,6 +235,10 @@ private fun PairDialog(close: () -> Unit) {
 
 /** The changes System access makes (#408). Each returns a line for the person, or null. */
 internal object SystemTweaks {
+    /** #732: the phone's "Allow restricted settings", for Ember, through System access. */
+    suspend fun allowRestrictedSettings(context: Context): Boolean =
+        SystemAccess.run(context, "appops set ${context.packageName} ACCESS_RESTRICTED_SETTINGS allow 2>&1; echo ember-ok", timeoutMs = 10_000) != null
+
     const val RECOMMENDATIONS = "com.google.android.tvrecommendations"
     private val SCALES = listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 
@@ -277,6 +281,10 @@ internal object SystemTweaks {
         if (!SystemAccess.canWriteSettings(context)) SystemAccess.connect(context)
         if (!SystemAccess.canWriteSettings(context)) return@withContext "Connect first."
         val me = ComponentName(context, HomeButtonService::class.java).flattenToString()
+        // #732: Android 13+ blocks accessibility services of apps not installed from the Play Store ("restricted
+        // settings"; the TV logs it as "disallowed by device admin policy") and has no "Allow restricted settings"
+        // on TVs. Allowing it for Ember lets the service stay on.
+        allowRestrictedSettings(context)
         val cr = context.contentResolver
         val list = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             .split(':').filter { it.isNotBlank() && it != me } + me
