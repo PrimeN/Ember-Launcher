@@ -67,7 +67,7 @@ internal object VoiceRequestCapture {
      */
     private const val FILE = "/data/local/tmp/ember-voice.log"
     fun saveCommand(startedAt: Long): String = "timeout 12 logcat -d -v time -T '${since(startedAt)}' > $FILE 2>&1; echo ember-ok"
-    const val FILTER_COMMAND = "grep -iE '$PATTERN' $FILE | tail -n 120; rm -f $FILE; echo ember-ok"
+    const val FILTER_COMMAND = "grep -iE '$PATTERN|INTENT_RECEIVED' $FILE | tail -n 400; rm -f $FILE; echo ember-ok"
 
     // #729: the capture lives here, not in the dialog, so it carries on while Google's page is open and the
     // result is waiting when you come back to Ember.
@@ -131,7 +131,9 @@ internal object VoiceRequestCapture {
             }
             return
         }
-        lines = relevant(log)
+        val recents = app.ember.tv.system.SystemAccess.run(ctx, RECENTS_COMMAND, timeoutMs = 15_000).orEmpty()
+            .lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it != "ember-ok" }.map { "recent: $it" }.toList()
+        lines = relevant(log) + recents
         status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 30 seconds." else
             "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
     }
@@ -157,7 +159,16 @@ internal object VoiceRequestCapture {
     /** While a capture runs, the mic setting steps aside so Google handles the request as usual. */
     var running by mutableStateOf(false)
 
-    fun relevant(log: String, max: Int = 80): List<String> =
-        log.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && worth.containsMatchIn(it) }
-            .map { if (it.length > 260) it.take(260) + "…" else it }.toList().takeLast(max)
+    /** Lines that say what was opened: kept whole and always shown, however many other lines there are. */
+    private val key = Regex("START u0|ActivityNotFound|No Activity found|Unable to find|INTENT_RECEIVED|intent=|realActivity", RegexOption.IGNORE_CASE)
+
+    fun relevant(log: String, max: Int = 150): List<String> {
+        val all = log.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && worth.containsMatchIn(it) }.toList()
+        val keys = all.filter { key.containsMatchIn(it) }
+        val rest = all.filterNot { key.containsMatchIn(it) }.takeLast((max - keys.size).coerceAtLeast(0)).toSet()
+        return all.filter { it in keys || it in rest }.map { if (it in keys || it.length <= 260) it else it.take(260) + "…" }
+    }
+
+    /** #726: what Android itself says opened Google's recent pages, with the full request. */
+    const val RECENTS_COMMAND = "dumpsys activity recents | grep -iE 'intent=|realActivity|affinity' | head -n 40; echo ember-ok"
 }
