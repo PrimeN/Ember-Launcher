@@ -90,24 +90,28 @@ internal object VoiceRequestCapture {
             if (app.ember.tv.system.SystemAccess.run(ctx, "echo ember-ok", timeoutMs = 10_000) == null) {
                 status = NOT_CONNECTED; return@launch
             }
+            // #733: Android pauses Ember while it's in the background, so there's no countdown to rely on: the
+            // capture covers everything from now until "Read the log now", however long you're away.
             val startedAt = System.currentTimeMillis()
+            captureFrom = startedAt
             running = true
-            for (left in 30 downTo 1) {
-                status = "Now press the mic and ask for a film, e.g. \"Play Spider-Man: Far From Home\". Reading the log in $left s…"
-                kotlinx.coroutines.delay(1_000)
-            }
-            readLog(ctx, startedAt)
+            val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(startedAt))
+            status = "Capturing since $clock. Do what you want captured (ask Google for a film, or switch the Home button " +
+                "service on), come back to Ember and choose Read the log now."
         }
     }
 
+    /** Start of the running capture; 0 when none. */
+    private var captureFrom = 0L
+
     fun readNow(context: android.content.Context) {
         val ctx = context.applicationContext
-        val startedAt = System.currentTimeMillis() - 60_000
+        val startedAt = captureFrom.takeIf { it > 0 } ?: (System.currentTimeMillis() - 60_000)
         job?.cancel()
         job = scope.launch { readLog(ctx, startedAt) }
     }
 
-    fun stop() { job?.cancel(); running = false }
+    fun stop() { job?.cancel(); running = false; captureFrom = 0L }
 
     private suspend fun readLog(ctx: android.content.Context, startedAt: Long) {
         val access = app.ember.tv.system.SystemAccess
@@ -136,7 +140,7 @@ internal object VoiceRequestCapture {
         val recents = app.ember.tv.system.SystemAccess.run(ctx, RECENTS_COMMAND, timeoutMs = 15_000).orEmpty()
             .lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it != "ember-ok" }.map { "recent: $it" }.toList()
         lines = relevant(log) + recents
-        status = if (lines.isEmpty()) "Nothing from Google's voice apps in the log. Try again, and ask within 30 seconds." else
+        status = if (lines.isEmpty()) "Nothing matching in the log since the capture started. Try again." else
             "${lines.size} lines. Take photos of these (scroll down for more) and send them to me."
     }
 
