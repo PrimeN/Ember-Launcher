@@ -264,6 +264,14 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
             SystemAccessBar()
             // #731
             if (mode != "off") GoogleVoiceAccessRow()
+            // #740
+            if (mode != "off") {
+                var overApps by remember { mutableStateOf(vm.prefs.micOverApps) }
+                Choice(listOf("app" to "Let Gemini open the app", "ember" to "Open Ember's page on top"),
+                    if (overApps) "ember" else "app", "When Gemini sends a title to another app") {
+                    overApps = it == "ember"; vm.prefs.micOverApps = overApps
+                }
+            }
             // #726
             VoiceRequestCaptureRow()
         }

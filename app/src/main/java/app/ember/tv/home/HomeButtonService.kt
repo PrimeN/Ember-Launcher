@@ -81,18 +81,22 @@ class HomeButtonService : AccessibilityService() {
         if(prefs.micButton!="off" && GoogleVoiceLog.canRead(this))voiceLog.start() else voiceLog.stop()
     }
 
-    private val voiceLog=GoogleVoiceLog.Watcher { words -> handler.post { googleTitle(words) } }
+    private val voiceLog=GoogleVoiceLog.Watcher { request -> handler.post { googleTitle(request) } }
 
     /**
      * #731: Google Assistant or Gemini is opening a title on Google TV's page: open it in Ember instead.
      * Ember comes in a moment later, so it lands over Google's page when Google's home is on.
      */
-    private fun googleTitle(words:String) {
+    private fun googleTitle(request:GoogleVoiceLog.Request) {
         if(VoiceRequestCapture.running)return
+        // #740: a title Gemini sends to another app opens in Ember only when that setting is on.
+        if(request.otherApp && !prefs.micOverApps)return
+        val words=request.words
         val mode=prefs.micButton
         val wanted=mode=="always" || mode=="ember" &&
             (MainActivity.onScreen || SystemClock.elapsedRealtime()-MainActivity.leftScreenAt<GoogleVoiceLog.PAIR_MS)
-        if(wanted)handler.postDelayed({ openVoice(words) },600)
+        // The other app takes a moment to come up; Ember waits a little longer so it lands on top.
+        if(wanted)handler.postDelayed({ openVoice(words) },if(request.otherApp)1_500L else 600L)
     }
 
     private fun active()=prefs.homeOverride && SystemClock.elapsedRealtime()>bypassUntil && !DefaultHome.emberIsDefault(this)

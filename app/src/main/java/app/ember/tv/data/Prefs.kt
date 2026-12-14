@@ -274,6 +274,9 @@ class Prefs(context: Context) {
     var micButton: String
         get() = runCatching { sp.read(PreferenceKeys.MIC_BUTTON) }.getOrNull()?.takeIf { it in setOf("off", "ember", "always") } ?: "off"
         set(v) = sp.edit { putString(PreferenceKeys.MIC_BUTTON.name, v) }
+    var micOverApps: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.MIC_OVER_APPS) }.getOrDefault(false)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.MIC_OVER_APPS.name, value) }
     var homeOverrideMode: String
         get() = sp.read(PreferenceKeys.HOME_OVERRIDE_MODE)!!
         set(v) = sp.edit { putString(PreferenceKeys.HOME_OVERRIDE_MODE.name, v) }
