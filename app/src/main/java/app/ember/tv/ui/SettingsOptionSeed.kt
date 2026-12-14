@@ -94,6 +94,7 @@ internal object SettingsOptionSeed {
         E(SettingsTab.PERFORMANCE, "device-performance", "Performance profile", "Performance profile"),
         E(SettingsTab.PERFORMANCE, "artwork", "Glass", "Glass"),
         E(SettingsTab.PERFORMANCE, "focus-backgrounds", "Focused backgrounds", "Focused backgrounds"),
+        E(SettingsTab.PERFORMANCE, "glint", "Glint", "Glint"),
         E(SettingsTab.PERFORMANCE, "card-focus", "Card focus effects", "Card focus effects"),
         E(SettingsTab.PERFORMANCE, "card-focus", "Card focus effects", "Title colours"),
         E(SettingsTab.PERFORMANCE, "card-focus", "Card focus effects", "Tile glow"),

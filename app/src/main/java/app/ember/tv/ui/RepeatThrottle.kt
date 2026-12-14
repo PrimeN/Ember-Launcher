@@ -15,6 +15,9 @@ internal object RepeatThrottle {
     @Volatile var fastSideways = false
     private var lastAt = 0L
 
+    /** Tests start from a clean slate. */
+    internal fun reset() { lastAt = 0L }
+
     fun drop(keyCode: Int, action: Int, repeatCount: Int, now: Long): Boolean {
         if (action != KeyEvent.ACTION_DOWN || repeatCount == 0) return false
         val gate = when (keyCode) {

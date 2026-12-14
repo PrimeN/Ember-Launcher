@@ -182,7 +182,11 @@ fun Focusable(
         } else if(card && outline && motion && titleTint!=null) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=titleTint.copy(alpha=.16f),elevation=3.dp))
         } else ClickableSurfaceDefaults.glow(),
-    ) { content() }
+    ) {
+        // #759: the glint, when one is chosen, over the focused item only.
+        val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { (if(isEmberX && radius==TvTokens.Shape.Card)EmberXLayout.Radius else radius).dp.toPx() }
+        androidx.compose.foundation.layout.Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) { content() }
+    }
 }
 
 /** The enclosing settings section's title, so a control without its own label can name itself (#270). */

@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
                 // #757: held-arrow repeats the screen can't follow are dropped, so focus doesn't jump.
                 if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime)) return true
                 app.ember.tv.ui.RemoteSounds.onKey(this@MainActivity, event)
+                app.ember.tv.ui.Glint.onKey(event) // #759: the side the glint enters from
                 // A key pressed while Home loads keeps your own focus (#100).
                 if (event.action == KeyEvent.ACTION_DOWN) app.ember.tv.ui.StartupHeroFocus.keyPressed()
                 // #448: Up Up Down Down Left Right Left Right opens the recovery page, even when Home draws nothing.
@@ -189,6 +190,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         app.ember.tv.ui.RepeatThrottle.fastSideways = vm.prefs.fastSideways // #757
+        app.ember.tv.ui.Glint.style = app.ember.tv.ui.Glint.normalize(vm.prefs.glint) // #759
         openVoiceSearch(intent) // #724: a cold start from the mic button
         setContent {
             // Interface and text size (Settings > Appearance): scales dp and sp for the whole app.

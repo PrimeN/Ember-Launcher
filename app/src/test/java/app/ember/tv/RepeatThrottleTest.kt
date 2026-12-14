@@ -11,14 +11,14 @@ class RepeatThrottleTest {
     private val down = KeyEvent.ACTION_DOWN
     private val right = KeyEvent.KEYCODE_DPAD_RIGHT
 
+    @org.junit.Before fun clean() { RepeatThrottle.reset(); RepeatThrottle.fastSideways = false }
+
     @Test fun aSinglePressIsNeverDropped() {
-        RepeatThrottle.fastSideways = false
         assertFalse(RepeatThrottle.drop(right, down, 0, 1_000))
         assertFalse(RepeatThrottle.drop(right, down, 0, 1_001))
     }
 
     @Test fun heldRepeatsFollowTheGate() {
-        RepeatThrottle.fastSideways = false
         assertFalse(RepeatThrottle.drop(right, down, 1, 10_000))
         assertTrue(RepeatThrottle.drop(right, down, 2, 10_040))
         assertFalse(RepeatThrottle.drop(right, down, 3, 10_081))

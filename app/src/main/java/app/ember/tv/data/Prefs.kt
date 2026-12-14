@@ -283,6 +283,9 @@ class Prefs(context: Context) {
     var fastSideways: Boolean
         get() = runCatching { sp.read(PreferenceKeys.FAST_SIDEWAYS) }.getOrDefault(false)
         set(value) = sp.edit { putBoolean(PreferenceKeys.FAST_SIDEWAYS.name, value) }
+    var glint: String
+        get() = runCatching { sp.read(PreferenceKeys.GLINT) }.getOrNull() ?: "off"
+        set(value) = sp.edit { putString(PreferenceKeys.GLINT.name, value) }
     var homeOverrideMode: String
         get() = sp.read(PreferenceKeys.HOME_OVERRIDE_MODE)!!
         set(v) = sp.edit { putString(PreferenceKeys.HOME_OVERRIDE_MODE.name, v) }

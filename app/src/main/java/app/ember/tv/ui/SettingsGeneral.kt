@@ -125,7 +125,7 @@ internal fun lookKeys(tab: SettingsTab, style: String): List<String> {
         // #463: how titles and their cards look, on Posters & cards.
         SettingsTab.POSTERS -> listOf("media-page-layout", "tile-labels", "row-addon-labels")
         SettingsTab.SIZE -> listOf("interface-size", "text-size", "density", "screen_margins")
-        SettingsTab.PERFORMANCE -> listOf("device-performance", "artwork", "focus-backgrounds", "card-focus")
+        SettingsTab.PERFORMANCE -> listOf("device-performance", "artwork", "focus-backgrounds", "card-focus", "glint")
         SettingsTab.REMOTE -> listOf("remote_s_settings_button", "mic-button", "fast-sideways", "remote-sounds", "auto-load")
         // #190: how app tiles look sits with the other app settings.
         SettingsTab.HOME_TOOLS -> buildList { if (active == "modern" || active == app.ember.tv.data.InterfaceStyles.EMBER_X) add("app_icons") }
@@ -185,6 +185,11 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                     }, kind !in vm.look.tileLabelsOff) { vm.look.toggleTileLabel(kind) }
                 }
             }
+        }
+        // #759
+        "glint" -> Section("Glint", "A moment of light on what you move to, entering from the side you came from. Off with reduced motion or on low-power boxes.", id = "glint") {
+            var glint by remember { mutableStateOf(Glint.normalize(vm.prefs.glint)) }
+            Choice(Glint.choices, glint, "Glint") { glint = it; vm.prefs.glint = it; Glint.style = it }
         }
         "card-focus" -> Section(stringResource(R.string.st_card_focus_effects),stringResource(R.string.st_for_apps_and_media_cards_low),id="card-focus") {
             PictureChoice("cardfocus",app.ember.tv.data.CardFocusStyle.choices,app.ember.tv.data.CardFocusStyle.normalize(vm.look.cardFocusStyle),vm.look::updateCardFocusStyle)
