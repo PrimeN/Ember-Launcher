@@ -111,33 +111,6 @@ internal object VoiceRequestCapture {
         job = scope.launch { readLog(ctx, startedAt) }
     }
 
-    /**
-     * #732: switches the Home button service on through System access while Ember stays on screen, waits a few
-     * seconds, and shows whether it stayed on, with Android's own lines about it and the log since.
-     */
-    fun checkService(context: android.content.Context) {
-        val ctx = context.applicationContext
-        job?.cancel()
-        lines = emptyList()
-        job = scope.launch {
-            val access = app.ember.tv.system.SystemAccess
-            status = "Switching the Home button service on…"
-            val startedAt = System.currentTimeMillis()
-            val result = app.ember.tv.ui.SystemTweaks.homeButtonService(ctx)
-            if (result != "The Home button service is on.") { status = result ?: NOT_CONNECTED; return@launch }
-            status = "Waiting to see if it stays on…"
-            kotlinx.coroutines.delay(4_000)
-            val stayed = DefaultHome.serviceOn(ctx)
-            val dump = access.run(ctx, "dumpsys accessibility 2>&1 | grep -iE 'ember|crash|bound|enabled|installed' | head -n 40; echo ember-ok", timeoutMs = 15_000)
-                .orEmpty().lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it != "ember-ok" }.map { "accessibility: $it" }.toList()
-            val saved = access.run(ctx, saveCommand(startedAt), timeoutMs = 25_000)
-            val log = if (saved != null) access.run(ctx, FILTER_COMMAND, timeoutMs = 15_000) else null
-            lines = dump + relevant(log.orEmpty())
-            status = if (stayed) "The Home button service stayed on." else
-                "Android switched the Home button service off again. Take photos of these lines and send them to me."
-        }
-    }
-
     fun stop() { job?.cancel(); running = false; captureFrom = 0L }
 
     private suspend fun readLog(ctx: android.content.Context, startedAt: Long) {

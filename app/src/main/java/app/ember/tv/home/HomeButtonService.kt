@@ -190,10 +190,14 @@ class HomeButtonService : AccessibilityService() {
 
     private fun finishGoogleVoice(words:String?) {
         watchStarted=0L
+        // #742: nothing read from Google's screen: leave Google (Gemini) to finish, rather than close it and listen again.
+        if(words==null)return
         if(googleRoot()!=null)performGlobalAction(GLOBAL_ACTION_BACK)
-        // Without words Ember listens itself; you say the title again.
         openVoice(words)
     }
+
+    /** #747: Ember is following Google's requests in the log right now. */
+    val followingGoogle get()=voiceLog.running
 
     /** Google's listening screen, wherever it is among the windows on screen. */
     private fun googleRoot():android.view.accessibility.AccessibilityNodeInfo? =

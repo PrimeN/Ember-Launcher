@@ -247,21 +247,11 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
             }
             if (mode != "off" && !app.ember.tv.home.DefaultHome.serviceOn(context))
                 Text("This uses the Home button service. Turn it on in ${SettingsTab.DEFAULT_HOME.label}.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
-            if (mode == "always") Text("Google Assistant can't be reached from this button while this is on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
-            // #725: what Ember sees when the mic button is pressed.
-            SettingActionRow("Test the mic button", app.ember.tv.home.MicProbe.result ?: "Shows what Ember sees when you press it: a key, Google's listening screen, or nothing.") {
-                app.ember.tv.home.MicProbe.arm(android.os.SystemClock.elapsedRealtime())
-                app.ember.tv.home.HomeButtonService.instance?.applyConfig()
-            }
-            LaunchedEffect(app.ember.tv.home.MicProbe.result) {
-                if (app.ember.tv.home.MicProbe.armed(android.os.SystemClock.elapsedRealtime())) {
-                    kotlinx.coroutines.delay(15_500); app.ember.tv.home.MicProbe.timedOut(android.os.SystemClock.elapsedRealtime())
-                    app.ember.tv.home.HomeButtonService.instance?.applyConfig()
-                }
-            }
-            if (!app.ember.tv.home.DefaultHome.serviceOn(context)) Text("The test needs the Home button service on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+            // #745: on TVs where the button goes to Gemini or Google Assistant, they still answer; Ember takes the title.
+            if (mode != "off") Text("Ember's search listens when the remote sends the button to Ember. On TVs where Gemini or Google Assistant answers it instead, they still do, and the title they open comes to Ember (needs the row below).",
+                color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
             // #736
-            SystemAccessBar()
+            if (mode != "off") SystemAccessBar()
             // #731
             if (mode != "off") GoogleVoiceAccessRow()
             // #740
@@ -272,8 +262,6 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                     overApps = it == "ember"; vm.prefs.micOverApps = overApps
                 }
             }
-            // #726
-            VoiceRequestCaptureRow()
         }
         "remote-sounds" -> Section(stringResource(R.string.st_remote_sounds), stringResource(R.string.st_a_soft_click_for_the_arrows), id = "remote-sounds") {
         val soundContext = androidx.compose.ui.platform.LocalContext.current
@@ -693,6 +681,26 @@ internal fun FeaturesPage(vm: HomeViewModel) {
     }
 }
 
+/** #746: the mic button's test and capture tools, on Storage & diagnostics. */
+@Composable
+internal fun MicDiagnosticsSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Section("Mic button", "What Ember sees when the remote's mic button is pressed, and what Google asks to open.", id = "mic-diagnostics") {
+        SettingActionRow("Test the mic button", app.ember.tv.home.MicProbe.result ?: "Shows what Ember sees when you press it: a key, Google's listening screen, or nothing.") {
+            app.ember.tv.home.MicProbe.arm(android.os.SystemClock.elapsedRealtime())
+            app.ember.tv.home.HomeButtonService.instance?.applyConfig()
+        }
+        LaunchedEffect(app.ember.tv.home.MicProbe.result) {
+            if (app.ember.tv.home.MicProbe.armed(android.os.SystemClock.elapsedRealtime())) {
+                kotlinx.coroutines.delay(15_500); app.ember.tv.home.MicProbe.timedOut(android.os.SystemClock.elapsedRealtime())
+                app.ember.tv.home.HomeButtonService.instance?.applyConfig()
+            }
+        }
+        if (!app.ember.tv.home.DefaultHome.serviceOn(context)) Text("The test needs the Home button service on.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
+        VoiceRequestCaptureRow()
+    }
+}
+
 /**
  * #731: Google Assistant and Gemini open titles on Google TV's own page, which nothing else can answer. Ember reads
  * what they heard from the TV's log instead, which needs the log permission, granted once through System access.
@@ -703,6 +711,17 @@ private fun GoogleVoiceAccessRow() {
     var granted by remember { mutableStateOf(app.ember.tv.home.GoogleVoiceLog.canRead(context)) }
     var note by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // #747: whether the Home button service is following Google's requests right now.
+    val following = app.ember.tv.home.HomeButtonService.instance?.followingGoogle == true
+    if (granted) Row(verticalAlignment = Alignment.CenterVertically) {
+        ConnectionLight(if (following) app.ember.tv.system.SystemAccess.State.CONNECTED else app.ember.tv.system.SystemAccess.State.IDLE)
+        Text(when {
+                following -> "Following Google's requests"
+                !app.ember.tv.home.DefaultHome.serviceOn(context) -> "Not following Google's requests: the Home button service is off"
+                else -> "Not following Google's requests right now"
+            },
+            fontSize = 15.sp, modifier = Modifier.padding(start = 10.dp))
+    }
     val detail = note ?: if (granted)
         "On. When Google Assistant or Gemini opens a title, Ember opens it instead. If the TV asks whether Ember may read its logs, choose Allow."
     else "Needs System access, once. Then asking Google Assistant or Gemini for a title opens it in Ember, even with Google TV's home off."
@@ -734,11 +753,6 @@ private fun VoiceRequestCaptureRow() {
     var open by remember { mutableStateOf(capture.status.isNotEmpty()) }
     val status = capture.status
     val lines = capture.lines
-    // #732
-    if (!app.ember.tv.home.DefaultHome.serviceOn(context))
-        SettingActionRow("Turn on the Home button service and check it", "Needs System access. Ember switches it on, waits a few seconds and shows whether Android switched it off again, and why.") {
-            open = true; capture.checkService(context)
-        }
     SettingActionRow("Capture Google's request", "Needs System access. Ask Google Assistant or Gemini for a title, and see what it tried to open.") {
         open = true; capture.start(context)
     }

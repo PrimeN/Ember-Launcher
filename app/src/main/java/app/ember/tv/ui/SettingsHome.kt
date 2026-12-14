@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import kotlinx.coroutines.launch
+
 import app.ember.tv.HomeViewModel
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -51,6 +53,7 @@ internal fun DefaultHomePage(vm: HomeViewModel? = null) {
     var mode by remember { mutableStateOf(prefs.homeOverrideMode) }
     var atBoot by remember { mutableStateOf(prefs.homeAtBoot) }
     var message by remember { mutableStateOf<String?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     // Read on every resume (rev), since these change in the TV's own settings.
     val serviceHealth by HomeServiceRuntime.health.collectAsState()
@@ -113,6 +116,18 @@ internal fun DefaultHomePage(vm: HomeViewModel? = null) {
                     stringResource(R.string.home_m1_step3),
                     stringResource(R.string.home_m1_step4),
                 )
+                // #741: on TVs that block accessibility for apps not from the Play Store, the TV's own switch turns
+                // straight off again; System access switches it on with that block lifted.
+                if (!serviceOn) {
+                    SystemAccessBar()
+                    SettingActionRow(stringResource(R.string.home_turn_on_service), stringResource(R.string.home_turn_on_service_note)) {
+                        scope.launch {
+                            message = SystemTweaks.homeButtonService(context.applicationContext)
+                            kotlinx.coroutines.delay(1_500)
+                            rev++
+                        }
+                    }
+                }
                 ButtonRow {
                     Chip(stringResource(R.string.home_open_accessibility)) {
                         if (!DefaultHome.open(context, Settings.ACTION_ACCESSIBILITY_SETTINGS)) message = noAccessibility

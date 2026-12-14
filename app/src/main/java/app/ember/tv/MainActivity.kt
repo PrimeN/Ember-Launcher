@@ -231,13 +231,16 @@ class MainActivity : ComponentActivity() {
 
     /** #724: the remote's mic button, caught by the Home button service, opens Search and listens. */
     private fun openVoiceSearch(intent: Intent?): Boolean {
-        if (intent?.action != ACTION_VOICE_SEARCH || NavTabs.SEARCH !in vm.visibleTabs) return false
-        vm.closeDetails()
-        vm.collections.closeFolder()
-        vm.quickPanel = false
+        if (intent?.action != ACTION_VOICE_SEARCH) return false
         // #737: Google already heard it: search without showing Search; one clear match opens its page directly,
         // and Search shows only when Ember isn't sure. Nothing heard: Search listens itself.
         val said = intent.getStringExtra(EXTRA_HEARD)?.takeIf { it.isNotBlank() }
+        // #744: with the Search tab hidden, only a clear match can open (its page needs no Search tab).
+        val searchShown = NavTabs.SEARCH in vm.visibleTabs
+        if (said == null && !searchShown) return false
+        vm.closeDetails()
+        vm.collections.closeFolder()
+        vm.quickPanel = false
         if (said == null) { tab = NavTabs.SEARCH; vm.search.requestVoice(); return true }
         heardJob?.cancel()
         heardJob = lifecycleScope.launch {
@@ -247,7 +250,7 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { !it }
                 app.ember.tv.ui.VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })
             }
-            if (match != null) vm.openDetails(match) else tab = NavTabs.SEARCH
+            if (match != null) vm.openDetails(match) else if (searchShown) tab = NavTabs.SEARCH
         }
         return true
     }

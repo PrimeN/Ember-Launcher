@@ -59,15 +59,18 @@ internal object GoogleVoiceLog {
     /** Follows the log from now on, on its own thread, and calls [onTitle] with the words for each title request. */
     class Watcher(private val onTitle: (Request) -> Unit) {
         @Volatile private var process: Process? = null
-        @Volatile private var stopped = false
+        @Volatile private var thread: Thread? = null
+        /** #743: each start gets its own number; an older follower that's still winding down stops for good. */
+        @Volatile private var generation = 0
         val running get() = process != null
 
         fun start() {
-            if (process != null) return
-            stopped = false
-            Thread({
+            if (thread?.isAlive == true && process != null) return
+            val mine = ++generation
+            process?.destroy()
+            thread = Thread({
                 val pairing = Pairing()
-                while (!stopped) {
+                while (mine == generation) {
                     val p = runCatching {
                         ProcessBuilder("logcat", "-v", "brief", "-T", "1",
                             "katniss_search_ConversationImpl:I", "katniss_search_AppFlowEventLoggerImpl:I",
@@ -77,19 +80,18 @@ internal object GoogleVoiceLog {
                     process = p
                     runCatching {
                         p.inputStream.bufferedReader().forEachLine { raw ->
-                            if (stopped) return@forEachLine
+                            if (mine != generation) return@forEachLine
                             parse(raw)?.let { line -> pairing.feed(line, android.os.SystemClock.elapsedRealtime())?.let(onTitle) }
                         }
                     }
-                    process = null
-                    if (!stopped) Thread.sleep(5_000) // logcat ended (the TV restarted it); follow again.
+                    if (process === p) process = null
+                    if (mine == generation) Thread.sleep(5_000) // logcat ended (the TV restarted it); follow again.
                 }
-                process = null
             }, "ember-google-voice").apply { isDaemon = true; start() }
         }
 
         fun stop() {
-            stopped = true
+            generation++
             process?.destroy()
             process = null
         }

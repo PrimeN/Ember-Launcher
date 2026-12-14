@@ -25,11 +25,13 @@
 
     <string name="home_m1_title">Method 1: Ember Home button service</string>
     <string name="home_m1_note">No computer needed. Support depends on the TV firmware.</string>
-    <string name="home_m1_step1">1. Press Open Accessibility settings below.</string>
+    <string name="home_m1_step1">1. Press Turn on the Home button service below (needs System access), or Open Accessibility settings.</string>
     <string name="home_m1_step2">2. Find Ember Home button (on some TVs under Downloaded services or Services) and switch it on. Accept the warning: Android shows it for every accessibility service.</string>
     <string name="home_m1_step3">3. Press Back to return here. \"Right now\" above should say the service is on.</string>
     <string name="home_m1_step4">4. Press Home on the remote to try it.</string>
     <string name="home_open_accessibility">Open Accessibility settings</string>
+    <string name="home_turn_on_service">Turn on the Home button service</string>
+    <string name="home_turn_on_service_note">With System access, from here. Use this if the TV switches it off again right after you switch it on.</string>
     <string name="home_no_accessibility">This TV has no Accessibility settings screen Ember can open. Look in the TV\'s Settings › System › Accessibility.</string>
     <string name="home_override">Open Ember instead of Google TV\'s home</string>
     <string name="home_override_note">Uses the service above. Switch off to keep the service but leave Home alone.</string>
