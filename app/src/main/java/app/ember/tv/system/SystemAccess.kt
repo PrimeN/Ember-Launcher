@@ -149,12 +149,20 @@ object SystemAccess {
      * #751: starts a long-running shell [command] and returns its output as it comes; closing the stream ends it.
      * Null when Ember could not connect.
      */
-    suspend fun openStream(context: Context, command: String): java.io.InputStream? = withContext(Dispatchers.IO) {
-        lock.withLock {
-            if (!connectLocked(context.applicationContext)) return@withLock null
-            val m = manager ?: return@withLock null
+    suspend fun openStream(context: Context, command: String, timeoutMs: Long = 8_000): java.io.InputStream? = withContext(Dispatchers.IO) {
+        // #753: connect under the lock, but open the stream outside it and give up after [timeoutMs]: on some TVs it
+        // never answers, and it mustn't hold up every other System access command (or the caller) when it doesn't.
+        val m = lock.withLock {
+            if (!connectLocked(context.applicationContext)) null else manager
+        } ?: return@withContext null
+        var opened: io.github.muntashirakon.adb.AdbStream? = null
+        val worker = Thread({ opened = runCatching { m.openStream("shell:$command") }.getOrNull() }, "ember-stream-open")
+            .apply { isDaemon = true; start() }
+        worker.join(timeoutMs)
+        if (worker.isAlive) return@withContext null
+        val stream = opened ?: return@withContext null
+        run {
             runCatching {
-                val stream = m.openStream("shell:$command")
                 held++
                 object : java.io.FilterInputStream(stream.openInputStream()) {
                     @Volatile private var closed = false

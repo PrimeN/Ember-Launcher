@@ -83,7 +83,8 @@ internal object GoogleVoiceLog {
                 val pairing = Pairing()
                 var shellWorks = true
                 while (mine == generation) {
-                    val opened = (if (shellWorks) openShell() else null) ?: openInProcess()
+                    // #753: a System access stream that can't be opened means Ember reads the log itself from now on.
+                    val opened = (if (shellWorks) openShell().also { if (it == null) shellWorks = false } else null) ?: openInProcess()
                     if (opened == null) { if (mine == generation) Thread.sleep(30_000); continue }
                     val (input, closeable, viaShell) = opened
                     source = closeable
