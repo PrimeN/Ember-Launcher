@@ -1,4 +1,8 @@
 package app.ember.tv.ui
+
+import kotlinx.coroutines.isActive
+
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
@@ -363,8 +367,17 @@ fun DetailsScreen(
         // #668: Down from the hero goes all the way to the glass view, not just far enough to show the next row.
         var listFocused by remember { mutableStateOf(false) }
         LaunchedEffect(heroPage, listFocused, headerActionsFocused, headingFocused) {
-            if (heroPage && listFocused && !headerActionsFocused && !headingFocused && listState.firstVisibleItemIndex == 0)
-                listState.animateScrollToItem(1)
+            // #750: the focused row's own bring-into-view scroll can start just after and cancel this one, leaving
+            // the page halfway; once scrolling stops, finish the move (a few tries at most).
+            repeat(3) {
+                if (!(heroPage && listFocused && !headerActionsFocused && !headingFocused && listState.firstVisibleItemIndex == 0)) return@LaunchedEffect
+                try {
+                    listState.animateScrollToItem(1)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    if (!kotlin.coroutines.coroutineContext.isActive) throw e
+                }
+                androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.first { !it }
+            }
         }
         Row(Modifier.fillMaxSize()) {
         // Rows sit in the page-margin columns; they may draw out to the screen edge.

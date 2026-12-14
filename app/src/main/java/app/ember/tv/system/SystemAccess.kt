@@ -142,9 +142,38 @@ object SystemAccess {
         }
     }
 
-    /** Closes the connection; the next command connects again. */
+    /** #751: long-running commands (Ember following the log) keep the connection open while they run. */
+    @Volatile private var held = 0
+
+    /**
+     * #751: starts a long-running shell [command] and returns its output as it comes; closing the stream ends it.
+     * Null when Ember could not connect.
+     */
+    suspend fun openStream(context: Context, command: String): java.io.InputStream? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (!connectLocked(context.applicationContext)) return@withLock null
+            val m = manager ?: return@withLock null
+            runCatching {
+                val stream = m.openStream("shell:$command")
+                held++
+                object : java.io.FilterInputStream(stream.openInputStream()) {
+                    @Volatile private var closed = false
+                    override fun close() {
+                        if (closed) return
+                        closed = true
+                        runCatching { super.close() }
+                        runCatching { stream.close() }
+                        held--
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    /** Closes the connection; the next command connects again. Kept while a long-running command is open. */
     suspend fun release() = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (held > 0) return@withLock
             reset()
             if (_state.value == State.CONNECTED) _state.value = State.IDLE
         }

@@ -64,24 +64,30 @@ class HomeButtonService : AccessibilityService() {
         callbacks.attempt(HomeServiceIssue.CONFIGURATION) {
             val info=serviceInfo ?: return@attempt
             // #724: the mic button is caught too when it should open Ember's voice search.
-            val mic=prefs.micButton!="off" || MicProbe.armed(SystemClock.elapsedRealtime())
-            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || mic
+            val probing=MicProbe.armed(SystemClock.elapsedRealtime())
+            val mic=prefs.micButton!="off" || probing
+            // #749: catching keys sends every remote press through this service first, which makes moving around
+            // lag and jump; only remotes that have sent the mic button as a key (or the mic test) need it.
+            val micKeys=probing || prefs.micButton!="off" && prefs.micKeySeen
+            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || micKeys
+            // #752: with the log route, Google's screen isn't read, so its every content change needn't come here.
+            val readScreen=mic && (probing || !voiceLog.possible())
             info.flags=if(catchKey)info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
                 else info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS.inv()
             // #725: Google's listening screen may not hold focus, so every window on screen can be read.
-            info.flags=if(mic)info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            info.flags=if(readScreen)info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
                 else info.flags and AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS.inv()
             // #725: with the mic setting on, Google's listening screen is watched too (and read, for what it heard).
-            info.eventTypes=if(mic)AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            info.eventTypes=if(readScreen)AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 else AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             info.packageNames=((windows?.packages ?: DefaultHome.STOCK_HOMES) + (if(mic)GoogleVoice.PACKAGES else emptySet())).toTypedArray()
             serviceInfo=info
         }
         // #731: follow Google's voice requests in the log while the mic setting is on and Ember may read the log.
-        if(prefs.micButton!="off" && GoogleVoiceLog.canRead(this))voiceLog.start() else voiceLog.stop()
+        if(prefs.micButton!="off" && voiceLog.possible())voiceLog.start() else voiceLog.stop()
     }
 
-    private val voiceLog=GoogleVoiceLog.Watcher { request -> handler.post { googleTitle(request) } }
+    private val voiceLog by lazy { GoogleVoiceLog.Watcher(this) { request -> handler.post { googleTitle(request) } } }
 
     /**
      * #731: Google Assistant or Gemini is opening a title on Google TV's page: open it in Ember instead.
@@ -114,7 +120,11 @@ class HomeButtonService : AccessibilityService() {
         val now=SystemClock.elapsedRealtime()
         if(event!=null && event.action==KeyEvent.ACTION_DOWN && MicProbe.armed(now) && event.keyCode !in PROBE_IGNORED)
             MicProbe.saw(now,"Ember received the key ${KeyEvent.keyCodeToString(event.keyCode)} (${event.keyCode}).")
-        if(event!=null && event.keyCode in MIC_KEYS)return micKey(event)
+        if(event!=null && event.keyCode in MIC_KEYS) {
+            // #749: from now on this TV's mic button is caught as a key.
+            if(!prefs.micKeySeen){prefs.micKeySeen=true}
+            return micKey(event)
+        }
         if(event?.keyCode!=KeyEvent.KEYCODE_HOME)return false
         if(event.action==KeyEvent.ACTION_UP)return keys.up()
         var handled=false

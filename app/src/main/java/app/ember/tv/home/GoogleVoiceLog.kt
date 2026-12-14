@@ -56,44 +56,78 @@ internal object GoogleVoiceLog {
 
     fun canRead(context: Context) = context.checkSelfPermission(READ_LOGS) == PackageManager.PERMISSION_GRANTED
 
-    /** Follows the log from now on, on its own thread, and calls [onTitle] with the words for each title request. */
-    class Watcher(private val onTitle: (Request) -> Unit) {
-        @Volatile private var process: Process? = null
+    private val TAGS = listOf("katniss_search_ConversationImpl:I", "katniss_search_AppFlowEventLoggerImpl:I",
+        "katniss_search_RobinOpRequestStreamHandlerImpl:I")
+
+    /**
+     * Follows the log from now on, on its own thread, and calls [onTitle] with each title request.
+     * #751: through System access when it's connected (the shell reads the log without Android's "Allow one-time
+     * access" prompt); otherwise in Ember itself, which needs the log permission and Android's prompt.
+     */
+    class Watcher(context: Context, private val onTitle: (Request) -> Unit) {
+        private val app = context.applicationContext
+        @Volatile private var source: java.io.Closeable? = null
         @Volatile private var thread: Thread? = null
         /** #743: each start gets its own number; an older follower that's still winding down stops for good. */
         @Volatile private var generation = 0
-        val running get() = process != null
+        val running get() = source != null
+
+        /** Ember can follow the log one way or the other. */
+        fun possible() = canRead(app) || app.ember.tv.system.SystemAccess.canWriteSettings(app)
 
         fun start() {
-            if (thread?.isAlive == true && process != null) return
+            if (thread?.isAlive == true && source != null) return
             val mine = ++generation
-            process?.destroy()
+            runCatching { source?.close() }
             thread = Thread({
                 val pairing = Pairing()
+                var shellWorks = true
                 while (mine == generation) {
-                    val p = runCatching {
-                        ProcessBuilder("logcat", "-v", "brief", "-T", "1",
-                            "katniss_search_ConversationImpl:I", "katniss_search_AppFlowEventLoggerImpl:I",
-                            "katniss_search_RobinOpRequestStreamHandlerImpl:I", "*:S")
-                            .redirectErrorStream(true).start()
-                    }.getOrNull() ?: break
-                    process = p
+                    val opened = (if (shellWorks) openShell() else null) ?: openInProcess()
+                    if (opened == null) { if (mine == generation) Thread.sleep(30_000); continue }
+                    val (input, closeable, viaShell) = opened
+                    source = closeable
+                    // logcat writes a line straight away ("beginning of main"); silence means this way doesn't work.
+                    val gotLine = java.util.concurrent.atomic.AtomicBoolean(false)
+                    if (viaShell) Thread({
+                        Thread.sleep(6_000)
+                        if (!gotLine.get()) runCatching { closeable.close() }
+                    }, "ember-google-voice-check").apply { isDaemon = true; start() }
                     runCatching {
-                        p.inputStream.bufferedReader().forEachLine { raw ->
+                        input.bufferedReader().forEachLine { raw ->
+                            gotLine.set(true)
                             if (mine != generation) return@forEachLine
                             parse(raw)?.let { line -> pairing.feed(line, android.os.SystemClock.elapsedRealtime())?.let(onTitle) }
                         }
                     }
-                    if (process === p) process = null
-                    if (mine == generation) Thread.sleep(5_000) // logcat ended (the TV restarted it); follow again.
+                    runCatching { closeable.close() }
+                    if (source === closeable) source = null
+                    if (viaShell && !gotLine.get()) shellWorks = false
+                    if (mine == generation) Thread.sleep(5_000) // the log ended (connection lost, TV restarted it); follow again.
                 }
             }, "ember-google-voice").apply { isDaemon = true; start() }
         }
 
+        private fun openShell(): Triple<java.io.InputStream, java.io.Closeable, Boolean>? {
+            if (!app.ember.tv.system.SystemAccess.canWriteSettings(app)) return null
+            val cmd = "logcat -v brief -T 1 " + TAGS.joinToString(" ") + " '*:S'"
+            val input = runCatching { kotlinx.coroutines.runBlocking { app.ember.tv.system.SystemAccess.openStream(app, cmd) } }.getOrNull()
+                ?: return null
+            return Triple(input, input, true)
+        }
+
+        private fun openInProcess(): Triple<java.io.InputStream, java.io.Closeable, Boolean>? {
+            if (!canRead(app)) return null
+            val p = runCatching {
+                ProcessBuilder(listOf("logcat", "-v", "brief", "-T", "1") + TAGS + "*:S").redirectErrorStream(true).start()
+            }.getOrNull() ?: return null
+            return Triple(p.inputStream, java.io.Closeable { p.destroy() }, false)
+        }
+
         fun stop() {
             generation++
-            process?.destroy()
-            process = null
+            runCatching { source?.close() }
+            source = null
         }
     }
 }

@@ -248,7 +248,7 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
             if (mode != "off" && !app.ember.tv.home.DefaultHome.serviceOn(context))
                 Text("This uses the Home button service. Turn it on in ${SettingsTab.DEFAULT_HOME.label}.", color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
             // #745: on TVs where the button goes to Gemini or Google Assistant, they still answer; Ember takes the title.
-            if (mode != "off") Text("Ember's search listens when the remote sends the button to Ember. On TVs where Gemini or Google Assistant answers it instead, they still do, and the title they open comes to Ember (needs the row below).",
+            if (mode != "off") Text("Ember's search listens when the remote sends the button to Ember (Test the mic button once, in Storage & diagnostics, to find out). On TVs where Gemini or Google Assistant answers it instead, they still do, and the title they open comes to Ember (needs the row below).",
                 color = Mute, fontSize = 14.sp, modifier = Modifier.width(760.dp))
             // #736
             if (mode != "off") SystemAccessBar()
