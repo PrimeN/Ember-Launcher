@@ -65,7 +65,14 @@ internal fun Modifier.glassSurface(shape: Shape, panel: Boolean = false, dock: B
     return clip(shape)
         .then(GlassElement(shape, base, alpha, if (sampled) image else null, viewport, art.focus ?: HeroFocus(), LocalGlassOrigin.current,
             mode == GlassMode.LIQUID, options.colorAnalysis, day, fade, LocalGlassGroup.current))
-        .border(1.dp, Brush.linearGradient(listOf(edge.copy(alpha = if (day) .18f else .30f), edge.copy(alpha = .045f), edge.copy(alpha = .18f))), shape)
+        // #758 (after Nuvio Arc's light line): light from the upper left. A fine line bright on the lit edge, a softer
+        // one on the far edge, and almost nothing in between; worked out once per size, never per frame.
+        .border(1.dp, Brush.linearGradient(
+            0f to edge.copy(alpha = if (day) .24f else .50f),
+            .22f to edge.copy(alpha = if (day) .10f else .16f),
+            .5f to edge.copy(alpha = .04f),
+            .78f to edge.copy(alpha = if (day) .08f else .12f),
+            1f to edge.copy(alpha = if (day) .16f else .30f)), shape)
 }
 
 /**

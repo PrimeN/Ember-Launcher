@@ -280,6 +280,9 @@ class Prefs(context: Context) {
     var micKeySeen: Boolean
         get() = runCatching { sp.read(PreferenceKeys.MIC_KEY_SEEN) }.getOrDefault(false)
         set(value) = sp.edit { putBoolean(PreferenceKeys.MIC_KEY_SEEN.name, value) }
+    var fastSideways: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.FAST_SIDEWAYS) }.getOrDefault(false)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.FAST_SIDEWAYS.name, value) }
     var homeOverrideMode: String
         get() = sp.read(PreferenceKeys.HOME_OVERRIDE_MODE)!!
         set(v) = sp.edit { putString(PreferenceKeys.HOME_OVERRIDE_MODE.name, v) }

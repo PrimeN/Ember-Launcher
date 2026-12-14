@@ -191,8 +191,9 @@ private fun LiveChannelPreview(channel: Channel?, muted: Boolean, modifier: Modi
             RecentPreviews.mark(channel.key)
             val instance = runCatching {
                 val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(8000).setReadTimeoutMs(8000).setAllowCrossProtocolRedirects(true)
-                    .setUserAgent(channel.userAgent ?: "Mozilla/5.0 (Linux; Android) Ember")
-                    .apply { channel.referrer?.let { setDefaultRequestProperties(mapOf("Referer" to it)) } }
+                    // #756: the same cleaned headers as the full player.
+                    .setUserAgent(app.ember.tv.iptv.ChannelHeaders.agent(channel))
+                    .setDefaultRequestProperties(app.ember.tv.iptv.ChannelHeaders.properties(channel))
                 // #711: Plex live channels get a current Plex sign-in, as in the full player.
                 ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(app.ember.tv.iptv.PlexLive.resolving(context, http)))
                     .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 6000, 500, 1500)

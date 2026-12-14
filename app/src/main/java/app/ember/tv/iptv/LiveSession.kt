@@ -62,7 +62,10 @@ object LiveSessions {
 
 object ChannelHeaders {
     val DEFAULT_AGENT: String get() = app.ember.tv.data.Net.USER_AGENT
-    fun agent(channel: Channel?) = channel?.userAgent?.takeIf { it.isNotBlank() } ?: DEFAULT_AGENT
+    // #756: a playlist's User-Agent or Referer with characters a web request can't carry would fail playback
+    // setup; such values are dropped the same way as addon headers.
+    fun agent(channel: Channel?) = channel?.userAgent?.takeIf { it.isNotBlank() }
+        ?.let { app.ember.tv.data.StreamHeaders.clean(listOf("User-Agent" to it))["User-Agent"] } ?: DEFAULT_AGENT
     fun properties(channel: Channel?): Map<String, String> = channel?.referrer?.takeIf { it.isNotBlank() }
-        ?.let { mapOf("Referer" to it) } ?: emptyMap()
+        ?.let { app.ember.tv.data.StreamHeaders.clean(listOf("Referer" to it)) } ?: emptyMap()
 }

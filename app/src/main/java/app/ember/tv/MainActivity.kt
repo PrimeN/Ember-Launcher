@@ -171,6 +171,8 @@ class MainActivity : ComponentActivity() {
         val keys = window.callback
         window.callback = object : android.view.Window.Callback by keys {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                // #757: held-arrow repeats the screen can't follow are dropped, so focus doesn't jump.
+                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime)) return true
                 app.ember.tv.ui.RemoteSounds.onKey(this@MainActivity, event)
                 // A key pressed while Home loads keeps your own focus (#100).
                 if (event.action == KeyEvent.ACTION_DOWN) app.ember.tv.ui.StartupHeroFocus.keyPressed()
@@ -186,6 +188,7 @@ class MainActivity : ComponentActivity() {
                 return keys.dispatchKeyEvent(event)
             }
         }
+        app.ember.tv.ui.RepeatThrottle.fastSideways = vm.prefs.fastSideways // #757
         openVoiceSearch(intent) // #724: a cold start from the mic button
         setContent {
             // Interface and text size (Settings > Appearance): scales dp and sp for the whole app.
@@ -208,7 +211,10 @@ class MainActivity : ComponentActivity() {
                     // Screen margins (Settings > Appearance) for projectors and TVs that crop the edges.
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                         val m = app.ember.tv.data.ScreenMargins.fraction(vm.look.screenMargin)
-                        Box(Modifier.fillMaxSize().padding(horizontal = maxWidth * m, vertical = maxHeight * m)) {
+                        // #755: no screen description when only Ember's own (or a launcher's) service is listening.
+                        val quiet by app.ember.tv.ui.rememberQuietSemantics()
+                        Box(Modifier.fillMaxSize().padding(horizontal = maxWidth * m, vertical = maxHeight * m)
+                            .then(if (quiet) Modifier.clearAndSetSemantics {} else Modifier)) {
                             Root(vm, tab, onTab = { tab = it }, onLaunch = ::launchApp, onPlay = ::play, onPlayWith = ::playWith, onOpenOffer = ::openOffer, onPlayTrailer = ::playTrailer, onPlayChannel = ::playChannel)
                             if (vm.returnHint) vm.lastPlay?.let { app.ember.tv.ui.ReturnHint(it.request.title, app.ember.tv.player.QuickReturn.prompt(app.ember.tv.player.QuickReturn.key(vm.playerSettings.playbackConfig))) }
                         }

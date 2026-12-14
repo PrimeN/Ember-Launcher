@@ -126,7 +126,7 @@ internal fun lookKeys(tab: SettingsTab, style: String): List<String> {
         SettingsTab.POSTERS -> listOf("media-page-layout", "tile-labels", "row-addon-labels")
         SettingsTab.SIZE -> listOf("interface-size", "text-size", "density", "screen_margins")
         SettingsTab.PERFORMANCE -> listOf("device-performance", "artwork", "focus-backgrounds", "card-focus")
-        SettingsTab.REMOTE -> listOf("remote_s_settings_button", "mic-button", "remote-sounds", "auto-load")
+        SettingsTab.REMOTE -> listOf("remote_s_settings_button", "mic-button", "fast-sideways", "remote-sounds", "auto-load")
         // #190: how app tiles look sits with the other app settings.
         SettingsTab.HOME_TOOLS -> buildList { if (active == "modern" || active == app.ember.tv.data.InterfaceStyles.EMBER_X) add("app_icons") }
         SettingsTab.LIGHT_HOME -> listOf("wallpaper")
@@ -261,6 +261,13 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
                     if (overApps) "ember" else "app", "When Gemini sends a title to another app") {
                     overApps = it == "ember"; vm.prefs.micOverApps = overApps
                 }
+            }
+        }
+        // #757
+        "fast-sideways" -> Section("Holding an arrow", "Ember moves one step at a time while you hold an arrow, so focus doesn't jump ahead.", id = "fast-sideways") {
+            var fast by remember { mutableStateOf(vm.prefs.fastSideways) }
+            SettingToggle("Fast sideways", "Holding Left or Right moves faster along rows.", fast) {
+                fast = !fast; vm.prefs.fastSideways = fast; RepeatThrottle.fastSideways = fast
             }
         }
         "remote-sounds" -> Section(stringResource(R.string.st_remote_sounds), stringResource(R.string.st_a_soft_click_for_the_arrows), id = "remote-sounds") {
