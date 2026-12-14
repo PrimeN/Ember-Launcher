@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * #731: Google's voice ctx (Google Assistant and Gemini on Google TV) writes what it heard to the TV's log, then
- * opens the title on Google TV's own page, addressed to Google's home ctx by name, so no other ctx can answer it.
+ * #731: Google's voice app (Google Assistant and Gemini on Google TV) writes what it heard to the TV's log, then
+ * opens the title on Google TV's own page, addressed to Google's home app by name, so no other app can answer it.
  * Ember reads those two lines instead: what was heard, then that a title page is being opened, and opens the title
  * in Ember. Other requests (weather, settings, apps) are left to Google.
  */
@@ -16,9 +16,9 @@ internal object GoogleVoiceLog {
     /** A title page further than this from what was heard belongs to another request. */
     const val PAIR_MS = 20_000L
 
-    /** #740: Google opening an ctx (Gemini sends a title straight to Prime Video, say). */
+    /** #740: Google opening an app (Gemini sends a title straight to Prime Video, say). */
     private const val OPEN_APP = "Handling RobinOp: OPEN_APP"
-    /** #740: asking for an ctx itself ("open YouTube") is never taken for a title. */
+    /** #740: asking for an app itself ("open YouTube") is never taken for a title. */
     private val appRequest = Regex("^(please\\s+)?(open|launch|start|go to|switch to|show me the)\\b", RegexOption.IGNORE_CASE)
 
     sealed interface Line {
@@ -36,12 +36,12 @@ internal object GoogleVoiceLog {
         }
     }
 
-    /** What Ember should open, and whether Google was sending it to another ctx rather than its own title page. */
+    /** What Ember should open, and whether Google was sending it to another app rather than its own title page. */
     data class Request(val words: String, val otherApp: Boolean)
 
     /**
      * Pairs a title page with the words heard just before it. Google's title page also comes with an OPEN_APP,
-     * after it; an OPEN_APP with no title page first is Google sending the title to another ctx.
+     * after it; an OPEN_APP with no title page first is Google sending the title to another app.
      */
     class Pairing {
         private var words: String? = null
