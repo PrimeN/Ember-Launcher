@@ -25,6 +25,7 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     // #724: what was said, until the search for it finishes and can open one clear match.
     var spoken by remember { mutableStateOf<String?>(null) }
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        app.ember.tv.MainActivity.ownVoiceUntil = 0L
         if (result.resultCode == Activity.RESULT_OK && voiceProfile == vm.profiles.profileId) {
             result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
                 ?.let { said -> vm.submitSearch(VoiceMatch.query(said)); spoken = said }
@@ -51,6 +52,7 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search movies, shows and apps")
         try {
             voiceProfile = vm.profiles.profileId
+            app.ember.tv.MainActivity.ownVoiceUntil = android.os.SystemClock.elapsedRealtime() + 30_000 // #738
             voice.launch(intent)
         } catch (_: ActivityNotFoundException) {
             vm.showNotice("Voice search is not available on this TV. Type instead.")

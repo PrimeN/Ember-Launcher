@@ -642,5 +642,10 @@ class MainActivity : ComponentActivity() {
         @Volatile var leftScreenAt = 0L
         /** #724: Ember's Home screen is in front (the mic setting "While Ember is on screen"). */
         @Volatile var onScreen = false
+        /**
+         * #738: until when Ember's own voice search is listening. Its listening box comes from Google's speech app,
+         * which the Home button service must not take for Google Assistant's screen and close.
+         */
+        @Volatile var ownVoiceUntil = 0L
     }
 }

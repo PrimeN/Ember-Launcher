@@ -152,6 +152,8 @@ class HomeButtonService : AccessibilityService() {
 
     private fun googleVoice(event:AccessibilityEvent) {
         val now=SystemClock.elapsedRealtime()
+        // #738: Ember's own voice search is listening in Google's speech box; leave it be.
+        if(now<MainActivity.ownVoiceUntil)return
         if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
             MicProbe.saw(now,"Google's listening screen opened (${event.packageName}). Ember can catch it this way.")
         lastGoogleEventAt=now
