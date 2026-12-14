@@ -64,13 +64,30 @@ internal fun Modifier.glassSurface(shape: Shape, panel: Boolean = false, dock: B
     val fade = mode != GlassMode.TINT && options.animationsEnabled && !options.lowPower && !LocalReduceMotion.current
     return clip(shape)
         .then(GlassElement(shape, base, alpha, if (sampled) image else null, viewport, art.focus ?: HeroFocus(), LocalGlassOrigin.current,
-            mode == GlassMode.LIQUID, options.colorAnalysis, day, fade))
+            mode == GlassMode.LIQUID, options.colorAnalysis, day, fade, LocalGlassGroup.current))
         .border(1.dp, Brush.linearGradient(listOf(edge.copy(alpha = if (day) .18f else .30f), edge.copy(alpha = .045f), edge.copy(alpha = .18f))), shape)
 }
+
+/**
+ * #754: glass surfaces that should look alike (the Ember page's ratings pill and its buttons) share one tint:
+ * each darkens for the brightness behind it, so without this a pill over sky comes out darker than buttons over a
+ * shirt. The group uses the darkest place behind any of them, so all keep the buttons' lighter glass.
+ */
+internal class GlassGroup {
+    private val seen = mutableStateMapOf<Any, Float>()
+    fun report(member: Any, brightness: Float) {
+        val before = seen[member]
+        if (before == null || kotlin.math.abs(before - brightness) > .02f) seen[member] = brightness
+    }
+    fun leave(member: Any) { seen.remove(member) }
+    val brightness: Float? get() = seen.values.minOrNull()
+}
+internal val LocalGlassGroup = staticCompositionLocalOf<GlassGroup?> { null }
 
 private data class GlassElement(
     val shape: Shape, val base: Color, val alpha: Float, val image: Bitmap?, val viewport: HeroViewport?, val focus: HeroFocus,
     val origin: Offset, val liquid: Boolean, val analysis: Boolean, val day: Boolean, val fade: Boolean,
+    val group: GlassGroup? = null,
 ) : ModifierNodeElement<GlassNode>() {
     override fun create() = GlassNode(this)
     override fun update(node: GlassNode) = node.update(this)
@@ -116,7 +133,7 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
         invalidateDraw()
     }
 
-    override fun onDetach() { fadeJob?.cancel(); previous = null; previousPainter = null; progress = 1f }
+    override fun onDetach() { fadeJob?.cancel(); previous = null; previousPainter = null; progress = 1f; style.group?.leave(this) }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
         if (style.image == null) return
@@ -168,7 +185,8 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
         }
         // Nine pixel reads of the small sample; never processes the hero here.
         val brightness = if (image != null && local != null && s.analysis) GlassPainter.brightness(image, local, size.width, size.height) else if (s.day) 0f else 1f
-        val readable = if (image != null) GlassPolicy.readableTint(s.alpha, brightness, s.day) else s.alpha
+        val shared = s.group?.let { g -> g.report(this, brightness); g.brightness } ?: brightness
+        val readable = if (image != null) GlassPolicy.readableTint(s.alpha, shared, s.day) else s.alpha
         drawOutline(o, s.base.copy(alpha = readable))
         gloss?.let { drawOutline(o, it) }
         drawContent()

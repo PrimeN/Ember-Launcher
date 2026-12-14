@@ -407,6 +407,9 @@ fun DetailsScreen(
                     // #690: the Ember page, laid out like Apple TV's: logo top left, ratings top right,
                     // two equal-width button rows bottom left, details and synopsis bottom right.
                     if(heroPage) {
+                      // #754: the ratings pill and the buttons share one glass tint.
+                      val glassGroup = remember(meta.mediaKey()) { GlassGroup() }
+                      CompositionLocalProvider(LocalGlassGroup provides glassGroup) {
                         val pad=TvTokens.Space.Page.dp
                         val radius = HERO_BUTTON_RADIUS
                         val shape = RoundedCornerShape(radius.dp)
@@ -455,6 +458,7 @@ fun DetailsScreen(
                                 }
                             }
                         }
+                      } // LocalGlassGroup
                     } else {
                     Column(
                         modifier = Modifier.align(Alignment.BottomStart).padding(start=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,end=(if(flix)EmberXLayout.Gutter else TvTokens.Space.Page).dp,top=4.dp,bottom=if(heroPage)40.dp else 12.dp).fillMaxWidth(headerFraction),
