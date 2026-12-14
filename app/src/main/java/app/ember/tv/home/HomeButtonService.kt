@@ -157,6 +157,9 @@ class HomeButtonService : AccessibilityService() {
         if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
             MicProbe.saw(now,"Google's listening screen opened (${event.packageName}). Ember can catch it this way.")
         lastGoogleEventAt=now
+        // #739: with the log route on, Ember gets Google's own words from the log (#731); reading Google's screen
+        // would close Gemini and open an empty search that listens again.
+        if(voiceLog.running){watchStarted=0L;return}
         // Words Google shows can also come with its own update events.
         (event.text.map { it.toString() } + listOfNotNull(event.contentDescription?.toString()) + texts(event.source))
             .let(GoogleVoice::transcript)?.let { if(watchStarted!=0L && it!=heard){heard=it;heardAt=now} }
