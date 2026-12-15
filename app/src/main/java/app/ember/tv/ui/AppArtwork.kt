@@ -5,6 +5,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
@@ -19,7 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal data class AppArtworkKey(val pkg:String,val revision:Long,val circle:Boolean,val configuration:String,val activity:String="",val custom:String="")
+internal data class AppArtworkKey(val pkg:String,val revision:Long,val circle:Boolean,val configuration:String,val activity:String="",val custom:String="",val rasterLimit:Int=if(circle)192 else 480)
 
 /** Shared byte-bounded bitmaps; all package lookups and drawable rasterization run off the UI thread. */
 internal object AppArtwork {
@@ -45,7 +49,11 @@ internal object AppArtwork {
             val started=synchronized(this@AppArtwork){generation}
             fun render(original:android.graphics.drawable.Drawable):Bitmap? {
                 val drawable=original.constantState?.newDrawable(context.resources)?.mutate() ?: original
-                val size=if(key.circle)192 to 192 else ArtworkStorageBudget.banner(drawable.intrinsicWidth,drawable.intrinsicHeight)
+                val bitmap = (drawable as? BitmapDrawable)?.bitmap
+                val size = ArtworkStorageBudget.appRaster(
+                    bitmap?.width ?: drawable.intrinsicWidth, bitmap?.height ?: drawable.intrinsicHeight,
+                    key.rasterLimit, scalable = bitmap == null, square = key.circle,
+                )
                 return drawable.toBitmap(size.first,size.second).let {if(it.config==Bitmap.Config.HARDWARE)it.copy(Bitmap.Config.ARGB_8888,false) else it}
             }
             val customBitmap=custom?.let {runCatching {AppArtImport.decode(java.util.Base64.getDecoder().decode(it.data))}.getOrNull()}
@@ -72,13 +80,16 @@ internal object AppArtwork {
 
 val LocalAppArtwork=staticCompositionLocalOf<Map<String,app.ember.tv.home.AppArt>> {emptyMap()}
 
-@Composable internal fun rememberAppArtwork(app:AppEntry,circle:Boolean=false):Bitmap? {
+@Composable internal fun rememberAppArtwork(app: AppEntry, circle: Boolean = false, width: Dp = 0.dp): Bitmap? {
     val context=LocalContext.current
     val custom=LocalAppArtwork.current[app.pkg]
     val configuration=androidx.compose.ui.platform.LocalConfiguration.current
     val activity=app.intent.component?.flattenToString().orEmpty()
-    val key=remember(app.pkg,app.artworkVersion,circle,activity,custom?.id,configuration.densityDpi,configuration.uiMode,configuration.locales) {
-        AppArtworkKey(app.pkg,app.artworkVersion,circle,"${configuration.densityDpi}:${configuration.uiMode}:${configuration.locales.toLanguageTags()}",activity,custom?.id.orEmpty())
+    val options = LocalRenderOptions.current
+    val pixels = with(LocalDensity.current) { width.roundToPx() }
+    val rasterLimit = ArtworkStorageBudget.appRasterLimit(pixels, circle, options.lowPower || RuntimeBudgets.pressured)
+    val key=remember(app.pkg,app.artworkVersion,circle,activity,custom?.id,configuration.densityDpi,configuration.uiMode,configuration.locales,rasterLimit) {
+        AppArtworkKey(app.pkg,app.artworkVersion,circle,"${configuration.densityDpi}:${configuration.uiMode}:${configuration.locales.toLanguageTags()}",activity,custom?.id.orEmpty(), rasterLimit)
     }
     val initial=remember(key){AppArtwork.peek(key)}
     val bitmap by produceState(initial,key,app.icon) {value=initial;value=AppArtwork.load(context.applicationContext,app,key,custom)}

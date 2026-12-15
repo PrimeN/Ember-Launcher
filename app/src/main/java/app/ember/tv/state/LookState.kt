@@ -142,6 +142,12 @@ class LookState(
     var oled by mutableStateOf(prefs.oled.also { Ui.oled = it }); private set
     var uiSize by mutableStateOf(prefs.uiSize); private set
     var textSize by mutableStateOf(prefs.textSize); private set
+    var readablePanelText by mutableStateOf(prefs.readablePanelText); private set
+
+    fun updateReadablePanelText(value: Boolean) {
+        readablePanelText = value
+        prefs.readablePanelText = value
+    }
 
     /** Day or night now: fixed, or by the clock for Auto (checked every minute). */
     private fun applyTheme() {

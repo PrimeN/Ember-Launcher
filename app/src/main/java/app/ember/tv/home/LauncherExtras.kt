@@ -16,7 +16,7 @@ import kotlinx.serialization.encodeToString
     /** Recent notifications in quick settings, through the same access as Now Playing. */
     val notifications:Boolean=false,
 ) {
-    fun normalized()=copy(destination=destination.takeIf {it in setOf("home","app","input","presentation")} ?: "home",
+    fun normalized()=copy(destination=destination.takeIf {it in setOf("home","app","input","last-input","presentation")} ?: "home",
         target=target.take(512),homeBack=homeBack.takeIf {it in HOME_BACK} ?: "none",slides=slides.distinctBy {it.id}.take(40),slideSeconds=slideSeconds.coerceIn(5,120))
     companion object { val HOME_BACK=setOf("none","screensaver","clock") }
     fun startup(reason:String,kids:Boolean)=!kids && destination!="home" && when(reason){"boot"->atBoot;"wake"->onWake;else->false}

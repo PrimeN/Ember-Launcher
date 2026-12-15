@@ -42,12 +42,18 @@ internal fun FocusArtworkBackdrop(tile:FocusTile,preview:FocusTileImage?) {
     // looks broken (#56), so the tinted background stays until the wide picture is decoded.
     val drawable=full ?: preview?.drawable?.takeIf(::widePreview)
     val privateSource=listOfNotNull(tile.artwork,tile.poster).firstOrNull {it.startsWith("ember-art://")}
-    val art=ReadyArtwork(null,drawable,viewport=viewport,source=privateSource ?: loadedSource ?: preview?.key ?: tile.artwork ?: tile.poster)
-    LaunchedEffect(drawable,viewport,art.source) {sink(art)}
+    var shown by remember { mutableStateOf(ReadyArtwork(null, null)) }
+    LaunchedEffect(tile, drawable, viewport) {
+        if (drawable != null) {
+            shown = ReadyArtwork(null, drawable, viewport = viewport,
+                source = privateSource ?: loadedSource ?: preview?.key ?: tile.artwork ?: tile.poster)
+            sink(shown)
+        }
+    }
     Box(Modifier.fillMaxSize().onGloballyPositioned {coordinates->
         val point=coordinates.positionInRoot()
         viewport=HeroViewport(point.x,point.y,coordinates.size.width.toFloat(),coordinates.size.height.toFloat())
     }) {
-        FramedHeroImage(art,Modifier.fillMaxSize())
+        FramedHeroImage(shown, Modifier.fillMaxSize())
     }
 }

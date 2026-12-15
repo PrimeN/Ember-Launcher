@@ -158,7 +158,8 @@ private val CardH = 151.dp
 fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, heightFraction: Float = .78f, shade: Float = 1f, onPresented: (Meta?) -> Unit = {},
     /** #668: full-screen use: no fade into the page at the bottom, and a blur (0..1) for the glass view. */
     fade: Boolean = true, blur: Float = 0f) {
-    val art = rememberReadyArtwork(meta)
+    var artworkBounds by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val art = rememberReadyArtwork(meta, heightFraction, artworkBounds)
     val presented by androidx.compose.runtime.rememberUpdatedState(onPresented)
     val sink = LocalArtworkPresented.current
     var viewport by remember {mutableStateOf<HeroViewport?>(null)}
@@ -172,7 +173,7 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
     Box(Modifier.fillMaxWidth().fillMaxHeight(heightFraction.coerceIn(.5f,1f)).alpha(a)
         // #762 (after NuvioTVLauncher): no live full-screen blur, which a TV box's graphics chip redraws every frame
         // of the fade and the scroll; the glass view fades in the ready-blurred copy of this picture instead.
-        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .then(if (fade) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen } else Modifier)
         .drawWithContent {
             drawContent()
             if (fade) drawRect(Brush.verticalGradient(0f to Color.Black, fadeFrom to Color.Black, 1f to Color.Transparent),
@@ -180,6 +181,7 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
         }
         .onGloballyPositioned {coordinates->
         val position=coordinates.positionInRoot()
+        artworkBounds = coordinates.size
         viewport=HeroViewport(position.x,position.y,coordinates.size.width.toFloat(),coordinates.size.height.toFloat())
     }) {
         if(art.drawable==null)Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel,PanelHi))))
@@ -256,6 +258,9 @@ fun ModernHome(
     val defaultBring=androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
     // #699: past the banner, the focused row sits right under the details panel.
     val panelShown = vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null
+    val panelTitle = (panelSubject as? HomePanelSubject.Title)?.meta?.takeIf { panelShown }
+    val panelDecoration = rememberHeroDecoration(panelTitle)
+    val decoratedSubject = panelTitle?.let { HomePanelSubject.Title(panelDecoration.applyTo(it)) } ?: panelSubject
     val panelInset = remember { mutableFloatStateOf(0f) }
     val bring=remember(state,defaultBring,heroPosition) {HomeBringIntoViewSpec(state,defaultBring,{heroHasFocus},{heroFits.value},heroPosition,{panelInset.floatValue})}
     var homeTop by remember { mutableFloatStateOf(0f) }
@@ -267,7 +272,7 @@ fun ModernHome(
         androidx.compose.runtime.SideEffect {
             panelInset.floatValue = if (panelShown) with(density) { (panelHeight + 36.dp).toPx() } else 0f
             // #708: the page behind draws the artwork, from the screen's top to the panel's bottom.
-            HomePanelBackdrop.subject = if (panelShown) panelSubject else null
+            HomePanelBackdrop.subject = if (panelShown) decoratedSubject else null
             HomePanelBackdrop.bottomPx = homeTop + panelPx
         }
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
@@ -380,8 +385,12 @@ fun ModernHome(
                 )
             }
         }
-        androidx.compose.animation.AnimatedVisibility(panelShown, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-            panelSubject?.let { HomeDetailsPanel(it, Modifier.fillMaxWidth().height(panelHeight)) }
+        val panelDuration = PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)
+        androidx.compose.animation.AnimatedVisibility(panelShown,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(panelDuration)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(panelDuration)),
+        ) {
+            decoratedSubject?.let { HomeDetailsPanel(it, Modifier.fillMaxWidth().height(panelHeight)) }
         }
         }
     }
@@ -513,7 +522,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val baseWidth = CardSizes.width(maxWidth, if(isEmberX && !wide)EmberXLayout.posterCount(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale) else LocalRenderOptions.current.count(wide), gap, 4.dp)
         val rowState=androidx.compose.foundation.lazy.rememberLazyListState()
         val w = baseWidth
-        PrefetchRowArtwork(items,rowState,wide,w)
+        PrefetchRowArtwork(uniqueItems, rowState, wide, w)
         // Remove from Continue Watching (or marking it watched) hands focus to the next card (#130).
         val keeper = rememberFocusKeeper(remember(uniqueItems) { uniqueItems.map { it.mediaKey() } })
         LazyRow(

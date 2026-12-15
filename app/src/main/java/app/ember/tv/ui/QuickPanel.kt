@@ -203,6 +203,14 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             color = Mute,
                             modifier = Modifier.padding(start = 28.dp, bottom = 4.dp),
                         )
+                        if (vm.sleep.sleepMinutes > 0) {
+                            Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Chip(if (vm.sleep.paused) "Resume timer" else "Pause timer") { vm.sleep.togglePause() }
+                                Chip("Add 15 minutes") { vm.sleep.extend(15) }
+                                Chip("Cancel timer") { vm.sleep.setSleepTimer(0) }
+                            }
+                        }
+
 
                         // #462: Interface and Theme live in Settings › Appearance only.
 
@@ -479,13 +487,17 @@ object QuickActions {
                 if (w.linkSpeed > 0) parts += "link ${w.linkSpeed} Mbps"
             }
         }
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) parts += "no internet"
+        val connectivity = when {
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) -> "sign-in required"
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "no internet"
+            else -> null
+        }
         val ip = cm.getLinkProperties(active)?.linkAddresses
             ?.map { it.address }
             ?.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
             ?.hostAddress
-        val short = (listOf(kind) + parts.take(1)).joinToString(" · ")
-        return Net(short, (listOf(kind) + parts).joinToString(" · "), ip, ethernet)
+        val short = listOfNotNull(kind, connectivity ?: parts.firstOrNull()).joinToString(" · ")
+        return Net(short, (listOfNotNull(kind, connectivity) + parts).joinToString(" · "), ip, ethernet)
     }
 
     private class Disp(val short: String, val long: String, val rates: String, val hdr: String)

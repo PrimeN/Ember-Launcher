@@ -49,7 +49,7 @@ class SearchState(
     internal var filterItems: suspend (List<Meta>) -> List<Meta> = {it}
     /** Each manifest can become searchable independently; null retains the simple loader API. */
     var providers: (() -> List<SearchProvider>)? = null
-    private var generation = 0L
+    internal var generation by mutableStateOf(0L); private set
     fun retry(id: String) {
         val running = searchJob
         val expected = generation

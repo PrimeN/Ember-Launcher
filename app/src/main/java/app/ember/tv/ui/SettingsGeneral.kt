@@ -124,7 +124,7 @@ internal fun lookKeys(tab: SettingsTab, style: String): List<String> {
         }
         // #463: how titles and their cards look, on Posters & cards.
         SettingsTab.POSTERS -> listOf("media-page-layout", "tile-labels", "row-addon-labels")
-        SettingsTab.SIZE -> listOf("interface-size", "text-size", "density", "screen_margins")
+        SettingsTab.SIZE -> listOf("interface-size", "text-size", "panel-text-size", "density", "screen_margins")
         SettingsTab.PERFORMANCE -> listOf("device-performance", "artwork", "focus-backgrounds", "card-focus", "glint")
         SettingsTab.REMOTE -> listOf("remote_s_settings_button", "mic-button", "fast-sideways", "remote-sounds", "auto-load")
         // #190: how app tiles look sits with the other app settings.
@@ -233,6 +233,11 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
         "interface-size" -> Section(stringResource(R.string.ui_interface_size), stringResource(R.string.ui_makes_everything_on_screen_smaller_or), id = "interface-size") {
         PictureChoice("uisize", UiSizes.LABELS, vm.look.uiSize, vm.look::updateUiSize)
     }
+        "panel-text-size" -> Section("Compact menu text", "Keep the panel compact and give its labels more room.", id = "panel-text-size") {
+            SettingToggle("Larger menu text", "Quick Settings and sliding menus.", vm.look.readablePanelText) {
+                vm.look.updateReadablePanelText(!vm.look.readablePanelText)
+            }
+        }
         "text-size" -> Section(stringResource(R.string.ui_text_size), stringResource(R.string.ui_text_only_on_top_of_the), id = "text-size") {
         PictureChoice("textsize", UiSizes.LABELS, vm.look.textSize, vm.look::updateTextSize)
     }

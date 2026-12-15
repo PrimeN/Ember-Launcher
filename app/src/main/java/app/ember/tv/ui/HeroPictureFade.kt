@@ -17,11 +17,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * #606: the hero picture changes with a fade instead of jumping. With full animations the old and
- * new pictures cross-fade; on low-power TVs, with economy quality or with reduced motion, the old
+ * new pictures cross-fade. With a constrained budget and animations enabled, the old
  * one fades out and the new one fades in, so only one full-screen picture is drawn at a time.
  */
 @Composable
 internal fun <T> HeroPictureFade(target: T, crossfade: Boolean, key: (T) -> Any? = { it }, content: @Composable (T) -> Unit) {
+    if (LocalReduceMotion.current || !LocalRenderOptions.current.animationsEnabled) {
+        content(target)
+        return
+    }
     if (crossfade) {
         // Keyed on the picture, so a new crop or position of the same picture doesn't fade.
         val latest by androidx.compose.runtime.rememberUpdatedState(target)

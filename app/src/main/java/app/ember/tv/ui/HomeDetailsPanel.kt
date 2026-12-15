@@ -1,18 +1,28 @@
 package app.ember.tv.ui
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,6 +32,8 @@ import app.ember.tv.data.MediaCollection
 import app.ember.tv.data.Meta
 import app.ember.tv.data.mediaKey
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.rememberAsyncImagePainter
 import androidx.tv.material3.Text
 
 /** #699: what the details panel above the Home rows shows. */
@@ -44,22 +56,37 @@ internal object HomePanelBackdrop {
     var bottomPx by androidx.compose.runtime.mutableFloatStateOf(0f)
 }
 
+private fun panelArtworkUrl(subject: HomePanelSubject): String? = when (subject) {
+    is HomePanelSubject.Title -> subject.meta.background ?: subject.meta.poster
+    is HomePanelSubject.Folder -> subject.folder.heroBackdropUrl ?: subject.collection.backdropImageUrl ?: subject.folder.coverImageUrl
+}
+
 @Composable
 internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifier) {
     val page = Ink
-    Box(modifier.background(page)) {
-        Crossfade(subject, label = "home-panel-art") { s ->
+    val url = panelArtworkUrl(subject)
+    val options = LocalRenderOptions.current
+    val context = LocalContext.current
+    BoxWithConstraints(modifier.background(page)) {
+        val size = with(LocalDensity.current) { options.heroSize((maxWidth * .64f).roundToPx(), maxHeight.roundToPx()) }
+        val request = remember(context, url, options, size) { url?.let { heroRequest(context, it, size, options) } }
+        val state = key(request) { rememberAsyncImagePainter(request, HeroImages.loader(context)).state }
+        var drawable by remember { mutableStateOf<Pair<String, Painter>?>(null) }
+        LaunchedEffect(url, state) {
+            if (url == null) drawable = null
+            else if (state is AsyncImagePainter.State.Success) drawable = url to state.painter
+        }
+        Crossfade(drawable?.first, animationSpec = tween(PolishMotion.duration(TvTokens.Motion.Hero,
+            options, LocalReduceMotion.current)), label = "home-panel-art") { key ->
+            val original = remember(key) { drawable }
+            val picture = drawable?.takeIf { it.first == key } ?: original?.takeIf { it.first == key }
             Box(Modifier.fillMaxSize()) {
-                val meta = (s as? HomePanelSubject.Title)?.meta
-                val decorated = meta?.let { rememberHeroDecoration(it) }
-                val art = when (s) {
-                    is HomePanelSubject.Title -> decorated?.backgrounds?.firstOrNull() ?: s.meta.background ?: s.meta.poster
-                    is HomePanelSubject.Folder -> s.folder.heroBackdropUrl ?: s.collection.backdropImageUrl ?: s.folder.coverImageUrl
+                picture?.second?.let {
+                    Image(it, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                        modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight())
                 }
-                art?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
-                    modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight()) }
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to page, .36f to page, .6f to page.copy(alpha = .55f), .8f to Color.Transparent)))
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.7f to Color.Transparent, 1f to page)))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to page, .36f to page,
+                    .6f to page.copy(alpha = .55f), .8f to Color.Transparent)))
             }
         }
     }
@@ -69,15 +96,16 @@ internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifi
 @Composable
 internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Modifier) {
     Box(modifier) {
-        Crossfade(subject, label = "home-panel") { s ->
+        val current by rememberUpdatedState(subject)
+        Crossfade(subject.key, animationSpec = tween(PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)), label = "home-panel") { key ->
+            val original = remember(key) { subject }
+            val s = current.takeIf { it.key == key } ?: original
             Box(Modifier.fillMaxSize()) {
-                val meta = (s as? HomePanelSubject.Title)?.meta
-                val decorated = meta?.let { rememberHeroDecoration(it) }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.46f).padding(start = TvTokens.Space.Page.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when (s) {
                         is HomePanelSubject.Title -> {
-                            val m = decorated?.applyTo(s.meta) ?: s.meta
+                            val m = s.meta
                             HeroTitle(m, Modifier.fillMaxWidth(.85f), logoHeight = 80.dp, top = true)
                             // #703: Continue watching says which episode and how long is left.
                             resumeLine(m)?.let { Text(it, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }

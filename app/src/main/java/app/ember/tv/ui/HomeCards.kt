@@ -225,7 +225,7 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
 /** An app's artwork fills its tile, with its name retained for accessibility. */
 @Composable
 fun AppBanner(app: AppEntry, dim: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit, onFocus: () -> Unit = {}, width: androidx.compose.ui.unit.Dp = 196.dp) {
-    val bitmap=rememberAppArtwork(app)
+    val bitmap=rememberAppArtwork(app, width = width)
     val backdrop = rememberAppFocus(app, bitmap)
     Focusable(
         onClick = onClick,
@@ -251,7 +251,7 @@ fun AppCircle(app: AppEntry, onClick: () -> Unit, onLongClick: () -> Unit, onFoc
     /** #211: a rounded square instead of a circle. */
     square: Boolean = false) {
     val clip = if (square) RoundedCornerShape(AppShapes.squareRadius(width.value).dp) else CircleShape
-    val bitmap=rememberAppArtwork(app,circle=true)
+    val bitmap=rememberAppArtwork(app, circle = true, width = width)
     val backdrop = rememberAppFocus(app, bitmap, kind = "circle")
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(width).zIndex(if (focused) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,19 +1,16 @@
 package app.ember.tv.state
 
-import androidx.compose.runtime.mutableIntStateOf
-import app.ember.tv.data.SleepTimer
-import app.ember.tv.ui.QuickActions
-
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import app.ember.tv.data.Prefs
+import app.ember.tv.data.SleepTimer
+import app.ember.tv.ui.QuickActions
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 
 /** Quick settings > Sleep timer. Split out of HomeViewModel. */
 class SleepState(
@@ -22,30 +19,73 @@ class SleepState(
 ) {
     var sleepMinutes by mutableIntStateOf(0); private set
     var sleepLeftText by mutableStateOf<String?>(null); private set
-    private var sleepJob: kotlinx.coroutines.Job? = null
+    var paused by mutableStateOf(false); private set
+    private var deadline = 0L
+    private var pausedRemaining = 0L
+    private var sleepJob: Job? = null
     internal var nowMillis: () -> Long = { android.os.SystemClock.elapsedRealtime() }
     internal var pause: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }
     internal var onSleep: () -> Unit = { SleepTimer.fire(); QuickActions.screensaver(app) }
 
-    /** Sleep timer: after [minutes], stops playback and starts the screensaver. 0 turns it off. */
     fun setSleepTimer(minutes: Int) {
         sleepJob?.cancel()
         sleepMinutes = minutes.coerceAtLeast(0)
         sleepLeftText = null
-        if (minutes <= 0) return
-        val end = nowMillis() + minutes * 60_000L
+        paused = false
+        pausedRemaining = 0
+        deadline = 0
+        if (sleepMinutes > 0) start(sleepMinutes * 60_000L)
+    }
+
+    fun togglePause() {
+        if (sleepMinutes == 0) return
+        if (paused) {
+            val remaining = pausedRemaining
+            pausedRemaining = 0
+            paused = false
+            start(remaining)
+            return
+        }
+        val remaining = deadline - nowMillis()
+        if (remaining <= 0) return
+        sleepJob?.cancel()
+        pausedRemaining = remaining
+        paused = true
+        updateText(remaining)
+    }
+
+    fun extend(minutes: Int) {
+        if (minutes <= 0 || sleepMinutes == 0) return
+        val remaining = (if (paused) pausedRemaining else deadline - nowMillis()).coerceAtLeast(0)
+        val extended = (remaining + minutes * 60_000L).coerceAtMost(180 * 60_000L)
+        if (paused) {
+            pausedRemaining = extended
+            updateText(extended)
+        } else start(extended)
+    }
+
+    private fun start(remaining: Long) {
+        sleepJob?.cancel()
+        deadline = nowMillis() + remaining
+        updateText(remaining)
         sleepJob = scope.launch {
             while (true) {
-                val left = end - nowMillis()
+                val left = deadline - nowMillis()
                 if (left <= 0) break
-                val m = (left + 59_999) / 60_000
-                sleepLeftText = "Sleeping in $m min. Stops what is playing and starts the screensaver."
+                updateText(left)
                 pause(30_000L.coerceAtMost(left))
             }
             ensureActive()
             sleepMinutes = 0
             sleepLeftText = null
+            deadline = 0
             onSleep()
         }
+    }
+
+    private fun updateText(remaining: Long) {
+        val minutes = (remaining + 59_999) / 60_000
+        sleepLeftText = if (paused) "Paused · $minutes min left"
+            else "Sleeping in $minutes min. Stops what is playing and starts the screensaver."
     }
 }

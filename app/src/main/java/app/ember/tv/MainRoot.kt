@@ -54,6 +54,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
+import app.ember.tv.ui.noticeAnnouncement
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -157,6 +158,16 @@ internal fun Root(
                 ?: vm.showNotice("The startup app is unavailable. Home remains available.")
             "input"->{val inputs=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){app.ember.tv.device.DeviceInputs.list(performanceContext,true)}
                 if(owner==vm.profiles.profileId && inputs.any {it.id==config.target})app.ember.tv.device.DeviceInputs.open(performanceContext,config.target,true)}
+            "last-input" -> {
+                val id = app.ember.tv.device.DeviceInputs.lastSelected(performanceContext)
+                val available = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    id != null && app.ember.tv.device.DeviceInputs.list(performanceContext).any { it.id == id && it.connected != false }
+                }
+                if (owner == vm.profiles.profileId && !vm.profiles.profile.kids) {
+                    if (available && id != null) app.ember.tv.device.DeviceInputs.open(performanceContext, id)
+                    else vm.showNotice("The last TV input is unavailable. Home remains available.")
+                }
+            }
             "presentation"->if(config.slides.isNotEmpty())app.ember.tv.home.PresentationActivity.start(performanceContext)
         }
     }
@@ -551,8 +562,10 @@ private fun RootContent(
                 val shown = if (atTop) heroMeta ?: ambient else if (vm.look.homeDetailsPanel) null else ambient
                 // #708: Home's details panel artwork, from the top of the screen (under the menu) to the panel's bottom.
                 val panelArt: app.ember.tv.ui.HomePanelSubject? = if (atTop) null else app.ember.tv.ui.HomePanelBackdrop.subject
-                if (panelArt != null) app.ember.tv.ui.HomePanelArt(panelArt, Modifier.fillMaxWidth()
-                    .height(with(androidx.compose.ui.platform.LocalDensity.current) { app.ember.tv.ui.HomePanelBackdrop.bottomPx.toDp() }))
+                if (panelArt != null) key(vm.profiles.profileId, app.ember.tv.data.ArtworkCaches.revision.collectAsState().value) {
+                    app.ember.tv.ui.HomePanelArt(panelArt, Modifier.fillMaxWidth()
+                        .height(with(androidx.compose.ui.platform.LocalDensity.current) { app.ember.tv.ui.HomePanelBackdrop.bottomPx.toDp() }))
+                }
                 else if (app.ember.tv.ui.LocalFocusBackdrop.current?.tile == null &&
                     app.ember.tv.data.FocusBackground.idleArtwork(atTop && vm.heroOn, vm.look.mediaFocusBackground))
                     app.ember.tv.ui.ModernBackdrop(shown, dim = if (atTop && vm.heroOn) 0f else 0.55f, heightFraction = if(app.ember.tv.ui.Ui.emberX)1f else app.ember.tv.data.HeroBanner.BACKDROP_FRACTION, shade = if (atTop && vm.heroOn) .82f else 1f, onPresented = { presentedHero = it })
@@ -653,8 +666,12 @@ private fun RootContent(
 
     vm.notice?.let { msg ->
         val undo = vm.localUndo?.takeIf { it.profile == vm.profiles.profileId && it.message == msg }
-        LaunchedEffect(msg, undo?.id) {
-            delay(if (undo != null) 8000 else 3500)
+        var undoFocused by remember(undo?.id) { mutableStateOf(false) }
+        val accessibility = androidx.compose.ui.platform.LocalAccessibilityManager.current
+        LaunchedEffect(msg, undo?.id, undoFocused, accessibility) {
+            if (undoFocused) return@LaunchedEffect
+            val base = if (undo != null) 8000L else 3500L
+            delay(accessibility?.calculateRecommendedTimeoutMillis(base, containsText = true, containsControls = undo != null) ?: base)
             vm.clearNotice()
         }
         Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
@@ -664,9 +681,10 @@ private fun RootContent(
                 fontSize = 15.sp,
                 modifier = Modifier
                     .background(PanelHi, RoundedCornerShape(12.dp))
+                    .noticeAnnouncement()
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             )
-            if (undo != null) Chip("Undo") { vm.undoLocalChange() }
+            if (undo != null) Chip("Undo", modifier = Modifier.onFocusChanged { undoFocused = it.isFocused }) { vm.undoLocalChange() }
             }
         }
     }

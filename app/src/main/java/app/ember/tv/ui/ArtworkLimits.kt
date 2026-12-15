@@ -32,9 +32,24 @@ internal object ArtworkStorageBudget {
     // and the menu pushed each other's pictures out and every visit drew them again. Now up to 24 MB, and banners at
     // the size tiles show them (480 px), which holds about 45.
     fun apps(heapMb:Int,lowRam:Boolean)=if(lowRam)6*1024*1024 else (heapMb.toLong()*1024*1024/16).coerceIn(6*MIB,24*MIB).toInt()
-    fun banner(width:Int,height:Int):Pair<Int,Int> {
+    fun banner(width: Int, height: Int): Pair<Int, Int> = appRaster(width, height, 480, scalable = false, square = false)
+
+    fun appRasterLimit(pixels: Int, circle: Boolean, constrained: Boolean): Int = when {
+        circle && (constrained || pixels <= 192) -> 192
+        circle && pixels <= 320 -> 320
+        circle -> 480
+        constrained || pixels <= 480 -> 480
+        pixels <= 640 -> 640
+        else -> 768
+    }
+
+    fun appRaster(width: Int, height: Int, limit: Int, scalable: Boolean, square: Boolean): Pair<Int, Int> {
         val w=width.takeIf {it>0} ?: 320;val h=height.takeIf {it>0} ?: 180
-        val scale=minOf(1.0,480.0/maxOf(w,h))
-        return (w*scale).toInt().coerceAtLeast(1) to (h*scale).toInt().coerceAtLeast(1)
+        if (square) {
+            val side = if (scalable) limit else minOf(limit, w, h)
+            return side to side
+        }
+        val scale = (limit.toDouble() / maxOf(w, h)).let { if (scalable) it else it.coerceAtMost(1.0) }
+        return (w * scale).toInt().coerceAtLeast(1) to (h * scale).toInt().coerceAtLeast(1)
     }
 }

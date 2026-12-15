@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,8 +113,8 @@ internal object AppChoices {
         if(part==HomeToolsPart.FOLDERS)HiddenAppsSection(vm)
         if(part==HomeToolsPart.STARTUP)Section(stringResource(R.string.st_start_with_the_tv), stringResource(R.string.st_choose_home_an_app_an_input)) {
             // #224: where the TV opens, as pictures; an app or an input is then picked from its own list.
-            val now=when(opts.destination){"app"->vm.apps.firstOrNull {it.pkg==opts.target}?.label;"input"->"TV input";else->null}
-            PictureChoice("start",StartupChoices.options,StartupChoices.normalize(opts.destination)) {kind->
+            val now=when(opts.destination){"app"->vm.apps.firstOrNull {it.pkg==opts.target}?.label;"input"->"TV input";"last-input"->"Last input chosen in Ember";else->null}
+            PictureChoice("start",StartupChoices.options,StartupChoices.normalize(if (opts.destination == "last-input") "input" else opts.destination)) {kind->
                 when(kind) {
                     "app","input"->chooseStartup=true.also {startupKind=kind}
                     else->vm.launcherExtras.update {it.copy(destination=kind,target="")}
@@ -172,6 +173,9 @@ internal object AppChoices {
         if(startupKind=="input") {
             val inputs=rememberLightInputs(0)
             if(inputs.isEmpty())Text(stringResource(R.string.tx_this_tv_has_no_inputs_to),color=Mute,fontSize=13.sp)
+            if (inputs.any { it.type != android.media.tv.TvInputInfo.TYPE_TUNER }) {
+                Chip("Last input chosen in Ember", selected = opts.destination == "last-input") { choose("last-input") }
+            }
             ButtonRow {inputs.forEach {input->Chip(input.label,selected=vm.launcherExtras.options.target==input.id){choose("input",input.id)}}}
         } else Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             // The app picker's icons, one press to choose.
@@ -263,30 +267,69 @@ internal object AppChoices {
     if(!granted){Text("Allow notification access in ${SettingsTab.HOME_EXTRAS.path}.",color=Mute,fontSize=14.sp);return}
     if(items.isEmpty()){Text("No notifications.",color=Mute,fontSize=14.sp);return}
     fun label(pkg:String)=vm.apps.firstOrNull {it.pkg==pkg}?.label ?: pkg
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        items.forEach {n->
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(n.title.ifBlank {label(n.pkg)},fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    if(n.text.isNotBlank())Text(n.text,color=Mute,fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text(label(n.pkg)+" · "+app.ember.tv.data.DisplayDates.time(n.postedAt),color=Mute,fontSize=12.sp,maxLines=1)
+    var selected by remember(vm.profiles.profileId) { mutableStateOf<String?>(null) }
+    val keeper = rememberFocusKeeper(remember(items) { items.map { it.key } })
+    fun open(n: app.ember.tv.home.TvNotification) {
+        if (!vm.launcherExtras.options.notifications || vm.profiles.profile.kids || !vm.appAccess.canLaunch(n.pkg)) {
+            vm.showNotice("This profile cannot open that app.")
+            return
+        }
+        val app = vm.apps.firstOrNull { it.pkg == n.pkg }
+        if (n.pkg in vm.launcherExtras.options.lockedApps) {
+            if (app == null) return
+            vm.pendingAppLaunch = app
+            onOpened()
+            return
+        }
+        val sent = n.open?.let { intent -> runCatching {
+            val options = android.app.ActivityOptions.makeBasic()
+            if (android.os.Build.VERSION.SDK_INT >= 34) options.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            intent.send(context, 0, null, null, null, null, options.toBundle())
+        }.isSuccess } ?: false
+        if (!sent && app != null) vm.pendingAppLaunch = app
+        if (sent || app != null) onOpened() else vm.showNotice("This notification can no longer be opened.")
+    }
+    Column(Modifier.focusKeeperList(keeper), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEachIndexed { index, n ->
+            key(n.key) {
+                val detailsFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+                val wasOpened = remember { mutableStateOf(false) }
+                LaunchedEffect(selected) {
+                    if (selected == null && wasOpened.value) {
+                        wasOpened.value = false
+                        withFrameNanos { }
+                        runCatching { detailsFocus.requestFocus() }
+                    }
                 }
-                Chip("Open") {
-                    val app=vm.apps.firstOrNull {it.pkg==n.pkg}
-                    // The same rules as opening the app: this profile's apps only, and app PIN locks.
-                    if(!vm.appAccess.canLaunch(n.pkg)){vm.showNotice("This profile cannot open that app.");return@Chip}
-                    if(app!=null && n.pkg in vm.launcherExtras.options.lockedApps){vm.pendingAppLaunch=app;onOpened();return@Chip}
-                    val sent=n.open?.let {intent->runCatching {
-                        val options=android.app.ActivityOptions.makeBasic()
-                        if(android.os.Build.VERSION.SDK_INT>=34)options.setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-                        intent.send(context,0,null,null,null,null,options.toBundle())
-                    }.isSuccess} ?: false
-                    if(!sent && app!=null)vm.pendingAppLaunch=app
-                    if(sent || app!=null)onOpened() else vm.showNotice("This notification can no longer be opened.")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(n.title.ifBlank { label(n.pkg) }, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (n.text.isNotBlank()) Text(n.text, color = Mute, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(label(n.pkg) + " · " + app.ember.tv.data.DisplayDates.time(n.postedAt), color = Mute, fontSize = 12.sp, maxLines = 1)
+                    }
+                    Chip("Details", modifier = Modifier.focusRequester(detailsFocus).focusKeeperItem(keeper, n.key, index)) {
+                        wasOpened.value = true
+                        selected = n.key
+                    }
+                    if (n.clearable) Chip("Clear") { NotificationFeed.dismiss(listOf(n.key)) }
                 }
-                if(n.clearable)Chip("Clear"){NotificationFeed.dismiss(listOf(n.key))}
             }
         }
-        if(items.count {it.clearable}>1)Chip("Clear all"){NotificationFeed.dismiss(items.filter {it.clearable}.map {it.key})}
+        if (items.count { it.clearable } > 1) Chip("Clear all") { NotificationFeed.dismiss(items.filter { it.clearable }.map { it.key }) }
+    }
+    selected?.let { key ->
+        val n = items.firstOrNull { it.key == key }
+        TvDialog({ selected = null }, width = 560.dp, height = 430.dp, scrollContent = true) {
+            DialogHeading(n?.title?.ifBlank { label(n.pkg) } ?: "Notification unavailable")
+            if (n != null) {
+                Text(label(n.pkg), color = Mute, fontSize = 14.sp)
+                if (n.text.isNotBlank()) Text(n.text, fontSize = 16.sp)
+                ButtonRow {
+                    Chip("Open app") { selected = null; open(n) }
+                    if (n.clearable) Chip("Clear") { selected = null; NotificationFeed.dismiss(listOf(n.key)) }
+                }
+            } else Note("The app removed this notification.")
+            Chip("Back") { selected = null }
+        }
     }
 }

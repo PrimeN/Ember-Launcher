@@ -287,6 +287,10 @@ class TitleState(
         directVideoId = null
         details = DetailsUi(meta = meta, loadingEpisodes = !meta.playsDirectly,
             loadingStreams = meta.playsDirectly, loadingOffers = watch().whereToWatchReady)
+        // An already identified movie can check owned copies without waiting for addon metadata.
+        val imdbBeforeEnrichment = meta.imdb
+        val earlyServerLookup = meta.type == "movie" && (imdbBeforeEnrichment != null || meta.tmdbId != null)
+        if (earlyServerLookup) loadServerCopies()
         detailsJob = visit.scope.launch {
             // TMDB-only titles (Hidden gems) need an IMDb id before addons can find them.
             @Suppress("NAME_SHADOWING")
@@ -351,7 +355,8 @@ class TitleState(
             if (meta.playsDirectly || (episodes.isEmpty() && directVideoId != null)) {
                 details = details?.copy(meta = full, loadingEpisodes = false, loadingStreams = true)
                 enhanceMeta(full)
-                loadStreams(type, directVideoId ?: id)
+                loadStreams(type, directVideoId ?: id,
+                    refreshServerCopies = !earlyServerLookup || full.imdb != imdbBeforeEnrichment)
                 return@launch
             }
             if (episodes.isEmpty()) {
@@ -488,7 +493,7 @@ class TitleState(
 
 
     /** Asks every addon that serves this title for sources and subtitles, all at once. */
-    private fun loadStreams(type: String, id: String, only: String? = null, retainResults: Boolean = false) {
+    private fun loadStreams(type: String, id: String, only: String? = null, retainResults: Boolean = false, refreshServerCopies: Boolean = true) {
         streamsJob?.cancel()
         sourceHealth.cancelLoading()
         val keep = only != null || retainResults
@@ -500,7 +505,7 @@ class TitleState(
             loadingStreams = true, note = null)
         val forTitle = details?.meta?.id
         val forEpisode = details?.episode?.id
-        if (only == null && app.ember.tv.mediaserver.ServerRef.of(details?.meta ?: Meta()) == null) loadServerCopies()
+        if (refreshServerCopies && only == null && app.ember.tv.mediaserver.ServerRef.of(details?.meta ?: Meta()) == null) loadServerCopies()
         streamsJob = visit.scope.launch {
             val infos = if (only == null) addonInfos() else streamInfos.filter { it.url == only }
             ensureActive()

@@ -213,9 +213,9 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
     // Same loader as Modern: right-sized URLs, a quick card-size picture first, and the previous
     // picture kept on screen until the next one is decoded. The next titles are fetched ahead.
     val heroMeta = current?.meta
-    val ready = rememberReadyArtwork(heroMeta)
+    val ready = rememberReadyArtwork(heroMeta, heightFraction = 1f)
     val heroMetas = remember(slides) { slides.mapNotNull { it.meta } }
-    PrefetchHeroArtwork(heroMetas, heroMetas.indexOfFirst { it.mediaKey() == heroMeta?.mediaKey() }.coerceAtLeast(0))
+    PrefetchHeroArtwork(heroMetas, heroMetas.indexOfFirst { it.mediaKey() == heroMeta?.mediaKey() }.coerceAtLeast(0), heightFraction = 1f)
     var heroImage by remember(profile) { mutableStateOf<ReadyArtwork?>(null) }
     LaunchedEffect(ready, current?.id, shelfArt) {
         if (shelfArt != null) return@LaunchedEffect
@@ -468,7 +468,7 @@ private fun LightButton(label: String, icon: ImageVector, modifier: Modifier = M
 @Composable
 internal fun LightAppTile(app: AppEntry, grid: LightLayout.Grid, millis: Int, launching: Boolean, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
     val destination=LightNavigation.destination(app.pkg)
-    val bitmap = if(destination==null)rememberAppArtwork(app, circle = false) else null
+    val bitmap = if(destination==null)rememberAppArtwork(app, width = grid.width.dp) else null
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (millis == 0) 1f else if (launching) 1.4f else if (focused) (if (LocalRenderOptions.current.lowPower) 1.02f else 1.2f) else 1f, tween(millis), label = "Light app lift")
     Column(modifier.width(grid.width.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {

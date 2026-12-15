@@ -684,6 +684,10 @@ class Prefs(context: Context) {
         set(v) = sp.edit { putString(PreferenceKeys.UI_SCALE.name, v) }
 
     /** Text size on top of that: "xsmall" to "xlarge", as above. */
+    var readablePanelText: Boolean
+        get() = sp.read(PreferenceKeys.READABLE_PANEL_TEXT)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.READABLE_PANEL_TEXT.name, value) }
+
     var textSize: String
         get() = sp.read(PreferenceKeys.TEXT_SIZE) ?: "default"
         set(v) = sp.edit { putString(PreferenceKeys.TEXT_SIZE.name, v) }

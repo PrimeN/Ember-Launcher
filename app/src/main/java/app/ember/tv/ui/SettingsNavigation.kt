@@ -2,7 +2,7 @@ package app.ember.tv.ui
 
 /** The item keys of pages that hold a merged page, in page order, for scrolling to a search hit (#164). */
 internal object SettingsMerges {
-    val diagnosticsKeys:List<String> get()=CACHE_KEYS+listOf("debug-build","image-cache","provider-diagnostics","crash-log")
+    val diagnosticsKeys:List<String> get()=CACHE_KEYS+listOf("debug-build", "launcher-resolution", "image-cache", "provider-diagnostics", "mic-diagnostics", "crash-log")
 }
 
 /** Categories keep the sidebar short while every existing page remains addressable. */

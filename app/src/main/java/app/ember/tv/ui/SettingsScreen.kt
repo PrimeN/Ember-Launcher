@@ -344,6 +344,7 @@ fun SettingsScreen(vm: HomeViewModel) {
                     Text("${app.ember.tv.BuildConfig.VERSION_NAME} · ${app.ember.tv.BuildConfig.BUILD_TYPE}",color=Fg)
                     if(app.ember.tv.BuildConfig.DEBUG)Note(stringResource(R.string.ui_this_is_a_debug_build_updates))
                 }}
+                item(key = "launcher-resolution") { LauncherResolutionSettings() }
                 item(key="image-cache") {ArtworkCacheSettings()}
                 item(key="provider-diagnostics") {ProviderDiagnosticsSettings()}
                 item(key="mic-diagnostics") {MicDiagnosticsSection()} // #746

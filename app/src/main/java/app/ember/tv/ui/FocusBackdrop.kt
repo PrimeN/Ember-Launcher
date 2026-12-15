@@ -146,12 +146,13 @@ private object FocusColors {
 
 /** Scope resets on page/profile/folder changes; canceled work cannot tint a different page. */
 @Composable internal fun FocusBackdropHost(vm: HomeViewModel, scope: Any, enabled: Boolean, glow: Boolean = false, content: @Composable () -> Unit) {
-    val state = remember(scope, enabled) { FocusBackdropState() }
+    val accessRevision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+    val state = remember(scope, enabled, accessRevision) { FocusBackdropState() }
     CompositionLocalProvider(LocalFocusBackdrop provides state.takeIf { enabled },
         LocalFocusImageModes provides (vm.look.mediaFocusBackground to vm.look.collectionFocusBackground),
         LocalPhotoBackground provides (enabled && focusUsesArtwork(state.tile,vm.look.mediaFocusBackground,vm.look.collectionFocusBackground))) {
         Box(Modifier.fillMaxSize()) {
-            if (enabled) FocusBackdropLayer(state, vm.look.appFocusColors, vm.look.mediaFocusBackground, vm.look.collectionFocusBackground, glow)
+            if (enabled) key(state) { FocusBackdropLayer(state, vm.look.appFocusColors, vm.look.mediaFocusBackground, vm.look.collectionFocusBackground, glow) }
             content()
         }
     }
@@ -182,7 +183,7 @@ private object FocusColors {
         if (selection == settled) return@LaunchedEffect
         if (tile == null) { color = null; artwork = null; settled = null; return@LaunchedEffect }
         // Clear previous hero sampling when displaying a gradient or a new optional backdrop.
-        sink(ReadyArtwork(null, null))
+        if (mode != FocusBackground.ARTWORK) sink(ReadyArtwork(null, null))
         if (mode == FocusBackground.OFF) { color = null; artwork = null; settled = selection; return@LaunchedEffect }
         val colorKey = image?.let { "${tile.kind}:${tile.id}:${it.key}" }
         // #761: a colour already worked out shows at once; only a new one waits for focus to settle.
@@ -201,8 +202,8 @@ private object FocusColors {
     Box(Modifier.fillMaxSize().background(base)) {
         // A gradient is cheaper than another large image or a full-screen blur.
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(lerp(base, tint, if (Ui.isDay) .22f else .55f), base), radius = 1800f)))
-        artwork?.takeIf {it==tile}?.let { selected ->
-            FocusArtworkBackdrop(selected,image)
+        if (mode == FocusBackground.ARTWORK) artwork?.let { selected ->
+            FocusArtworkBackdrop(selected, image.takeIf { selected == tile })
         }
         // Join the page at its bottom edge without spreading a white veil over the artwork.
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(

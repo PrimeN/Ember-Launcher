@@ -30,6 +30,9 @@ internal object DeviceInputs {
         }.getOrNull() }.distinctBy { it.id }.sortedBy { it.label.lowercase(java.util.Locale.ROOT) }
     }.getOrDefault(emptyList())
 
+    fun lastSelected(context: Context): String? =
+        context.getSharedPreferences("home_runtime", Context.MODE_PRIVATE).getString("last_selected_tv_input", null)
+
     fun open(context: Context, id: String, includeTuners: Boolean = false) {
         // Hidden/deleted inputs must not remain usable through a stale quick-panel snapshot.
         val input = runCatching { context.getSystemService(TvInputManager::class.java)?.getTvInputInfo(id) }.getOrNull()
@@ -39,7 +42,10 @@ internal object DeviceInputs {
         }
         val uri = if (input.isPassthroughInput) TvContract.buildChannelUriForPassthroughInput(id) else TvContract.buildChannelsUriForInput(id)
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure {
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onSuccess {
+            if (input.isPassthroughInput) context.getSharedPreferences("home_runtime", Context.MODE_PRIVATE)
+                .edit().putString("last_selected_tv_input", id).apply()
+        }.onFailure {
             LauncherNotice.show(context, R.string.device_input_unavailable)
         }
     }

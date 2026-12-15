@@ -346,7 +346,7 @@ fun Chip(label: String, selected: Boolean = false, modifier: Modifier = Modifier
 
 @Composable
 fun AppTile(app: AppEntry, modifier: Modifier = Modifier, dim: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit, width: androidx.compose.ui.unit.Dp = 150.dp) {
-    val bitmap=rememberAppArtwork(app)
+    val bitmap=rememberAppArtwork(app, width = width)
     val backdrop = rememberAppFocus(app, bitmap)
     Focusable(onClick = onClick, onLongClick = onLongClick,
         modifier = modifier.appMove(app.pkg).width(width).height(width * 0.5625f).focusBackdrop(backdrop),card=true,glowColor=rememberAppGlow(bitmap)) {

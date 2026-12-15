@@ -81,3 +81,27 @@ switches to lighter effects. Do not compare debug learning with release learning
 
 Generate profiles on a connected test device using the process above. Inspect the
 measured rules and validate release timings before replacing checked-in profiles.
+
+### Remote input milestones
+
+Run `RemoteLatency#homeToTitleAndBack` in the optimized benchmark installation.
+Seed Home so the first Down reaches a card and Right reaches an adjacent media
+card. Pass their exact accessibility labels as `firstCard` and `secondCard`,
+and the exact enabled action label on the second card's media page as
+`titleAction`. Pass each via `-Pandroid.testInstrumentationRunnerArguments.<key>=<label>`.
+The run measures from dispatch to the accessibility focus or enabled action
+after Home's navigation appears. It reports p50, p95, missed milestones and
+skipped steps from 20 launches. Accessibility sampling adds overhead. Keep the
+device and sampling method fixed for comparisons and capture frame timing and
+process memory separately on the same TV.
+
+### Beta playback smoke check
+
+On Android TV, confirm the installed beta version before testing. Use a
+known-good local SDR clip and a representative network stream. For each engine,
+start playback with the matching preference selected, verify moving video and
+audible sound, then seek, pause, resume, and return to Home. Switch to
+Compatibility during playback and repeat the same checks. Include embedded and
+downloaded subtitles and a 4K HDR source if the device and display support them.
+Record the build number, TV model, engine used, and whether video, audio and
+remote input kept responding. Keep clips and raw logs outside Git.

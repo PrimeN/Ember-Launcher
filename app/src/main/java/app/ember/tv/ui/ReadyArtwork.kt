@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import app.ember.tv.data.Meta
 import coil.imageLoader
@@ -22,18 +23,17 @@ import app.ember.tv.data.ApiKeys
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 
-data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null)
+data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null, val requestSize: Pair<Int, Int>? = null)
 
 @Composable
-private fun heroSize(options:RenderOptions):Pair<Int,Int> {
+private fun heroSize(options: RenderOptions, heightFraction: Float, measured: IntSize = IntSize.Zero): Pair<Int, Int> {
+    if (measured.width > 0 && measured.height > 0) return options.heroSize(measured.width, measured.height)
     val view=LocalView.current
     // Before the first layout the view has no size yet; the window's size (pixels) stands in.
     val window=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val width=view.width.takeIf {it>0} ?: window.width.coerceAtLeast(1)
     val height=view.height.takeIf {it>0} ?: window.height.coerceAtLeast(1)
-    // EmberX draws the backdrop full height; decoding it shorter would upscale (soften) it.
-    val fraction=if(Ui.emberX)1f else app.ember.tv.data.HeroBanner.BACKDROP_FRACTION
-    return options.heroSize(width,(height*fraction).toInt())
+    return options.heroSize(width, (height * heightFraction.coerceIn(.5f, 1f)).toInt())
 }
 
 /**
@@ -70,13 +70,21 @@ internal fun heroRequest(context:android.content.Context,url:String,size:Pair<In
  * A sharp picture already in memory is shown at once.
  */
 @Composable
-fun rememberReadyArtwork(meta: Meta?): ReadyArtwork {
+fun rememberReadyArtwork(
+    meta: Meta?,
+    heightFraction: Float = if (Ui.emberX) 1f else app.ember.tv.data.HeroBanner.BACKDROP_FRACTION,
+    measured: IntSize = IntSize.Zero,
+): ReadyArtwork {
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
     val options = LocalRenderOptions.current
     val artworkMode = LocalHeroArtworkMode.current
-    val size=heroSize(options)
-    if(meta!=null && app.ember.tv.mediaserver.ServerRef.of(meta)!=null)return rememberServerReadyArtwork(meta,size)
+    val size = heroSize(options, heightFraction, measured)
+    if (meta != null && app.ember.tv.mediaserver.ServerRef.of(meta) != null) {
+        val artwork = rememberServerReadyArtwork(meta, size)
+        SideEffect { if (artwork.meta?.mediaKey() == meta.mediaKey()) ArtworkResolution.record(artwork) }
+        return artwork
+    }
     val identity = LocalNavigationFocus.current
     var ready by remember(identity) { mutableStateOf(ReadyArtwork(null, null)) }
     val decoration = rememberHeroDecoration(meta)
@@ -103,10 +111,10 @@ fun rememberReadyArtwork(meta: Meta?): ReadyArtwork {
         val first = candidates.firstOrNull()
         if (first == null || meta == null) { ready = ReadyArtwork(latest, null); return@LaunchedEffect }
         val (raw, wide) = first
-        suspend fun shown(background: String?, drawable: Drawable?):ReadyArtwork {
+        suspend fun shown(background: String?, drawable: Drawable?, requested: Pair<Int, Int>? = size): ReadyArtwork {
             val value=latest ?: meta
             return framedArtwork(ReadyArtwork(value.copy(background=background,
-                backgroundFocusX=value.backgroundFocusX.takeIf {background==value.background},backgroundFocusY=value.backgroundFocusY.takeIf {background==value.background}),drawable),options)
+                backgroundFocusX=value.backgroundFocusX.takeIf {background==value.background},backgroundFocusY=value.backgroundFocusY.takeIf {background==value.background}),drawable, requestSize = requested),options)
         }
         val request = heroRequest(context,heroArtworkUrl(raw,options,wide),size,options)
         val loader = HeroImages.loader(context)
@@ -116,7 +124,7 @@ fun rememberReadyArtwork(meta: Meta?): ReadyArtwork {
         if (!options.progressiveHero) {
             // Reuse an already visible card immediately, without a second fetch/decode on Low.
             loader.memoryCache?.get(coil.memory.MemoryCache.Key(previewUrl))?.bitmap?.let { card ->
-                ready = shown(if(wide)raw else null, card.toDrawable(resources))
+                ready = shown(if(wide)raw else null, card.toDrawable(resources), null)
             }
         }
         // Economy/Low and providers with only one URL do not compete with a second request.
@@ -131,7 +139,7 @@ fun rememberReadyArtwork(meta: Meta?): ReadyArtwork {
         val sharp = if (!options.progressiveHero || previewUrl == heroArtworkUrl(raw,options,wide)) sharpImage() else loadHeroArtwork(
             preview = {
                 (loader.execute(ImageRequest.Builder(context).data(previewUrl)
-                    .size(640, 360).allowHardware(false).build()) as? SuccessResult)?.drawable?.let { shown(if(wide)raw else null,it) }
+                    .size(640, 360).allowHardware(false).build()) as? SuccessResult)?.drawable?.let { shown(if(wide)raw else null, it, 640 to 360) }
             },
             sharp = { delay(120); sharpImage() },
             publishPreview = { preview ->
@@ -141,16 +149,19 @@ fun rememberReadyArtwork(meta: Meta?): ReadyArtwork {
         ensureActive()
         val sameTitle = ready.meta?.mediaKey() == key
         ready = sharp?.copy(meta = (latest ?: meta).copy(background = sharp.meta?.background))
-            ?: shown(ready.meta?.background.takeIf { sameTitle }, ready.drawable.takeIf { sameTitle })
+            ?: shown(ready.meta?.background.takeIf { sameTitle }, ready.drawable.takeIf { sameTitle },
+                ready.requestSize.takeIf { sameTitle })
     }
+    SideEffect { if (ready.meta?.mediaKey() == key) ArtworkResolution.record(ready) }
     return ready
 }
 
 @Composable
-fun PrefetchHeroArtwork(items: List<Meta>, index: Int, enabled: Boolean = true) {
+fun PrefetchHeroArtwork(items: List<Meta>, index: Int, enabled: Boolean = true,
+    heightFraction: Float = if (Ui.emberX) 1f else app.ember.tv.data.HeroBanner.BACKDROP_FRACTION) {
     val context = LocalContext.current
     val options=LocalRenderOptions.current
-    val size=heroSize(options)
+    val size = heroSize(options, heightFraction)
     val active = LocalSceneInteractive.current && !RuntimeBudgets.pressured
     val count = options.prefetchCount
     val identity = LocalNavigationFocus.current

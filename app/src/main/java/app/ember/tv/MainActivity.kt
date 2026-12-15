@@ -183,7 +183,10 @@ class MainActivity : ComponentActivity() {
                     if (app.ember.tv.data.StartupGuard.secretEntered(recentKeys.toList())) { recentKeys.clear(); openRecovery() }
                 }
                 if(event.action==KeyEvent.ACTION_DOWN)when(event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT->vm.startupPresentation.revealForInput()
+                    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (vm.details == null) app.ember.tv.ui.FocusMemory.pending = null
+                        vm.startupPresentation.revealForInput()
+                    }
                 }
                 if (backTwice(event)) return true
                 return keys.dispatchKeyEvent(event)
@@ -199,6 +202,7 @@ class MainActivity : ComponentActivity() {
             val text = app.ember.tv.ui.UiSizes.text(vm.look.textSize)
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(base.density * ui * BASE_SCALE, base.fontScale * text),
+                app.ember.tv.ui.LocalReadablePanelText provides vm.look.readablePanelText,
             ) {
             EmberTheme(vm.look.accent, vm.look.uiStyle) {
                 // A tv-material Surface sets the text colour for everything inside it, dialogs included.
@@ -249,15 +253,24 @@ class MainActivity : ComponentActivity() {
         vm.closeDetails()
         vm.collections.closeFolder()
         vm.quickPanel = false
-        if (said == null) { tab = NavTabs.SEARCH; vm.search.requestVoice(); return true }
         heardJob?.cancel()
+        if (said == null) { tab = NavTabs.SEARCH; vm.search.requestVoice(); return true }
         heardJob = lifecycleScope.launch {
-            vm.submitSearch(app.ember.tv.ui.VoiceMatch.query(said))
-            val match = kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                kotlinx.coroutines.withTimeoutOrNull(3_000) { androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { it } }
-                androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { !it }
-                app.ember.tv.ui.VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })
+            val query = app.ember.tv.ui.VoiceMatch.query(said)
+            val profile = vm.profiles.profileId
+            val startingTab = tab
+            vm.submitSearch(query)
+            val searchGeneration = vm.search.generation
+            // Keep a short window for other catalogs to expose titles with the same name.
+            kotlinx.coroutines.withTimeoutOrNull(3_000) {
+                androidx.compose.runtime.snapshotFlow {
+                    !vm.search.searching || vm.search.generation != searchGeneration || vm.profiles.profileId != profile
+                }.first { it }
             }
+            if (vm.profiles.profileId != profile || vm.search.generation != searchGeneration ||
+                vm.details != null || tab != startingTab
+            ) return@launch
+            val match = app.ember.tv.ui.VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })
             if (match != null) vm.openDetails(match) else if (searchShown) tab = NavTabs.SEARCH
         }
         return true

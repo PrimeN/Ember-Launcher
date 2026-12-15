@@ -46,7 +46,7 @@ internal object NotificationFeed {
         val title=if(secret)"" else extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text=if(secret)"" else (extras?.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         val ongoing=sbn.isOngoing || n.flags and Notification.FLAG_FOREGROUND_SERVICE!=0
-        return TvNotification(sbn.key,sbn.packageName,title.take(120),text.take(400),sbn.postTime,sbn.isClearable,n.contentIntent) to ongoing
+        return TvNotification(sbn.key,sbn.packageName,title.take(120),text.take(2_000),sbn.postTime,sbn.isClearable,n.contentIntent) to ongoing
     }
 
     fun dismiss(keys:List<String>) {

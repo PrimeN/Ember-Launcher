@@ -1,5 +1,8 @@
 package app.ember.tv.ui
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,10 +96,18 @@ internal fun DialogHeading(title:String,modifier:Modifier=Modifier) {
 internal fun rememberMenuScrollState(): androidx.compose.foundation.ScrollState =
     remember { androidx.compose.foundation.ScrollState(0) }
 
-/** Scale the panel's dimensions, text, icons and spacing together; keep user text magnification. */
+internal val LocalReadablePanelText = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** Keep panel geometry compact and allow text to scale independently. */
 @Composable
 internal fun CompactPanelContent(content: @Composable () -> Unit) {
     val parent=androidx.compose.ui.platform.LocalDensity.current
-    val density=remember(parent) {androidx.compose.ui.unit.Density(parent.density*MenuSizing.COMPACT_PANEL_SCALE,parent.fontScale)}
+    val readable = LocalReadablePanelText.current
+    val density = remember(parent, readable) {
+        androidx.compose.ui.unit.Density(parent.density * MenuSizing.COMPACT_PANEL_SCALE,
+            parent.fontScale * (if (readable) 1.25f else 1f))
+    }
     CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density,content=content)
 }
+
+internal fun Modifier.noticeAnnouncement(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }

@@ -255,11 +255,14 @@ class SubtitleController(
                         if (s != c) " · the one picked could not be loaded" else ""
                     onChange()
                     return@launch
-                } else if (why == null) why = loaded?.let { t ->
-                    // #642: say what came, so the cause can be told apart.
-                    val start = t.trimStart('\uFEFF', ' ', '\n', '\r').take(40).replace(Regex("\\s+"), " ")
-                    "no subtitle lines found in the ${got.second} file (it starts \"$start\")"
-                } ?: "the file could not be read"
+                } else if (why == null) {
+                    why = when {
+                        loaded != null -> "no subtitle lines found in the ${got.second} file"
+                        got.second == "microdvd" -> "MicroDVD subtitle timing could not be read (invalid frames or missing frame rate)"
+                        got.second == "sami" -> "no usable timed captions were found in the SAMI file"
+                        else -> "the file could not be read"
+                    }
+                }
             }
             status = "Could not load that subtitle" + (why?.let { ": $it" } ?: "") + ". Try another one."
             onChange()
