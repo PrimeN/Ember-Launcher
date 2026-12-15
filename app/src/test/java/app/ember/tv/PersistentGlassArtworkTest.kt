@@ -30,6 +30,27 @@ class PersistentGlassArtworkTest {
     @After fun clean(){FrostCache.clear()}
     private fun source(color:Int=Color.BLUE)=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888).apply{eraseColor(color)}
     private fun store(root:File,private:Boolean=false)=ArtworkDiskCache(root,if(private)ArtworkFixtureCipher() else null,8L shl 20,1 shl 20)
+    @Test fun sampleIsPublishedBeforeItIsPersisted() = runBlocking {
+        val root = temp.newFolder()
+        var published: Bitmap? = null
+        val result = FrostCache.prepare(source(), GlassMode.FROSTED, store(root), onPrepared = {
+            assertTrue(root.listFiles().orEmpty().isEmpty())
+            published = it
+        })
+        assertNotNull(published)
+        assertSame(published, result)
+        assertEquals(1, root.listFiles().orEmpty().size)
+    }
+
+    @Test fun sampleRevokedAfterPublicationIsNeverPersisted() = runBlocking {
+        val root = temp.newFolder()
+        var allowed = true
+        FrostCache.prepare(source(), GlassMode.FROSTED, store(root), valid = { allowed },
+            onPrepared = { allowed = false })
+        assertFalse(allowed)
+        assertTrue(root.listFiles().orEmpty().isEmpty())
+    }
+
     @Test fun restartedGlassReadsPreparedPixelsWithoutRepeatingBlur()=runBlocking {
         val root=temp.newFolder();val original=source()
         val first=FrostCache.prepare(original,GlassMode.FROSTED,store(root))!!

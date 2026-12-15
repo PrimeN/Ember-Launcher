@@ -42,6 +42,8 @@ internal object FrostCache {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
     }
     private val preparation = Mutex()
+    private val encoding = Dispatchers.Default.limitedParallelism(1)
+    private data class Prepared(val bitmap: Bitmap, val diskKey: String? = null)
     @Volatile private var generation = 0
     fun clear() = synchronized(entries) { generation++; entries.evictAll() }
     fun clearRealm(realm: String) = synchronized(entries) {
@@ -50,63 +52,102 @@ internal object FrostCache {
     fun get(key: String) = entries.get(key)
     fun put(key: String, value: Bitmap) { entries.put(key, value) }
     suspend fun prepare(source: Bitmap, mode: GlassMode, disk:ArtworkDiskCache?=null,realm:String="public",
-        valid:suspend ()->Boolean={true},retain:Boolean=true,blur:(IntArray,Int,Int,Int)->IntArray=FrostBlur::apply): Bitmap? = withContext(Dispatchers.Default) {
-        preparation.withLock {
-            if (source.isRecycled || source.config == Bitmap.Config.HARDWARE || mode == GlassMode.TINT) return@withLock null
-            val size = GlassPolicy.sampleSize(source.width, source.height) ?: return@withLock null
-            val radius = GlassPolicy.radius(mode)
-            val ticket=disk?.stamp(realm)
-            val epoch=CachePolicy.epoch(CacheKind.IMAGES)
-            val bucket=System.currentTimeMillis()/CachePolicy.config.millis(CacheKind.IMAGES)
-            val key = "glass:" + source.generationId + ":" + size + ":" + radius+":"+realm+":"+epoch+":"+bucket+":"+ticket
-            if(!valid())return@withLock null
-            if(retain)get(key)?.let { return@withLock it }
-            val stamp = generation
-            var small: Bitmap? = null
-            var result: Bitmap? = null
+        valid:suspend ()->Boolean={true},retain:Boolean=true, onPrepared: ((Bitmap) -> Unit)? = null,
+        blur:(IntArray,Int,Int,Int)->IntArray=FrostBlur::apply): Bitmap? {
+        val store = disk.takeIf { retain }
+        val ticket = store?.stamp(realm)
+        val stamp = generation
+        fun current() = stamp == generation && !RuntimeBudgets.pressured &&
+            (ticket == null || store.current(ticket))
+        val prepared = withContext(Dispatchers.Default) {
+            preparation.withLock {
+                if (source.isRecycled || source.config == Bitmap.Config.HARDWARE || mode == GlassMode.TINT ||
+                    !current() || !valid()
+                ) return@withLock null
+                val size = GlassPolicy.sampleSize(source.width, source.height) ?: return@withLock null
+                val radius = GlassPolicy.radius(mode)
+                val epoch = CachePolicy.epoch(CacheKind.IMAGES)
+                val bucket = System.currentTimeMillis() / CachePolicy.config.millis(CacheKind.IMAGES)
+                val key = "glass:${source.generationId}:$size:$radius:$realm:$epoch:$bucket:$ticket"
+                if (retain) get(key)?.let { return@withLock Prepared(it) }
+
+                var small: Bitmap? = null
+                var result: Bitmap? = null
+                try {
+                    currentCoroutineContext().ensureActive()
+                    small = source.scale(size.first, size.second)
+                    val pixels = IntArray(size.first * size.second)
+                    small.getPixels(pixels, 0, size.first, 0, 0, size.first, size.second)
+                    // The identity represents the exact pixels passed to the blur algorithm.
+                    val diskKey = if (ticket != null) {
+                        val bytes = java.nio.ByteBuffer.allocate(pixels.size * 4 + 8).putInt(size.first).putInt(size.second)
+                        pixels.forEach(bytes::putInt)
+                        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes.array()).toHex()
+                        "frost-v1:$realm:$radius:$digest"
+                    } else null
+                    val saved = if (diskKey != null && ticket != null) store.read(diskKey, ticket) else null
+                    if (saved != null && ticket != null && diskKey != null) {
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeByteArray(saved, 0, saved.size, bounds)
+                        if (bounds.outWidth == size.first && bounds.outHeight == size.second) {
+                            result = android.graphics.BitmapFactory.decodeByteArray(saved, 0, saved.size,
+                                android.graphics.BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
+                        }
+                        if (result == null && current()) store.remove(diskKey, ticket)
+                    }
+                    val reused = result != null
+                    val complete = result ?: Bitmap.createBitmap(
+                        blur(pixels, size.first, size.second, radius), size.first, size.second, Bitmap.Config.ARGB_8888,
+                    ).also { result = it }
+                    currentCoroutineContext().ensureActive()
+                    val validSample = valid() && synchronized(entries) {
+                        if (!current()) false else {
+                            if (retain) put(key, complete)
+                            true
+                        }
+                    }
+                    if (!validSample) {
+                        complete.recycle()
+                        return@withLock null
+                    }
+                    Prepared(complete, diskKey.takeIf { !reused && Build.VERSION.SDK_INT >= 30 })
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    result?.recycle()
+                    throw cancelled
+                } catch (_: RuntimeException) {
+                    result?.recycle()
+                    null
+                } catch (_: OutOfMemoryError) {
+                    result?.recycle()
+                    clear()
+                    null
+                } finally {
+                    if (small != null && small !== source) small.recycle()
+                }
+            }
+        } ?: return null
+
+        // Publish on the caller's dispatcher. Encoding and persistence never hold the preparation lock.
+        currentCoroutineContext().ensureActive()
+        if (!valid() || !current()) return null
+        onPrepared?.invoke(prepared.bitmap)
+        val diskKey = prepared.diskKey
+        if (diskKey != null && ticket != null) withContext(encoding) {
+            if (!valid() || !current()) return@withContext
             try {
-                currentCoroutineContext().ensureActive()
-                small = source.scale(size.first, size.second)
-                val pixels = IntArray(size.first * size.second)
-                small.getPixels(pixels, 0, size.first, 0, 0, size.first, size.second)
-                // Hash exactly the sampled pixels used by the algorithm: changed bytes cannot reuse stale blur.
-                val content=java.nio.ByteBuffer.allocate(pixels.size*4+8).putInt(size.first).putInt(size.second)
-                pixels.forEach(content::putInt)
-                val digest=java.security.MessageDigest.getInstance("SHA-256").digest(content.array()).toHex()
-                val diskKey="frost-v1:$realm:$radius:$digest"
-                val saved=if(disk!=null && ticket!=null)disk.read(diskKey,ticket) else null
-                if(saved!=null) {
-                    val bounds=android.graphics.BitmapFactory.Options().apply {inJustDecodeBounds=true}
-                    android.graphics.BitmapFactory.decodeByteArray(saved,0,saved.size,bounds)
-                    if(bounds.outWidth==size.first && bounds.outHeight==size.second)
-                        result=android.graphics.BitmapFactory.decodeByteArray(saved,0,saved.size,
-                            android.graphics.BitmapFactory.Options().apply {inPreferredConfig=Bitmap.Config.ARGB_8888})
-                    if(result==null && disk!=null && ticket!=null)disk.remove(diskKey,ticket)
+                val encoded = java.io.ByteArrayOutputStream()
+                if (prepared.bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, encoded) && valid() && current()) {
+                    store.write(diskKey, encoded.toByteArray(), ticket)
                 }
-                val reused=result!=null
-                if(result==null)result = Bitmap.createBitmap(blur(pixels, size.first, size.second, radius), size.first, size.second, Bitmap.Config.ARGB_8888)
-                currentCoroutineContext().ensureActive()
-                val complete = result!!
-                if(!valid() || ticket!=null && disk?.current(ticket)!=true) {complete.recycle();result=null;return@withLock null}
-                // A blurred thumbnail loses nothing visible to lossy WebP, which encodes far faster than
-                // lossless PNG at quality 100 (#41). Android 10 has no lossy WebP constant: it keeps
-                // the in-memory sample only.
-                if(!reused && disk!=null && ticket!=null && Build.VERSION.SDK_INT>=30) {
-                    val encoded=java.io.ByteArrayOutputStream()
-                    if(complete.compress(Bitmap.CompressFormat.WEBP_LOSSY,90,encoded))disk.write(diskKey,encoded.toByteArray(),ticket)
-                }
-                currentCoroutineContext().ensureActive()
-                if(!valid() || ticket!=null && disk?.current(ticket)!=true) {complete.recycle();result=null;return@withLock null}
-                synchronized(entries) {
-                    if (stamp != generation || RuntimeBudgets.pressured) { complete.recycle(); result = null }
-                    else if(retain)put(key, complete)
-                }
-                result
-            } catch (cancelled: kotlinx.coroutines.CancellationException) { result?.recycle(); throw cancelled }
-            catch (_: RuntimeException) { result?.recycle(); null }
-            catch (_: OutOfMemoryError) { result?.recycle(); clear(); null }
-            finally { if (small != null && small !== source) small.recycle() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                // Persistence is optional once the glass sample is on screen.
+            } catch (_: OutOfMemoryError) {
+                clear()
+            }
         }
+        return prepared.bitmap
     }
 }
 
@@ -138,8 +179,9 @@ internal fun rememberGlassBitmap(art: ReadyArtwork, options: RenderOptions, iden
         val allowed=realm==null || ArtworkCaches.persistenceAllowed(realm,privateSource)
         val disk=if(allowed)ArtworkCaches.blur(privateRef!=null) else null
         FrostCache.prepare(source,mode,disk,realm ?: "public",valid={
-            privateRef==null || ArtworkCaches.realm(context,privateRef)==realm
-        },retain=allowed)?.let { sample = it }
+            privateRef == null || realm != null && ArtworkCaches.realm(context, privateRef) == realm &&
+                (!allowed || ArtworkCaches.persistenceAllowed(realm, privateSource))
+        }, retain = allowed, onPrepared = { sample = it })
     }
     return GlassArtwork(if (mode == GlassMode.TINT) null else sample, origin = origin)
 }
