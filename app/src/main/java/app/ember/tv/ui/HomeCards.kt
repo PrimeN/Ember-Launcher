@@ -187,7 +187,8 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
                 if (focused) onFocus()
             },
             container = PanelHi,card=true,
-            tintArt = meta.background ?: meta.poster,
+            tintArt = backdrop.image?.key ?: meta.background ?: meta.poster,
+            displayedArt = backdrop.image?.drawable,
         ) {
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.fillMaxSize().clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {

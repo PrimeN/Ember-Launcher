@@ -1,71 +1,148 @@
 package app.ember.tv.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.graphics.scale
+import app.ember.tv.data.ArtworkCaches
 import app.ember.tv.data.TilePalette
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
-internal val LocalLightTint=staticCompositionLocalOf {Color(0xFFBFD4FF)}
-/** #761: colours are a few bytes each, so plenty are kept: going back along a row never works one out again. */
-private const val KEEP=400
-private val lightPalettes=object:LinkedHashMap<String,Color>(64,.75f,true) {
-    override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Color>?)=size>KEEP
+internal val LocalLightTint = staticCompositionLocalOf { Color(0xFFBFD4FF) }
+
+private data class PaletteKey(val profile: String, val revision: Long, val source: String)
+
+private object LightPalettes {
+    private val colors = object : LinkedHashMap<PaletteKey, Color>(64, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PaletteKey, Color>?) = size > 400
+    }
+    private class Flight(val result: Deferred<Color?>, var users: Int = 0)
+    private val flights = mutableMapOf<PaletteKey, Flight>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val workers = Semaphore(2)
+    private val warmWorker = Semaphore(1)
+
+    fun cached(key: PaletteKey?): Color? = synchronized(colors) { colors[key] }
+
+    suspend fun warm(context: Context, key: PaletteKey, displayed: Bitmap, source: String): Color? {
+        if (!warmWorker.tryAcquire()) return null
+        return try {
+            resolve(context, key, displayed, source)
+        } finally {
+            warmWorker.release()
+        }
+    }
+
+    suspend fun resolve(context: Context, key: PaletteKey, displayed: Bitmap?, source: String): Color? {
+        cached(key)?.let { return it }
+        val flight = synchronized(flights) {
+            cached(key)?.let { return it }
+            flights.getOrPut(key) {
+                Flight(scope.async(start = CoroutineStart.LAZY) {
+                    workers.withPermit {
+                        if (RuntimeBudgets.pressured || ArtworkCaches.revision.value != key.revision) return@withPermit null
+                        val image = if (displayed != null) paletteFromBitmap(displayed) else loadPalette(context, source)
+                        ensureActive()
+                        if (image != null && ArtworkCaches.revision.value == key.revision) {
+                            synchronized(colors) { colors[key] = image }
+                        }
+                        image
+                    }
+                })
+            }.also { it.users++ }
+        }
+        try {
+            return flight.result.await()
+        } finally {
+            synchronized(flights) {
+                if (--flight.users == 0) {
+                    flights.remove(key)
+                    flight.result.cancel()
+                }
+            }
+        }
+    }
 }
-private val working=mutableSetOf<String>()
-private val prefetchScope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+Dispatchers.Default)
 
-internal fun cachedLightPalette(key:String?):Color?=key?.let { synchronized(lightPalettes){lightPalettes[it]} }
+internal fun paletteBitmap(drawable: Drawable?): Bitmap? =
+    (drawable as? BitmapDrawable)?.bitmap?.takeUnless { it.isRecycled || it.config == Bitmap.Config.HARDWARE }
 
-/** Works out [key]'s colour from a tiny copy of the picture and keeps it; null when the picture can't be read. */
-private suspend fun computeLightPalette(context:android.content.Context,key:String):Color? {
-    cachedLightPalette(key)?.let { return it }
-    val source=if(key.startsWith("http"))cardArt(key,true,uhd=false) else key
-    val image=(context.imageLoader.execute(ImageRequest.Builder(context).data(source).size(32,32)
-        .allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build()) as? SuccessResult)?.drawable ?: return null
-    val result=withContext(Dispatchers.Default) {runCatching {
-        val bitmap=image.toBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888)
-        val pixels=IntArray(1024);bitmap.getPixels(pixels,0,32,0,0,32,32)
+internal fun paletteFromBitmap(bitmap: Bitmap): Color? = runCatching {
+    val sample = bitmap.scale(32, 32)
+    try {
+        val pixels = IntArray(32 * 32)
+        sample.getPixels(pixels, 0, 32, 0, 0, 32, 32)
         TilePalette.color(pixels)?.let(::Color)
-    }.getOrNull()}
-    if(result!=null)synchronized(lightPalettes){lightPalettes[key]=result}
-    return result
+    } finally {
+        if (sample !== bitmap) sample.recycle()
+    }
+}.getOrNull()
+
+private suspend fun loadPalette(context: Context, source: String): Color? {
+    val drawable = (context.imageLoader.execute(ImageRequest.Builder(context).data(source).size(32, 32)
+        .allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build()) as? SuccessResult)?.drawable ?: return null
+    paletteBitmap(drawable)?.let { return paletteFromBitmap(it) }
+    return runCatching {
+        val bitmap = drawable.toBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        try { paletteFromBitmap(bitmap) }
+        finally { bitmap.recycle() }
+    }.getOrNull()
 }
 
-/**
- * #761: a card that has settled on screen works out its colour ahead, so the glow and background colour are
- * ready the moment focus lands on it, rather than after a picture is decoded.
- */
-@Composable internal fun PrefetchLightPalette(key:String?,enabled:Boolean) {
-    val context=LocalContext.current.applicationContext
-    LaunchedEffect(key,enabled) {
-        if(!enabled || key==null || cachedLightPalette(key)!=null || RuntimeBudgets.pressured)return@LaunchedEffect
-        kotlinx.coroutines.delay(600) // only cards that stay on screen, not ones scrolled past
-        if(!synchronized(working){working.add(key)})return@LaunchedEffect
-        prefetchScope.launch { try { computeLightPalette(context,key) } finally { synchronized(working){working.remove(key)} } }
+/** Warm only decoded tiles off focus. Use a shared software request when the focused image needs one. */
+@Composable
+internal fun rememberLightPalette(
+    key: String?,
+    enabled: Boolean,
+    base: Color,
+    displayed: Drawable? = null,
+    focused: Boolean = true,
+): Color {
+    val context = LocalContext.current.applicationContext
+    val profile = LocalFocusProfile.current
+    val revision by ArtworkCaches.revision.collectAsState()
+    val paletteKey = key?.let { PaletteKey(profile, revision, it) }
+    val bitmap = paletteBitmap(displayed)
+    val latestFocus by rememberUpdatedState(focused)
+    var color by remember(paletteKey, base) { mutableStateOf(LightPalettes.cached(paletteKey) ?: base) }
+
+    LaunchedEffect(paletteKey, enabled, bitmap, displayed != null) {
+        if (!enabled || paletteKey == null) return@LaunchedEffect
+        LightPalettes.cached(paletteKey)?.let { color = it; return@LaunchedEffect }
+        val source = if (displayed == null && paletteKey.source.startsWith("http"))
+            cardArt(paletteKey.source, true, uhd = false) else paletteKey.source
+        if (!latestFocus && bitmap != null) {
+            kotlinx.coroutines.withTimeoutOrNull(600) { snapshotFlow { latestFocus }.first { it } }
+            if (!latestFocus) {
+                // A single warm job leaves a worker available for the tile that owns focus.
+                LightPalettes.warm(context, paletteKey, bitmap, source)?.let { color = it; return@LaunchedEffect }
+            }
+        }
+        if (!latestFocus) snapshotFlow { latestFocus }.first { it }
+        if (bitmap == null) {
+            delay(80)
+            if (!latestFocus) snapshotFlow { latestFocus }.first { it }
+        }
+        LightPalettes.resolve(context, paletteKey, bitmap, source)?.let { color = it }
     }
-}
-/**
- * The wallpaper tint for a picture. It samples its own tiny software copy (usually from the disk
- * cache of the card-size picture) so the full-screen hero can stay a hardware bitmap.
- */
-@Composable internal fun rememberLightPalette(key:String?,enabled:Boolean,base:Color):Color {
-    val context=LocalContext.current
-    var color by remember(key,base) {mutableStateOf(synchronized(lightPalettes){lightPalettes[key]} ?: base)}
-    LaunchedEffect(key,enabled) {
-        if(!enabled || key==null)return@LaunchedEffect
-        cachedLightPalette(key)?.let {color=it;return@LaunchedEffect}
-        val result=computeLightPalette(context,key)
-        ensureActive()
-        if(result!=null)color=result
-    }
-    return if(enabled)color else base
+    return if (enabled) color else base
 }

@@ -102,6 +102,7 @@ fun Focusable(
     card: Boolean = false,
     /** #417: artwork whose colour tints the focus ring and glow when Title colours is on. */
     tintArt: String? = null,
+    displayedArt: android.graphics.drawable.Drawable? = null,
     /** An app tile's own colour, for its focus ring and glow when App glow is on. */
     glowColor: Color? = null,
     /** A stable identity for return focus (a title's or app's key); positional by default. */
@@ -121,13 +122,12 @@ fun Focusable(
         modifier.focusRequester(requester).onFocusChanged { if (it.isFocused) navigation.focused(scene, itemId) }
     } else modifier
     var cardFocused by remember {mutableStateOf(false)}
-    // #417: only a focused card samples its artwork (a 32 px copy, cached), so rows cost nothing extra.
-    val titleColours=LocalTitleFocusColours.current
-    val tileGlow=LocalAppFocusGlow.current
-    // #761: worked out ahead while the card sits on screen, so focus finds it ready.
-    if(card && tintArt!=null && (titleColours || tileGlow)) PrefetchLightPalette(tintArt, !cardFocused)
-    val sampled=if(card && tintArt!=null && cardFocused && (titleColours || tileGlow))
-        rememberLightPalette(tintArt,true,Ring).let(::focusTint) else null
+    val titleColours = LocalTitleFocusColours.current
+    val tileGlow = LocalAppFocusGlow.current
+    val sampled = if (card && tintArt != null && (titleColours || tileGlow)) {
+        val color = rememberLightPalette(tintArt, true, Ring, displayedArt, focused = cardFocused)
+        color.takeIf { cardFocused }?.let(::focusTint)
+    } else null
     val titleTint=sampled.takeIf { titleColours }
     val ownTint = if (card && cardFocused) glowColor?.let(::focusTint) else null
     // Tile glow: every focused card glows, in its app's or artwork's colour, else the accent.
@@ -371,7 +371,7 @@ fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 1
     val backdrop = rememberMediaFocus(meta)
     Column(modifier = Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Focusable(onClick = onClick, onLongClick = onLongClick ?: actions?.let { action -> { action(meta) } }, modifier = Modifier.restoreFocus(meta.mediaKey()).mediaSemantics(meta, saved).focusBackdrop(backdrop),card=true,
-            tintArt = meta.poster ?: meta.background) {
+            tintArt = backdrop.image?.key ?: meta.poster ?: meta.background, displayedArt = backdrop.image?.drawable) {
             // #426: a watched title in a dimmed Home row.
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {

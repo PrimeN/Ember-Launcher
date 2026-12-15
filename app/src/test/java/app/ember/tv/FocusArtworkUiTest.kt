@@ -37,6 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -105,6 +106,39 @@ class FocusArtworkUiTest {
                 }
             }
         }
+    }
+
+    @Test fun glowPaletteUsesTheDecodedTileWithoutAnotherImageRequest() {
+        val tile = image(android.graphics.Color.BLUE)
+        val expected = requireNotNull(paletteFromBitmap(tile.bitmap))
+        val attempts = AtomicInteger()
+        load = { attempts.incrementAndGet(); tile }
+        val shown = AtomicReference<Color>()
+        compose.setContent {
+            val color = rememberLightPalette("fixture://decoded-glow", true, Color.Black, tile)
+            SideEffect { shown.set(color) }
+        }
+        compose.waitUntil(5_000) { shown.get() == expected }
+        assertEquals(0, attempts.get())
+        assertFalse(tile.bitmap.isRecycled)
+    }
+
+    @Test fun tilesWaitingForTheSamePaletteShareOneFallbackRequest() {
+        val tile = image(android.graphics.Color.RED)
+        val expected = requireNotNull(paletteFromBitmap(tile.bitmap))
+        val attempts = AtomicInteger()
+        val finish = CompletableDeferred<Unit>()
+        load = { attempts.incrementAndGet(); finish.await(); tile }
+        val shown = AtomicReference<List<Color>>()
+        compose.setContent {
+            val first = rememberLightPalette("fixture://shared-glow", true, Color.Black)
+            val second = rememberLightPalette("fixture://shared-glow", true, Color.Black)
+            SideEffect { shown.set(listOf(first, second)) }
+        }
+        compose.waitUntil(5_000) { attempts.get() > 0 }
+        finish.complete(Unit)
+        compose.waitUntil(5_000) { shown.get() == listOf(expected, expected) }
+        assertEquals(1, attempts.get())
     }
 
     @Test fun failedServerBackdropFallsBackToPosterAndKeepsDayColoursVibrant() {

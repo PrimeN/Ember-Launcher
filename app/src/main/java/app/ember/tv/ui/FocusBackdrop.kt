@@ -69,7 +69,7 @@ internal fun focusUsesArtwork(tile:FocusTile?,media:String,collections:String)=w
 
 /** Each visible tile retains only its existing drawable; no second network request for a palette. */
 internal class FocusTileBinding(private val state: FocusBackdropState?, private val tile: FocusTile) {
-    private var image: FocusTileImage? = null
+    var image by mutableStateOf<FocusTileImage?>(null); private set
     fun focused() { state?.focus(tile, image) }
     fun loaded(drawable: Drawable, key: String = tile.id) {
         image = FocusTileImage(drawable, key)
