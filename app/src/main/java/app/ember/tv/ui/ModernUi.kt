@@ -80,7 +80,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
@@ -103,6 +102,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -163,7 +164,12 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
     val presented by androidx.compose.runtime.rememberUpdatedState(onPresented)
     val sink = LocalArtworkPresented.current
     var viewport by remember {mutableStateOf<HeroViewport?>(null)}
-    LaunchedEffect(art,viewport) { presented(art.meta); sink(art.copy(viewport=viewport)) }
+    var displayedArt by remember(LocalFocusProfile.current) { mutableStateOf<ReadyArtwork?>(null) }
+    LaunchedEffect(displayedArt, viewport) {
+        val visible = displayedArt ?: return@LaunchedEffect
+        presented(visible.meta)
+        sink(visible.copy(viewport = viewport))
+    }
     // Low replaces the full-screen picture directly rather than blending two large layers.
     val duration = PolishMotion.duration(TvTokens.Motion.Hero,LocalRenderOptions.current,LocalReduceMotion.current)
     val a by animateFloatAsState(1f - 0.75f * dim, tween(duration), label = "backdrop")
@@ -185,11 +191,9 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
         HeroMeasure.record(heightFraction, coordinates.size) // #788
         viewport=HeroViewport(position.x,position.y,coordinates.size.width.toFloat(),coordinates.size.height.toFloat())
     }) {
-        if(art.drawable==null)Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel,PanelHi))))
-        // #606: always a fade between pictures; Low fades one out and the next in rather than blending two large layers.
-        // Metadata/logo refreshes do not restart it.
-        HeroPictureFade(art.drawable to art.focus, crossfade = duration > 0, key = { it.first }) { layer ->
-            FramedHeroImage(ReadyArtwork(null,layer.first,layer.second),Modifier.fillMaxSize())
+        HeroPictureFade(art, crossfade = duration > 0, onPresented = { displayedArt = it }) { layer ->
+            if (layer.drawable == null) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel, PanelHi))))
+            else FramedHeroImage(layer, Modifier.fillMaxSize())
         }
         // #762: the blurred copy the glass already uses, faded in over the picture (no blur on Lighter boxes).
         val options = LocalRenderOptions.current
@@ -233,7 +237,7 @@ fun ModernHome(
 ) {
     val hero = vm.heroItems
     // #699: what the details panel shows; set by focusing a title or a collection folder.
-    var panelSubject by remember { mutableStateOf<HomePanelSubject?>(null) }
+    var panelSubject by remember(vm.profiles.profileId) { mutableStateOf<HomePanelSubject?>(null) }
     // #700: rows that aren't titles (apps, inputs, channels, banners) clear it, so the panel steps aside there.
     val focusTitle: (Meta?) -> Unit = { m -> panelSubject = m?.let(HomePanelSubject::Title); onAmbient(m) }
     val wide = vm.look.modernCards != "poster"
@@ -257,22 +261,38 @@ fun ModernHome(
     ReleaseHiddenHeroFocus(state,heroHasFocus)
     val heroFits=remember {mutableStateOf(true)}
     val defaultBring=androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
-    // #699: past the banner, the focused row sits right under the details panel.
+    // Reserve row space from focus immediately. Only presentation waits for scrolling to settle.
     val panelShown = vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null
-    val panelTitle = (panelSubject as? HomePanelSubject.Title)?.meta?.takeIf { panelShown }
+    val latestPanelSubject by androidx.compose.runtime.rememberUpdatedState(panelSubject)
+    var settledPanelSubject by remember(vm.profiles.profileId) { mutableStateOf<HomePanelSubject?>(null) }
+    LaunchedEffect(state, panelShown, panelSubject?.key) {
+        if (!panelShown) {
+            settledPanelSubject = null
+            return@LaunchedEffect
+        }
+        delay(100)
+        snapshotFlow { state.isScrollInProgress }.first { !it }
+        settledPanelSubject = latestPanelSubject
+    }
+    val presentedSubject = settledPanelSubject?.let {
+        if (it.key == panelSubject?.key) panelSubject else it
+    }
+    val panelTitle = (presentedSubject as? HomePanelSubject.Title)?.meta?.takeIf { panelShown }
     val panelDecoration = rememberHeroDecoration(panelTitle)
-    val decoratedSubject = panelTitle?.let { HomePanelSubject.Title(panelDecoration.applyTo(it)) } ?: panelSubject
-    val panelInset = remember { mutableFloatStateOf(0f) }
-    val bring=remember(state,defaultBring,heroPosition) {HomeBringIntoViewSpec(state,defaultBring,{heroHasFocus},{heroFits.value},heroPosition,{panelInset.floatValue})}
-    var homeTop by remember { mutableFloatStateOf(0f) }
+    val decoratedSubject = panelTitle?.let { HomePanelSubject.Title(panelDecoration.applyTo(it)) } ?: presentedSubject
+    var homeTop by remember { mutableStateOf(0f) }
     DisposableEffect(Unit) { onDispose { HomePanelBackdrop.subject = null } }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { homeTop = it.positionInWindow().y }) {
         val panelHeight = maxHeight * .48f
         val density = androidx.compose.ui.platform.LocalDensity.current
         val panelPx = with(density) { panelHeight.toPx() }
+        val panelInsetPx = with(density) { (panelHeight + 36.dp).toPx() }
+        val bring = remember(state, defaultBring, heroPosition, panelInsetPx) {
+            HomeBringIntoViewSpec(state, defaultBring, { heroHasFocus }, { heroFits.value }, heroPosition) {
+                if (vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null) panelInsetPx else 0f
+            }
+        }
         androidx.compose.runtime.SideEffect {
-            panelInset.floatValue = if (panelShown) with(density) { (panelHeight + 36.dp).toPx() } else 0f
-            // #708: the page behind draws the artwork, from the screen's top to the panel's bottom.
             HomePanelBackdrop.subject = if (panelShown) decoratedSubject else null
             HomePanelBackdrop.bottomPx = homeTop + panelPx
         }

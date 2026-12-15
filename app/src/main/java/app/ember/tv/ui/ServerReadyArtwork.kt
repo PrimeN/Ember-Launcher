@@ -22,7 +22,8 @@ internal fun rememberServerFallback(meta: Meta, enabled: Boolean): HeroArtwork {
 internal fun rememberServerReadyArtwork(meta: Meta, size: Pair<Int, Int>): ReadyArtwork {
     val context = LocalContext.current
     val options = LocalRenderOptions.current
-    val identity = LocalNavigationFocus.current
+    val revision by ArtworkCaches.revision.collectAsState()
+    val identity = LocalNavigationFocus.current to revision
     val key = meta.mediaKey()
     var ready by remember(identity) { mutableStateOf(ReadyArtwork(null, null)) }
     var nativeFailed by remember(identity, key, meta.background) { mutableStateOf(false) }
@@ -36,23 +37,31 @@ internal fun rememberServerReadyArtwork(meta: Meta, size: Pair<Int, Int>): Ready
     LaunchedEffect(identity, key, meta.background, size, options) {
         if(nativeFailed)return@LaunchedEffect
         val url = meta.background?.takeIf(String::isNotBlank) ?: return@LaunchedEffect
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         val result = HeroImages.loader(context).execute(heroRequest(context, heroArtworkUrl(url, options), size, options)) as? SuccessResult
         ensureActive()
-        if(result!=null)ready=framedArtwork(ReadyArtwork(latest, result.drawable, source = url, requestSize = size),options) else nativeFailed=true
+        if (result != null) {
+            val art = framedArtwork(ReadyArtwork(latest, result.drawable, source = url, requestSize = size), options)
+            ready = art.copy(loadElapsedMs = android.os.SystemClock.elapsedRealtime() - startedAt)
+        } else nativeFailed = true
     }
     val candidates = ServerImagePolicy.backgrounds(meta, fallback, if(nativeFailed) setOfNotNull(meta.background) else emptySet())
     LaunchedEffect(identity, key, nativeFailed, candidates, size, options) {
         if(!nativeFailed && !meta.background.isNullOrBlank())return@LaunchedEffect
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         val result = loadFirstServerImage(candidates) { url, wide ->
             (HeroImages.loader(context).execute(heroRequest(context, heroArtworkUrl(url, options, wide), size, options)) as? SuccessResult)?.drawable
         }
         ensureActive()
         if(result!=null) {
             val background=result.first.first.takeIf {result.first.second}
-            ready=framedArtwork(ReadyArtwork(latest.copy(background=background,
+            val art = framedArtwork(ReadyArtwork(latest.copy(background=background,
                 backgroundFocusX=latest.backgroundFocusX.takeIf {background==latest.background},backgroundFocusY=latest.backgroundFocusY.takeIf {background==latest.background}),result.second, source = result.first.first, requestSize = size),options)
+            ready = art.copy(loadElapsedMs = android.os.SystemClock.elapsedRealtime() - startedAt)
+        } else if (ready.meta?.mediaKey() != key) {
+            if (ready.drawable != null) kotlinx.coroutines.delay(500)
+            ready = ReadyArtwork(latest, null)
         }
-        else if(ready.meta?.mediaKey()!=key)ready=ReadyArtwork(latest,null)
     }
     return ready
 }

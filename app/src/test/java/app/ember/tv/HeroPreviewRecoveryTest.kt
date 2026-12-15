@@ -1,11 +1,28 @@
 package app.ember.tv
 
+import app.ember.tv.data.Meta
+import app.ember.tv.ui.HeroFadeTiming
+import app.ember.tv.ui.heroCandidates
 import app.ember.tv.ui.loadHeroArtwork
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 
 class HeroPreviewRecoveryTest {
+    @Test fun artworkTransitionUsesTimeAlreadySpentWaiting() {
+        assertEquals(750, HeroFadeTiming.duration(0))
+        assertEquals(500, HeroFadeTiming.duration(250))
+        assertEquals(200, HeroFadeTiming.duration(2_000))
+    }
+
+    @Test fun artworkLookaheadHonorsProviderOrderAndDeduplicatesUrls() {
+        val title = Meta(background = "addon", poster = "poster")
+        assertEquals(listOf("addon" to true, "poster" to false, "service" to true),
+            heroCandidates(title, listOf("service", "addon"), addonFirst = true))
+        assertEquals(listOf("service" to true, "addon" to true, "poster" to false),
+            heroCandidates(title, listOf("service", "addon"), addonFirst = false))
+    }
+
     @Test fun failedSharpRequestKeepsThePendingPreviewAlive() = runBlocking {
         val preview = CompletableDeferred<String?>(); val shown = mutableListOf<String>()
         val result = async(start = CoroutineStart.UNDISPATCHED) { loadHeroArtwork({ preview.await() }, { null }, shown::add) }

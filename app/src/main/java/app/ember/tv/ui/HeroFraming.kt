@@ -2,6 +2,11 @@ package app.ember.tv.ui
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.scale
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -108,7 +113,20 @@ internal suspend fun framedArtwork(art:ReadyArtwork,options:RenderOptions):Ready
     val density=androidx.compose.ui.platform.LocalDensity.current.density
     BoxWithConstraints(modifier) {
         val frame=HeroFraming.plan(drawable.intrinsicWidth,drawable.intrinsicHeight,maxWidth.value*density,maxHeight.value*density,art.focus ?: HeroFocus())
-        AsyncImage(drawable,null,Modifier.fillMaxSize(),contentScale=if(frame.fit)ContentScale.Fit else ContentScale.Crop,
-            alignment=BiasAlignment(frame.xBias,frame.yBias))
+        DecodedHeroImage(drawable, Modifier.fillMaxSize(), if (frame.fit) ContentScale.Fit else ContentScale.Crop,
+            BiasAlignment(frame.xBias, frame.yBias))
+    }
+}
+
+
+/** A decoded bitmap can draw on the first frame without another Coil request. */
+@Composable
+internal fun DecodedHeroImage(drawable: Drawable, modifier: Modifier, scale: ContentScale, alignment: Alignment) {
+    val bitmap = (drawable as? BitmapDrawable)?.bitmap
+    if (bitmap != null) {
+        val image = remember(bitmap) { bitmap.asImageBitmap() }
+        Image(image, null, modifier, contentScale = scale, alignment = alignment)
+    } else {
+        AsyncImage(drawable, null, modifier, contentScale = scale, alignment = alignment)
     }
 }

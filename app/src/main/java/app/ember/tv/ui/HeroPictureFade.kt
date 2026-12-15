@@ -1,56 +1,91 @@
 package app.ember.tv.ui
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import app.ember.tv.data.mediaKey
 
-/**
- * #606: the hero picture changes with a fade instead of jumping. With full animations the old and
- * new pictures cross-fade. With a constrained budget and animations enabled, the old
- * one fades out and the new one fades in, so only one full-screen picture is drawn at a time.
- */
+/** A decoded image fades over the opaque base. A newer title can shorten the current handoff. */
 @Composable
-internal fun <T> HeroPictureFade(target: T, crossfade: Boolean, key: (T) -> Any? = { it }, content: @Composable (T) -> Unit) {
-    if (LocalReduceMotion.current || !LocalRenderOptions.current.animationsEnabled) {
+internal fun HeroPictureFade(
+    target: ReadyArtwork,
+    crossfade: Boolean,
+    onPresented: ((ReadyArtwork) -> Unit)? = null,
+    content: @Composable (ReadyArtwork) -> Unit,
+) {
+    val options = LocalRenderOptions.current
+    if (target.drawable == null || !crossfade || options.lowPower || LocalReduceMotion.current || !options.animationsEnabled) {
+        if (onPresented != null) SideEffect { onPresented(target) }
         content(target)
         return
     }
-    if (crossfade) {
-        // Keyed on the picture, so a new crop or position of the same picture doesn't fade.
-        val latest by androidx.compose.runtime.rememberUpdatedState(target)
-        Crossfade(key(target), animationSpec = tween(HeroFadeTiming.CROSSFADE_MS, easing = FastOutSlowInEasing), label = "hero picture") { k ->
-            val forKey = remember(k) { target }
-            content(if (key(latest) == k) latest else forKey)
+
+    val profile = LocalFocusProfile.current
+    val cacheRevision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+    var base by remember(profile, cacheRevision) { mutableStateOf(target) }
+    var incoming by remember(profile, cacheRevision) { mutableStateOf<ReadyArtwork?>(null) }
+    val blend = remember(profile, cacheRevision) { Animatable(1f) }
+    val latest by rememberUpdatedState(target)
+    val title = target.transitionKey()
+
+    SideEffect {
+        // A newer decode of the same title replaces its pixels at the current opacity.
+        if (base.transitionKey() == title && base != target) base = target
+        if (incoming?.transitionKey() == title && incoming != target) incoming = target
+        onPresented?.invoke(incoming ?: base)
+    }
+    LaunchedEffect(profile, cacheRevision, title) {
+        val previousIncoming = incoming
+        if (previousIncoming != null) {
+            // Finish quickly to free a layer, or fade back to the base when focus reverses.
+            val returnsToBase = base.transitionKey() == title
+            blend.animateTo(if (returnsToBase) 0f else 1f, tween(HeroFadeTiming.INTERRUPTED_MS))
+            if (!returnsToBase) base = incoming ?: previousIncoming
+            incoming = null
         }
-        return
+        if (base.transitionKey() == title) return@LaunchedEffect
+
+        blend.snapTo(0f)
+        incoming = latest
+        blend.animateTo(1f, tween(HeroFadeTiming.duration(latest.loadElapsedMs), easing = HeroFadeTiming.Easing))
+        base = incoming ?: latest
+        incoming = null
     }
-    var shown by remember { mutableStateOf(target) }
-    val alpha = remember { Animatable(1f) }
-    val newKey = key(target)
-    // The same picture (a new crop or position): shown at once.
-    androidx.compose.runtime.SideEffect { if (key(shown) == newKey && shown != target) shown = target }
-    LaunchedEffect(newKey) {
-        if (key(shown) == newKey) { alpha.snapTo(1f); return@LaunchedEffect }
-        alpha.animateTo(0f, tween(HeroFadeTiming.OUT_MS))
-        shown = target
-        alpha.animateTo(1f, tween(HeroFadeTiming.IN_MS))
+
+    Box(Modifier.fillMaxSize()) {
+        val overlay = incoming
+        for (picture in listOfNotNull(base, overlay)) key(picture.transitionKey()) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                this.alpha = if (picture === overlay) blend.value else 1f
+            }) { content(picture) }
+        }
     }
-    Box(Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }) { content(shown) }
 }
 
+private fun ReadyArtwork.transitionKey(): Any? = meta?.mediaKey() ?: source ?: drawable
+
 internal object HeroFadeTiming {
-    const val CROSSFADE_MS = 650
-    const val OUT_MS = 200
-    const val IN_MS = 320
+    private const val FULL_MS = 750
+    private const val MIN_MS = 200
+    const val INTERRUPTED_MS = 80
+    val Easing = CubicBezierEasing(0.2f, 0.1f, 0f, 1f)
+
+    fun duration(loadElapsedMs: Long): Int =
+        (FULL_MS - loadElapsedMs.coerceIn(0L, (FULL_MS - MIN_MS).toLong())).toInt()
 }

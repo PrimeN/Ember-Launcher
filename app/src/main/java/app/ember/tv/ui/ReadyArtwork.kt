@@ -23,7 +23,7 @@ import app.ember.tv.data.ApiKeys
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 
-data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null, val requestSize: Pair<Int, Int>? = null)
+data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null, val requestSize: Pair<Int, Int>? = null, val loadElapsedMs: Long = 0)
 
 /**
  * #788: the hero's measured size, per height fraction, so the banners fetched ahead ask for exactly the picture the
@@ -74,6 +74,16 @@ internal fun heroRequest(context:android.content.Context,url:String,size:Pair<In
         .bitmapConfig(if(options.hardwareHero)Bitmap.Config.HARDWARE else if(options.preciseHero)Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565)
         .memoryCacheKey("ember-hero:${options.heroStorageKey}:${size.first}x${size.second}:$url").build()
 
+/** Keep visible loads and lookahead in the same provider order. */
+internal fun heroCandidates(meta: Meta?, backgrounds: List<String>, addonFirst: Boolean): List<Pair<String, Boolean>> {
+    val original = listOfNotNull(
+        meta?.background?.takeIf(String::isNotBlank)?.let { it to true },
+        meta?.poster?.takeIf(String::isNotBlank)?.let { it to false },
+    )
+    val enhanced = backgrounds.filter(String::isNotBlank).map { it to true }
+    return (if (addonFirst) original + enhanced else enhanced + original).distinctBy { it.first }.take(4)
+}
+
 /**
  * Keep the displayed scene intact until the replacement is decoded. Cancellation wins.
  * A full-screen picture can take seconds to download and decode, so the card-size picture the Home
@@ -96,7 +106,8 @@ fun rememberReadyArtwork(
         SideEffect { if (artwork.meta?.mediaKey() == meta.mediaKey()) ArtworkResolution.record(artwork) }
         return artwork
     }
-    val identity = LocalNavigationFocus.current
+    val revision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+    val identity = LocalNavigationFocus.current to revision
     var ready by remember(identity) { mutableStateOf(ReadyArtwork(null, null)) }
     val decoration = rememberHeroDecoration(meta)
     val key = meta?.mediaKey()
@@ -107,25 +118,27 @@ fun rememberReadyArtwork(
     val addonFirst = app.ember.tv.data.AddonMetadata.first
     val decorated = meta?.copy(logo = if (addonFirst) meta.logo ?: decoration.logo else decoration.logo ?: meta.logo)
     val latest by rememberUpdatedState(decorated)
-    val original = listOfNotNull(
-        meta?.background?.takeIf { it.isNotBlank() }?.let { it to true },
-        meta?.poster?.takeIf { it.isNotBlank() }?.let { it to false })
-    val candidates = (if (addonFirst) original + selectedBackgrounds.map {it to true} else selectedBackgrounds.map {it to true} + original).distinctBy {it.first}.take(4)
+    val candidates = heroCandidates(meta, selectedBackgrounds, addonFirst)
     val latestCandidates by rememberUpdatedState(candidates)
-    val imageSelection = candidates.map {it.first}
     LaunchedEffect(identity, decorated) {
         val displayed = ready.meta
         if (displayed != null && displayed.mediaKey() == key && decorated != null)
             ready = ready.copy(meta = decorated.copy(background = displayed.background))
     }
-    LaunchedEffect(identity, key, imageSelection, options,size) {
+    LaunchedEffect(identity, key, candidates, options, size) {
         val first = candidates.firstOrNull()
-        if (first == null || meta == null) { ready = ReadyArtwork(latest, null); return@LaunchedEffect }
+        if (first == null || meta == null) {
+            if (meta != null && ready.drawable != null) delay(250)
+            ready = ReadyArtwork(latest, null)
+            return@LaunchedEffect
+        }
+        val startedAt = android.os.SystemClock.elapsedRealtime()
         val (raw, wide) = first
         suspend fun shown(background: String?, drawable: Drawable?, requested: Pair<Int, Int>? = size): ReadyArtwork {
             val value=latest ?: meta
-            return framedArtwork(ReadyArtwork(value.copy(background=background,
+            val art = framedArtwork(ReadyArtwork(value.copy(background=background,
                 backgroundFocusX=value.backgroundFocusX.takeIf {background==value.background},backgroundFocusY=value.backgroundFocusY.takeIf {background==value.background}),drawable, requestSize = requested),options)
+            return art.copy(loadElapsedMs = android.os.SystemClock.elapsedRealtime() - startedAt)
         }
         val request = heroRequest(context,heroArtworkUrl(raw,options,wide),size,options)
         val loader = HeroImages.loader(context)
@@ -149,19 +162,24 @@ fun rememberReadyArtwork(
         }
         val sharp = if (!options.progressiveHero || previewUrl == heroArtworkUrl(raw,options,wide)) sharpImage() else loadHeroArtwork(
             preview = {
+                // Give the prioritized request a head start. A warm hit cancels the preview entirely.
+                delay(80)
                 (loader.execute(ImageRequest.Builder(context).data(previewUrl)
                     .size(640, 360).allowHardware(false).build()) as? SuccessResult)?.drawable?.let { shown(if(wide)raw else null, it, 640 to 360) }
             },
-            sharp = { delay(120); sharpImage() },
+            sharp = ::sharpImage,
             publishPreview = { preview ->
                 if (ready.meta?.mediaKey() != key) ready = preview
             },
         )
         ensureActive()
-        val sameTitle = ready.meta?.mediaKey() == key
-        ready = sharp?.copy(meta = (latest ?: meta).copy(background = sharp.meta?.background))
-            ?: shown(ready.meta?.background.takeIf { sameTitle }, ready.drawable.takeIf { sameTitle },
-                ready.requestSize.takeIf { sameTitle })
+        if (sharp != null) {
+            ready = sharp.copy(meta = (latest ?: meta).copy(background = sharp.meta?.background))
+        } else if (ready.meta?.mediaKey() != key) {
+            // Bridge failures briefly while preserving the previous image and its matching title.
+            if (ready.drawable != null) delay(500)
+            ready = ReadyArtwork(latest, null)
+        }
     }
     SideEffect { if (ready.meta?.mediaKey() == key) ArtworkResolution.record(ready) }
     return ready
@@ -185,11 +203,15 @@ fun PrefetchHeroArtwork(items: List<Meta>, index: Int, enabled: Boolean = true,
         coroutineScope {
             (1..minOf(if(options.lowPower)1 else options.heroPrefetchCount,items.size-1)).map {step->async {
                 val original = items[(index+step).mod(items.size)]
-                val meta = if(app.ember.tv.mediaserver.ServerRef.of(original)!=null || app.ember.tv.data.AddonMetadata.complete(original))original
-                    else HeroArtworkState.load(context,original,locale,revision,artworkMode).applyTo(original)
-                val wide = !meta.background.isNullOrBlank()
-                if(count>0)(meta.background?.takeIf {it.isNotBlank()} ?: meta.poster)?.let {url->
-                    context.imageLoader.execute(heroRequest(context,heroArtworkUrl(url,options,wide),size,options))
+                val server = app.ember.tv.mediaserver.ServerRef.of(original) != null
+                val backgrounds = if (server || app.ember.tv.data.AddonMetadata.complete(original)) emptyList()
+                    else HeroArtworkState.load(context, original, locale, revision, artworkMode).backgrounds
+                if (count > 0) {
+                    val candidate = if (server) original.background?.takeIf(String::isNotBlank)?.let { it to true }
+                        else heroCandidates(original, backgrounds, app.ember.tv.data.AddonMetadata.first).firstOrNull()
+                    candidate?.let { (url, wide) ->
+                        context.imageLoader.execute(heroRequest(context, heroArtworkUrl(url, options, wide), size, options))
+                    }
                 }
             }}.awaitAll()
         }

@@ -217,18 +217,19 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
     val ready = rememberReadyArtwork(heroMeta, heightFraction = 1f)
     val heroMetas = remember(slides) { slides.mapNotNull { it.meta } }
     PrefetchHeroArtwork(heroMetas, heroMetas.indexOfFirst { it.mediaKey() == heroMeta?.mediaKey() }.coerceAtLeast(0), heightFraction = 1f)
-    var heroImage by remember(profile) { mutableStateOf<ReadyArtwork?>(null) }
+    val artworkRevision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+    var heroImage by remember(profile, artworkRevision) { mutableStateOf<ReadyArtwork?>(null) }
     LaunchedEffect(ready, current?.id, shelfArt) {
         if (shelfArt != null) return@LaunchedEffect
         val meta = current?.meta ?: return@LaunchedEffect
         if (ready.drawable != null && ready.meta?.mediaKey() == meta.mediaKey()) heroImage = ready
     }
     val externalArt = shelfArt ?: current?.takeIf { it.meta == null }?.artwork
-    LaunchedEffect(externalArt, render) {
+    LaunchedEffect(externalArt, render, profile, artworkRevision) {
         val url = externalArt ?: return@LaunchedEffect
         val request = coil.request.ImageRequest.Builder(context).data(if (url.startsWith("http")) heroArtworkUrl(url, render) else url)
             .size(render.heroMaxWidth, render.heroMaxHeight).allowHardware(render.hardwareHero).build()
-        (context.imageLoader.execute(request) as? coil.request.SuccessResult)?.drawable?.let { heroImage = ReadyArtwork(null, it) }
+        (context.imageLoader.execute(request) as? coil.request.SuccessResult)?.drawable?.let { heroImage = ReadyArtwork(null, it, source = url) }
     }
     CompositionLocalProvider(LocalLightTint provides tint,LocalNight provides true, androidx.tv.material3.LocalContentColor provides Color.White) {
         var lightOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
@@ -261,8 +262,7 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
             heroImage?.takeIf { (current != null || shelfArt != null) && it.drawable != null }?.let { shown ->
                 // Keep one full-window crop behind both the hero and drawer, including idle transitions.
                 val imageModifier = Modifier.fillMaxSize()
-                // #606: always a fade between pictures (one at a time when animations are reduced).
-                HeroPictureFade(shown, crossfade = millis > 0, key = { it.drawable }) { layer -> LightHeroImage(layer, imageModifier) }
+                HeroPictureFade(shown, crossfade = millis > 0) { layer -> LightHeroImage(layer, imageModifier) }
             }
             // Fade into the selected wallpaper below the dock without clipping the image at its edge.
             val heroFraction = if (windowHeight > 0.dp) (heroHeight / windowHeight).coerceIn(.3f, 1f) else 1f
@@ -416,7 +416,7 @@ internal fun Modifier.lightGlass(radius: Int = 24): Modifier = glassSurface(Roun
 private fun LightHeroImage(art: ReadyArtwork, modifier: Modifier = Modifier) {
     val drawable = art.drawable ?: return
     val focus = art.focus
-    coil.compose.AsyncImage(drawable, null, modifier, contentScale = ContentScale.Crop, alignment = lightHeroAlignment(focus))
+    DecodedHeroImage(drawable, modifier, ContentScale.Crop, lightHeroAlignment(focus))
 }
 
 private fun lightHeroAlignment(focus: HeroFocus?) =

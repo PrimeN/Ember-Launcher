@@ -1,7 +1,6 @@
 package app.ember.tv.ui
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -9,7 +8,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -19,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,8 +29,8 @@ import app.ember.tv.data.MediaCollection
 import app.ember.tv.data.Meta
 import app.ember.tv.data.mediaKey
 import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
-import coil.compose.rememberAsyncImagePainter
+import coil.request.SuccessResult
+import kotlinx.coroutines.ensureActive
 import androidx.tv.material3.Text
 
 /** #699: what the details panel above the Home rows shows. */
@@ -69,28 +66,36 @@ internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifi
     val context = LocalContext.current
     BoxWithConstraints(modifier.background(page)) {
         val size = with(LocalDensity.current) { options.heroSize((maxWidth * .64f).roundToPx(), maxHeight.roundToPx()) }
-        val request = remember(context, url, options, size) { url?.let { heroRequest(context, it, size, options) } }
-        val state = key(request) { rememberAsyncImagePainter(request, HeroImages.loader(context)).state }
-        var drawable by remember { mutableStateOf<Pair<String, Painter>?>(null) }
-        LaunchedEffect(url, state) {
-            if (url == null) drawable = null
-            else if (state is AsyncImagePainter.State.Success) drawable = url to state.painter
-        }
-        Crossfade(drawable?.first, animationSpec = tween(PolishMotion.duration(TvTokens.Motion.Hero,
-            options, LocalReduceMotion.current)), label = "home-panel-art") { key ->
-            val original = remember(key) { drawable }
-            val picture = drawable?.takeIf { it.first == key } ?: original?.takeIf { it.first == key }
-            Box(Modifier.fillMaxSize()) {
-                picture?.second?.let {
-                    Image(it, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
-                        modifier = Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight())
-                }
-                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to page, .36f to page,
-                    .6f to page.copy(alpha = .55f), .8f to Color.Transparent)))
-                // #789: the art fades into the page at its bottom edge, rather than stopping in a line above the rows.
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.7f to Color.Transparent, 1f to page)))
+        var art by remember { mutableStateOf(ReadyArtwork(null, null)) }
+        LaunchedEffect(context, url, size, options) {
+            if (url == null) {
+                art = ReadyArtwork(null, null)
+                return@LaunchedEffect
+            }
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val result = HeroImages.loader(context).execute(heroRequest(context, url, size, options)) as? SuccessResult
+            ensureActive()
+            if (result != null) {
+                art = ReadyArtwork(null, result.drawable, source = url,
+                    loadElapsedMs = android.os.SystemClock.elapsedRealtime() - startedAt)
+            } else if (art.source != url) {
+                // A failed request must not leave another title's picture behind the new details.
+                if (art.drawable != null) kotlinx.coroutines.delay(500)
+                art = ReadyArtwork(null, null)
             }
         }
+        HeroPictureFade(art, crossfade = PolishMotion.duration(TvTokens.Motion.Hero,
+            options, LocalReduceMotion.current) > 0) { picture ->
+            Box(Modifier.fillMaxSize()) {
+                picture.drawable?.let {
+                    DecodedHeroImage(it, Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight(),
+                        ContentScale.Crop, Alignment.TopCenter)
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to page, .36f to page,
+            .6f to page.copy(alpha = .55f), .8f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.7f to Color.Transparent, 1f to page)))
     }
 }
 
