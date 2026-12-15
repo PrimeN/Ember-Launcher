@@ -182,7 +182,7 @@ fun Focusable(
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=ring.copy(alpha=.22f),elevation=4.dp))
         } else if(card && appTint!=null) {
             // App glow: a halo in the app's own colour, as Nuvio KE's cards (its alpha .55, raised above the neighbours).
-            ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=appTint.copy(alpha=.55f),elevation=APP_GLOW_ELEVATION))
+            ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=appTint.copy(alpha=.55f),elevation=TILE_GLOW_ELEVATION))
         } else if(card && outline && motion && titleTint!=null) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=titleTint.copy(alpha=.16f),elevation=3.dp))
         } else ClickableSurfaceDefaults.glow(),
@@ -435,11 +435,11 @@ fun SeeAllCard(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.u
 }
 
 /** How far an app's glow reaches; app rows keep this much room above and below so it isn't cut off. */
-internal val APP_GLOW_ELEVATION = 12.dp
+internal val TILE_GLOW_ELEVATION = 24.dp
 
 /** A row's or grid's room above and below its cards: enough for Tile glow when it is on. */
 @Composable internal fun glowRoom(default: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
-    if (LocalAppFocusGlow.current) maxOf(default, 18.dp) else default
+    if (LocalAppFocusGlow.current) maxOf(default, TILE_GLOW_ELEVATION + 6.dp) else default
 
 /** How many cards fit across a row or grid, so rows show enough titles on any screen. */
 object CardSizes {
