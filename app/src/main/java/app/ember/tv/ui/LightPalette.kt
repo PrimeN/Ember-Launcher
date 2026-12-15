@@ -29,9 +29,9 @@ import kotlinx.coroutines.sync.withPermit
 
 internal val LocalLightTint = staticCompositionLocalOf { Color(0xFFBFD4FF) }
 
-private data class PaletteKey(val profile: String, val revision: Long, val source: String)
+internal data class PaletteKey(val profile: String, val revision: Long, val source: String)
 
-private object LightPalettes {
+internal object LightPalettes {
     private val colors = object : LinkedHashMap<PaletteKey, Color>(64, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PaletteKey, Color>?) = size > 400
     }
@@ -43,16 +43,16 @@ private object LightPalettes {
 
     fun cached(key: PaletteKey?): Color? = synchronized(colors) { colors[key] }
 
-    suspend fun warm(context: Context, key: PaletteKey, displayed: Bitmap, source: String): Color? {
+    suspend fun warm(key: PaletteKey, displayed: Bitmap): Color? {
         if (!warmWorker.tryAcquire()) return null
         return try {
-            resolve(context, key, displayed, source)
+            resolve(key, displayed) { null }
         } finally {
             warmWorker.release()
         }
     }
 
-    suspend fun resolve(context: Context, key: PaletteKey, displayed: Bitmap?, source: String): Color? {
+    suspend fun resolve(key: PaletteKey, displayed: Bitmap?, fallback: suspend () -> Color?): Color? {
         cached(key)?.let { return it }
         val flight = synchronized(flights) {
             cached(key)?.let { return it }
@@ -60,7 +60,7 @@ private object LightPalettes {
                 Flight(scope.async(start = CoroutineStart.LAZY) {
                     workers.withPermit {
                         if (RuntimeBudgets.pressured || ArtworkCaches.revision.value != key.revision) return@withPermit null
-                        val image = if (displayed != null) paletteFromBitmap(displayed) else loadPalette(context, source)
+                        val image = if (displayed != null) paletteFromBitmap(displayed) else fallback()
                         ensureActive()
                         if (image != null && ArtworkCaches.revision.value == key.revision) {
                             synchronized(colors) { colors[key] = image }
@@ -125,8 +125,11 @@ internal fun rememberLightPalette(
     val latestFocus by rememberUpdatedState(focused)
     var color by remember(paletteKey, base) { mutableStateOf(LightPalettes.cached(paletteKey) ?: base) }
 
-    LaunchedEffect(paletteKey, enabled, bitmap, displayed != null) {
-        if (!enabled || paletteKey == null) return@LaunchedEffect
+    // A software fallback belongs to the current focus. An already decoded bitmap can warm
+    // independently while the tile remains composed.
+    val fallbackFocused = focused.takeIf { bitmap == null }
+    LaunchedEffect(paletteKey, enabled, bitmap, displayed != null, fallbackFocused) {
+        if (!enabled || paletteKey == null || fallbackFocused == false) return@LaunchedEffect
         LightPalettes.cached(paletteKey)?.let { color = it; return@LaunchedEffect }
         val source = if (displayed == null && paletteKey.source.startsWith("http"))
             cardArt(paletteKey.source, true, uhd = false) else paletteKey.source
@@ -134,15 +137,12 @@ internal fun rememberLightPalette(
             kotlinx.coroutines.withTimeoutOrNull(600) { snapshotFlow { latestFocus }.first { it } }
             if (!latestFocus) {
                 // A single warm job leaves a worker available for the tile that owns focus.
-                LightPalettes.warm(context, paletteKey, bitmap, source)?.let { color = it; return@LaunchedEffect }
+                LightPalettes.warm(paletteKey, bitmap)?.let { color = it; return@LaunchedEffect }
             }
         }
-        if (!latestFocus) snapshotFlow { latestFocus }.first { it }
-        if (bitmap == null) {
-            delay(80)
-            if (!latestFocus) snapshotFlow { latestFocus }.first { it }
-        }
-        LightPalettes.resolve(context, paletteKey, bitmap, source)?.let { color = it }
+        if (bitmap != null && !latestFocus) snapshotFlow { latestFocus }.first { it }
+        if (bitmap == null) delay(80)
+        LightPalettes.resolve(paletteKey, bitmap) { loadPalette(context, source) }?.let { color = it }
     }
     return if (enabled) color else base
 }

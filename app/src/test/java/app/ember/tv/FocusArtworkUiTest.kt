@@ -28,6 +28,11 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.request.Options
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -108,38 +113,63 @@ class FocusArtworkUiTest {
         }
     }
 
-    @Test fun glowPaletteUsesTheDecodedTileWithoutAnotherImageRequest() {
+    @Test fun glowPaletteUsesTheDecodedTileWithoutAnotherImageRequest() = runBlocking {
         val tile = image(android.graphics.Color.BLUE)
         val expected = requireNotNull(paletteFromBitmap(tile.bitmap))
         val attempts = AtomicInteger()
-        load = { attempts.incrementAndGet(); tile }
-        val shown = AtomicReference<Color>()
-        compose.setContent {
-            val color = rememberLightPalette("fixture://decoded-glow", true, Color.Black, tile)
-            SideEffect { shown.set(color) }
-        }
-        compose.waitUntil(5_000) { shown.get() == expected }
+        val key = paletteKey("fixture://decoded-glow")
+
+        assertEquals(expected, LightPalettes.resolve(key, tile.bitmap) { attempts.incrementAndGet(); expected })
         assertEquals(0, attempts.get())
         assertFalse(tile.bitmap.isRecycled)
     }
 
-    @Test fun tilesWaitingForTheSamePaletteShareOneFallbackRequest() {
+    @Test fun tilesWaitingForTheSamePaletteShareOneFallbackRequest() = runBlocking {
         val tile = image(android.graphics.Color.RED)
         val expected = requireNotNull(paletteFromBitmap(tile.bitmap))
+        val key = paletteKey("fixture://shared-glow")
         val attempts = AtomicInteger()
+        val loading = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
-        load = { attempts.incrementAndGet(); finish.await(); tile }
-        val shown = AtomicReference<List<Color>>()
-        compose.setContent {
-            val first = rememberLightPalette("fixture://shared-glow", true, Color.Black)
-            val second = rememberLightPalette("fixture://shared-glow", true, Color.Black)
-            SideEffect { shown.set(listOf(first, second)) }
+        val request: suspend () -> Color? = {
+            attempts.incrementAndGet()
+            loading.complete(Unit)
+            finish.await()
+            expected
         }
-        compose.waitUntil(5_000) { attempts.get() > 0 }
+
+        val first = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            LightPalettes.resolve(key, null, request)
+        }
+        val second = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            LightPalettes.resolve(key, null, request)
+        }
+        withTimeout(5_000) { loading.await() }
         finish.complete(Unit)
-        compose.waitUntil(5_000) { shown.get() == listOf(expected, expected) }
+        assertEquals(expected, first.await())
+        assertEquals(expected, second.await())
         assertEquals(1, attempts.get())
     }
+
+    @Test fun abandoningTheLastPaletteSubscriberCancelsItsFallback() = runBlocking {
+        val loading = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val key = paletteKey("fixture://abandoned-glow")
+        val subscriber = async {
+            LightPalettes.resolve(key, null) {
+                loading.complete(Unit)
+                try { awaitCancellation() }
+                finally { cancelled.complete(Unit) }
+            }
+        }
+        withTimeout(5_000) { loading.await() }
+        subscriber.cancelAndJoin()
+        withTimeout(5_000) { cancelled.await() }
+        assertTrue(subscriber.isCancelled)
+    }
+
+    private fun paletteKey(source: String) =
+        PaletteKey("test", app.ember.tv.data.ArtworkCaches.revision.value, source)
 
     @Test fun failedServerBackdropFallsBackToPosterAndKeepsDayColoursVibrant() {
         val poster=image(android.graphics.Color.BLUE)
