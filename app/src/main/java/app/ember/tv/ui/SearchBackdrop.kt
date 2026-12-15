@@ -47,7 +47,9 @@ internal fun SearchBackdrop(modifier: Modifier = Modifier) {
         val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
         androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection,
             androidx.compose.ui.graphics.Canvas(picture), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
-            scale(.5f, .5f, Offset.Zero) { drawRect(main); drawRect(far); drawRect(haze); drawRect(floor) }
+            // #787: each gradient covers the whole page (in page coordinates), then the half scale fits it to the picture.
+            val full = this@drawWithCache.size
+            scale(.5f, .5f, Offset.Zero) { drawRect(main, size = full); drawRect(far, size = full); drawRect(haze, size = full); drawRect(floor, size = full) }
         }
         onDrawBehind {
             drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
