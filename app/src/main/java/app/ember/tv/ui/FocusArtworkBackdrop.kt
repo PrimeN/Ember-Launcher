@@ -48,6 +48,12 @@ internal fun FocusArtworkBackdrop(tile:FocusTile,preview:FocusTileImage?) {
             shown = ReadyArtwork(null, drawable, viewport = viewport,
                 source = privateSource ?: loadedSource ?: preview?.key ?: tile.artwork ?: tile.poster)
             sink(shown)
+        } else if (shown.drawable != null) {
+            // #790: the previous title's picture bridges the wait, but not for good: a title with no picture (or one
+            // that fails) goes back to the tinted background after a second.
+            kotlinx.coroutines.delay(1_000)
+            shown = ReadyArtwork(null, null)
+            sink(shown)
         }
     }
     Box(Modifier.fillMaxSize().onGloballyPositioned {coordinates->

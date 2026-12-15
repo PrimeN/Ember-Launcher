@@ -307,6 +307,8 @@ internal object AppChoices {
                         if (n.text.isNotBlank()) Text(n.text, color = Mute, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(label(n.pkg) + " · " + app.ember.tv.data.DisplayDates.time(n.postedAt), color = Mute, fontSize = 12.sp, maxLines = 1)
                     }
+                    // #793: one press to open, as before, with Details beside it.
+                    Chip("Open") { open(n) }
                     Chip("Details", modifier = Modifier.focusRequester(detailsFocus).focusKeeperItem(keeper, n.key, index)) {
                         wasOpened.value = true
                         selected = n.key

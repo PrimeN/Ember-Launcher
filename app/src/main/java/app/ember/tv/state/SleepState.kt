@@ -20,6 +20,8 @@ class SleepState(
     var sleepMinutes by mutableIntStateOf(0); private set
     var sleepLeftText by mutableStateOf<String?>(null); private set
     var paused by mutableStateOf(false); private set
+    /** #792: whole minutes left on a running or paused timer (after any added minutes); null when off. */
+    var minutesLeft by mutableStateOf<Int?>(null); private set
     private var deadline = 0L
     private var pausedRemaining = 0L
     private var sleepJob: Job? = null
@@ -31,6 +33,7 @@ class SleepState(
         sleepJob?.cancel()
         sleepMinutes = minutes.coerceAtLeast(0)
         sleepLeftText = null
+        minutesLeft = null
         paused = false
         pausedRemaining = 0
         deadline = 0
@@ -78,6 +81,7 @@ class SleepState(
             ensureActive()
             sleepMinutes = 0
             sleepLeftText = null
+            minutesLeft = null
             deadline = 0
             onSleep()
         }
@@ -85,6 +89,7 @@ class SleepState(
 
     private fun updateText(remaining: Long) {
         val minutes = (remaining + 59_999) / 60_000
+        minutesLeft = minutes.toInt()
         sleepLeftText = if (paused) "Paused · $minutes min left"
             else "Sleeping in $minutes min. Stops what is playing and starts the screensaver."
     }

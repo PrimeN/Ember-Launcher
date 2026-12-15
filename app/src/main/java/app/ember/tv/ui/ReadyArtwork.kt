@@ -25,9 +25,20 @@ import kotlinx.coroutines.awaitAll
 
 data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null, val requestSize: Pair<Int, Int>? = null)
 
+/**
+ * #788: the hero's measured size, per height fraction, so the banners fetched ahead ask for exactly the picture the
+ * hero will show (the image cache keys on size), and a hero shown again starts at its measured size, not the estimate.
+ */
+internal object HeroMeasure {
+    private val sizes = androidx.compose.runtime.mutableStateMapOf<Float, IntSize>()
+    fun record(fraction: Float, size: IntSize) { if (size.width > 0 && size.height > 0 && sizes[fraction] != size) sizes[fraction] = size }
+    fun of(fraction: Float): IntSize? = sizes[fraction]
+}
+
 @Composable
 private fun heroSize(options: RenderOptions, heightFraction: Float, measured: IntSize = IntSize.Zero): Pair<Int, Int> {
-    if (measured.width > 0 && measured.height > 0) return options.heroSize(measured.width, measured.height)
+    val known = measured.takeIf { it.width > 0 && it.height > 0 } ?: HeroMeasure.of(heightFraction)
+    if (known != null) return options.heroSize(known.width, known.height)
     val view=LocalView.current
     // Before the first layout the view has no size yet; the window's size (pixels) stands in.
     val window=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize

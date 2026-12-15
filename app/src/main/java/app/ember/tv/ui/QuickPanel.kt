@@ -193,7 +193,12 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
 
                         // ---- sleep timer: its name inside the slider, left of the value ----
                         // #213: a slider instead of five buttons.
-                        StepSlider(stringResource(R.string.ui_sleep_timer), listOf(0, 15, 30, 45, 60, 90, 120), vm.sleep.sleepMinutes, { m -> if (m == 0) "Off" else "$m min" },
+                        StepSlider(stringResource(R.string.ui_sleep_timer), listOf(0, 15, 30, 45, 60, 90, 120), vm.sleep.sleepMinutes, { m -> when {
+                                m == 0 -> "Off"
+                                // #792: the running timer's value says what's left, added minutes included.
+                                m == vm.sleep.sleepMinutes && vm.sleep.minutesLeft != null -> "${vm.sleep.minutesLeft} min left"
+                                else -> "$m min"
+                            } },
                             // #479: the tiles' own colour and width, so it sits in line with them.
                             Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp), width = androidx.compose.ui.unit.Dp.Unspecified,
                             container = quickTileFill(FloatingPanelStyle.background)) { vm.sleep.setSleepTimer(it) }

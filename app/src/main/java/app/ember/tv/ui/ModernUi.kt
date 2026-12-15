@@ -182,6 +182,7 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
         .onGloballyPositioned {coordinates->
         val position=coordinates.positionInRoot()
         artworkBounds = coordinates.size
+        HeroMeasure.record(heightFraction, coordinates.size) // #788
         viewport=HeroViewport(position.x,position.y,coordinates.size.width.toFloat(),coordinates.size.height.toFloat())
     }) {
         if(art.drawable==null)Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Panel,PanelHi))))

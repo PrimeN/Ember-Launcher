@@ -87,6 +87,8 @@ internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifi
                 }
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to page, .36f to page,
                     .6f to page.copy(alpha = .55f), .8f to Color.Transparent)))
+                // #789: the art fades into the page at its bottom edge, rather than stopping in a line above the rows.
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.7f to Color.Transparent, 1f to page)))
             }
         }
     }

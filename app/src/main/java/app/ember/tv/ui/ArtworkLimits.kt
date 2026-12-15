@@ -39,8 +39,8 @@ internal object ArtworkStorageBudget {
         circle && pixels <= 320 -> 320
         circle -> 480
         constrained || pixels <= 480 -> 480
-        pixels <= 640 -> 640
-        else -> 768
+        // #791: no larger than 640 px, so the cache still holds about 35 banners even on big tiles.
+        else -> 640
     }
 
     fun appRaster(width: Int, height: Int, limit: Int, scalable: Boolean, square: Boolean): Pair<Int, Int> {
