@@ -992,7 +992,7 @@ internal fun QrCode(text: String, size: androidx.compose.ui.unit.Dp) {
         if (matrix != null) {
             // The modules are built into one path per size, not drawn as thousands of rects on every draw.
             Box(Modifier.fillMaxSize().drawWithCache {
-                val cell = size.width / matrix.width
+                val cell = this.size.width / matrix.width
                 val path = androidx.compose.ui.graphics.Path()
                 for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
                     if (matrix.get(x, y)) path.addRect(androidx.compose.ui.geometry.Rect(x * cell, y * cell, x * cell + cell + 0.5f, y * cell + cell + 0.5f))
