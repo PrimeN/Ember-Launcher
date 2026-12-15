@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import androidx.compose.ui.graphics.drawscope.scale
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,8 +41,17 @@ internal fun SearchBackdrop(modifier: Modifier = Modifier) {
             center = Offset(size.width * .62f, size.height * .38f), radius = reach * .42f)
         // Settles into the page colour at the bottom so the last row of results stays calm.
         val floor = Brush.verticalGradient(0f to Color.Transparent, .72f to Color.Transparent, 1f to base.copy(alpha = .50f))
+        // #764 (after NuvioTVLauncher): the four full-screen gradients are painted once into a half-size picture and
+        // that picture is copied each frame, instead of being worked out again behind every focus move and scroll.
+        val w = (size.width / 2f).toInt().coerceAtLeast(1); val h = (size.height / 2f).toInt().coerceAtLeast(1)
+        val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection,
+            androidx.compose.ui.graphics.Canvas(picture), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
+            scale(.5f, .5f, Offset.Zero) { drawRect(main); drawRect(far); drawRect(haze); drawRect(floor) }
+        }
         onDrawBehind {
-            drawRect(main); drawRect(far); drawRect(haze); drawRect(floor)
+            drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
         }
     })
 }

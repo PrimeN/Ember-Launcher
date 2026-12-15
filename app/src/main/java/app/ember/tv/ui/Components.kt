@@ -122,6 +122,8 @@ fun Focusable(
     // #417: only a focused card samples its artwork (a 32 px copy, cached), so rows cost nothing extra.
     val titleColours=LocalTitleFocusColours.current
     val tileGlow=LocalAppFocusGlow.current
+    // #761: worked out ahead while the card sits on screen, so focus finds it ready.
+    if(card && tintArt!=null && (titleColours || tileGlow)) PrefetchLightPalette(tintArt, !cardFocused)
     val sampled=if(card && tintArt!=null && cardFocused && (titleColours || tileGlow))
         rememberLightPalette(tintArt,true,Ring).let(::focusTint) else null
     val titleTint=sampled.takeIf { titleColours }

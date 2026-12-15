@@ -331,7 +331,11 @@ private fun RootContent(
             }
     }
     // Kept here so Home returns to the same place after a title screen closes.
-    val homeState = rememberLazyListState()
+    // #763 (after NuvioTVLauncher): rows half a screen above and below stay built, so the first move down from the
+    // top doesn't build the whole next row in the frame the scroll starts.
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    val homeState = rememberLazyListState(cacheWindow = remember {
+        androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(aheadFraction = .5f, behindFraction = .5f) })
     val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     val d = vm.details

@@ -120,9 +120,11 @@ internal fun Modifier.focusBackdrop(binding: FocusTileBinding) = onFocusChanged 
 
 /** Colors only: bounded cache holds at most 128 integers, never full-size bitmaps. */
 private object FocusColors {
+    // #761: colours are a few bytes each; keeping more means going back along a row never works one out again.
     private val colors = object : LinkedHashMap<String, Int>(128, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 128
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 400
     }
+    fun cached(key: String): Int? = synchronized(colors) { colors[key] }
     suspend fun resolve(key: String, drawable: Drawable): Int? = withContext(Dispatchers.Default) {
         synchronized(colors) { colors[key] }?.let { return@withContext it }
         val small = runCatching {
@@ -182,10 +184,12 @@ private object FocusColors {
         // Clear previous hero sampling when displaying a gradient or a new optional backdrop.
         sink(ReadyArtwork(null, null))
         if (mode == FocusBackground.OFF) { color = null; artwork = null; settled = selection; return@LaunchedEffect }
-        delay(180)
+        val colorKey = image?.let { "${tile.kind}:${tile.id}:${it.key}" }
+        // #761: a colour already worked out shows at once; only a new one waits for focus to settle.
+        if (!(mode == FocusBackground.COLORS && colorKey != null && FocusColors.cached(colorKey) != null)) delay(180)
         // Retain the previous settled tint during scrolling rather than flashing grey between tiles.
-        color = if (mode == FocusBackground.COLORS && image != null)
-            FocusColors.resolve("${tile.kind}:${tile.id}:${image.key}", image.drawable) else null
+        color = if (mode == FocusBackground.COLORS && image != null && colorKey != null)
+            FocusColors.resolve(colorKey, image.drawable) else null
         artwork = tile.takeIf { mode == FocusBackground.ARTWORK }
         settled = selection
     }

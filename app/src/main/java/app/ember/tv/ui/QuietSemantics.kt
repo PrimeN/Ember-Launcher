@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.compose.runtime.getValue
 
 /**
  * #755 (after Nuvio Arc): any switched-on accessibility service makes Compose keep its description of the screen up
@@ -82,4 +84,14 @@ internal fun rememberQuietSemantics(): State<Boolean> {
         }
     }
     return state
+}
+
+/**
+ * #766 (after NuvioTVLauncher): Ember is the app in front. Work that only matters on screen (hero banners turning,
+ * Live TV's minute tick) waits while another app is in front, instead of loading artwork behind a film.
+ */
+@Composable
+internal fun rememberInFront(): Boolean {
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return state.isAtLeast(Lifecycle.State.RESUMED)
 }

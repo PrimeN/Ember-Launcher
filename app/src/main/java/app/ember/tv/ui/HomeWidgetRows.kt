@@ -151,8 +151,9 @@ internal fun WidgetHero(id: String, items: List<Meta>, height: Dp, isSaved: (Met
     val meta = items[safe]
     val sideNav = LocalSideNavigation.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    LaunchedEffect(items, focused, safe, rotating, reduceMotion) {
-        if (items.size > 1 && !focused && rotating && !reduceMotion) { delay(9000); index = HeroBanner.next(safe, items.size) }
+    val inFront = rememberInFront() // #766
+    LaunchedEffect(items, focused, safe, rotating, reduceMotion, inFront) {
+        if (inFront && items.size > 1 && !focused && rotating && !reduceMotion) { delay(9000); index = HeroBanner.next(safe, items.size) }
     }
     CompositionLocalProvider(LocalNight provides true) {
     MaterialTheme(typography = app.ember.tv.ui.EmberTypography, colorScheme = emberColorScheme(LocalAccentIndex.current, false, Ui.isOled)) {
@@ -288,8 +289,9 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     val actions = LocalTitleActions.current
     val sideNav = LocalSideNavigation.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    LaunchedEffect(items, focused, safe, rotating, reduceMotion) {
-        if (items.size > 1 && !focused && rotating && !reduceMotion) { delay(8000); index = HeroBanner.next(safe, items.size) }
+    val inFront = rememberInFront() // #766
+    LaunchedEffect(items, focused, safe, rotating, reduceMotion, inFront) {
+        if (inFront && items.size > 1 && !focused && rotating && !reduceMotion) { delay(8000); index = HeroBanner.next(safe, items.size) }
     }
     CompositionLocalProvider(LocalNight provides true) {
         Focusable(

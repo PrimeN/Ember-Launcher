@@ -28,10 +28,13 @@ internal class WeightedArtworkCache<K:Any,V:Any>(private val maxBytes:Int,privat
 internal object ArtworkStorageBudget {
     private const val MIB=1024L*1024
     fun disk(available:Long)=if(available<=0)128*MIB else (available/20).coerceIn(16*MIB,512*MIB)
-    fun apps(heapMb:Int,lowRam:Boolean)=if(lowRam)4*1024*1024 else (heapMb.toLong()*1024*1024/32).coerceIn(4*MIB,12*MIB).toInt()
+    // #765 (after NuvioTVLauncher): 12 MB held about 13 banners, so with a couple of dozen apps the row, the Apps page
+    // and the menu pushed each other's pictures out and every visit drew them again. Now up to 24 MB, and banners at
+    // the size tiles show them (480 px), which holds about 45.
+    fun apps(heapMb:Int,lowRam:Boolean)=if(lowRam)6*1024*1024 else (heapMb.toLong()*1024*1024/16).coerceIn(6*MIB,24*MIB).toInt()
     fun banner(width:Int,height:Int):Pair<Int,Int> {
         val w=width.takeIf {it>0} ?: 320;val h=height.takeIf {it>0} ?: 180
-        val scale=minOf(1.0,640.0/maxOf(w,h))
+        val scale=minOf(1.0,480.0/maxOf(w,h))
         return (w*scale).toInt().coerceAtLeast(1) to (h*scale).toInt().coerceAtLeast(1)
     }
 }

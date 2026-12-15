@@ -108,11 +108,11 @@ class EfficiencyEnhancementsTest {
     }
     @Test fun bannerRasterizationIsBoundedAspectPreservingAndDoesNotUpscale() {
         assertEquals(320 to 180,ArtworkStorageBudget.banner(0,0))
-        assertEquals(640 to 360,ArtworkStorageBudget.banner(3840,2160))
+        assertEquals(480 to 270,ArtworkStorageBudget.banner(3840,2160)) // #765
         assertEquals(160 to 90,ArtworkStorageBudget.banner(160,90))
         for(size in listOf(99999 to 1,1 to 99999,Int.MAX_VALUE to Int.MAX_VALUE,-1 to -8,900 to 1300)) {
             val result=ArtworkStorageBudget.banner(size.first,size.second)
-            assertTrue(result.first in 1..640);assertTrue(result.second in 1..640)
+            assertTrue(result.first in 1..480);assertTrue(result.second in 1..480)
         }
     }
     @Test fun artworkCacheBudgetsAreBoundedForSmallUnknownAndLargeDevices() {
@@ -121,10 +121,11 @@ class EfficiencyEnhancementsTest {
         assertEquals(16*mib,ArtworkStorageBudget.disk(100*mib))
         assertEquals(100*mib,ArtworkStorageBudget.disk(2000*mib))
         assertEquals(512*mib,ArtworkStorageBudget.disk(Long.MAX_VALUE))
-        assertEquals(4*mib,ArtworkStorageBudget.apps(1024,true).toLong())
-        assertEquals(4*mib,ArtworkStorageBudget.apps(0,false).toLong())
-        assertEquals(8*mib,ArtworkStorageBudget.apps(256,false).toLong())
-        assertEquals(12*mib,ArtworkStorageBudget.apps(Int.MAX_VALUE,false).toLong())
+        // #765
+        assertEquals(6*mib,ArtworkStorageBudget.apps(1024,true).toLong())
+        assertEquals(6*mib,ArtworkStorageBudget.apps(0,false).toLong())
+        assertEquals(16*mib,ArtworkStorageBudget.apps(256,false).toLong())
+        assertEquals(24*mib,ArtworkStorageBudget.apps(Int.MAX_VALUE,false).toLong())
     }
     @Test fun highQualityHeroesCanUseGraphicsBitmapsOnlyWithoutPixelConsumers() {
         val c=CustomPerformance(heroAnalysis=false,colorAnalysis=false)

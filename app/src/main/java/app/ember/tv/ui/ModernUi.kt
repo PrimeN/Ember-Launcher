@@ -102,8 +102,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.draw.blur
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -172,11 +170,8 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
     // whatever lies below (the page colour, theme glow or tile colours) instead of ending in a line.
     val fadeFrom = HeroFade.start(Ui.isDay && !LocalNight.current)
     Box(Modifier.fillMaxWidth().fillMaxHeight(heightFraction.coerceIn(.5f,1f)).alpha(a)
-        // #673: in four steps rather than every scroll frame; #679: none on the Lighter setting.
-        .then(LocalRenderOptions.current.let { o ->
-            val step = (blur * 4f).roundToInt() / 4f
-            if (step > 0f && !o.lowPower && !o.solidSurfaces) Modifier.blur((28f * step).dp) else Modifier
-        })
+        // #762 (after NuvioTVLauncher): no live full-screen blur, which a TV box's graphics chip redraws every frame
+        // of the fade and the scroll; the glass view fades in the ready-blurred copy of this picture instead.
         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -192,6 +187,14 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
         // Metadata/logo refreshes do not restart it.
         HeroPictureFade(art.drawable to art.focus, crossfade = duration > 0, key = { it.first }) { layer ->
             FramedHeroImage(ReadyArtwork(null,layer.first,layer.second),Modifier.fillMaxSize())
+        }
+        // #762: the blurred copy the glass already uses, faded in over the picture (no blur on Lighter boxes).
+        val options = LocalRenderOptions.current
+        val blurred = LocalGlassBitmap.current.takeIf { LocalGlassPreblurred.current && !options.lowPower && !options.solidSurfaces }
+        if (blur > 0f && blurred != null) {
+            val image = remember(blurred) { blurred.asImageBitmap() }
+            androidx.compose.foundation.Image(image, null, Modifier.fillMaxSize().graphicsLayer { alpha = blur.coerceIn(0f, 1f) },
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         HeroArtworkShade(backgroundColor,shade,joinPage=false)
     }
@@ -429,8 +432,9 @@ internal fun ModernHero(
     }
     val saveFocus = remember { FocusRequester() }
     val safe = HeroBanner.index(index, items.size)
-    LaunchedEffect(items, focused, safe, rotating, reduceMotion, presented?.mediaKey()) {
-        if (items.size > 1 && !focused && rotating && !reduceMotion && (presented == null || presented.mediaKey() == items[safe].mediaKey())) {
+    val inFront = rememberInFront() // #766
+    LaunchedEffect(items, focused, safe, rotating, reduceMotion, presented?.mediaKey(), inFront) {
+        if (inFront && items.size > 1 && !focused && rotating && !reduceMotion && (presented == null || presented.mediaKey() == items[safe].mediaKey())) {
             delay(8000)
             onIndex(HeroBanner.next(safe, items.size))
         }
