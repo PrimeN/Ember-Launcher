@@ -87,7 +87,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.animateContentSize
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
@@ -98,6 +97,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
@@ -176,15 +180,8 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
     // #142: the picture and its shading fade out to transparent at the bottom, so they blend into
     // whatever lies below (the page colour, theme glow or tile colours) instead of ending in a line.
     val fadeFrom = HeroFade.start(Ui.isDay && !LocalNight.current)
-    Box(Modifier.fillMaxWidth().fillMaxHeight(heightFraction.coerceIn(.5f,1f)).alpha(a)
-        // #762 (after NuvioTVLauncher): no live full-screen blur, which a TV box's graphics chip redraws every frame
-        // of the fade and the scroll; the glass view fades in the ready-blurred copy of this picture instead.
-        .then(if (fade) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen } else Modifier)
-        .drawWithContent {
-            drawContent()
-            if (fade) drawRect(Brush.verticalGradient(0f to Color.Black, fadeFrom to Color.Black, 1f to Color.Transparent),
-                blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-        }
+    Box(Modifier.fillMaxWidth().fillMaxHeight(heightFraction.coerceIn(.5f, 1f))
+        .heroBottomFade(fade, fadeFrom) { a }
         .onGloballyPositioned {coordinates->
         val position=coordinates.positionInRoot()
         artworkBounds = coordinates.size
@@ -204,6 +201,38 @@ fun ModernBackdrop(meta: Meta?, dim: Float, backgroundColor: Color = Ink, height
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         }
         HeroArtworkShade(backgroundColor,shade,joinPage=false)
+    }
+}
+
+/** Keep the opaque part on the main canvas and composite only the band that fades out. */
+internal fun Modifier.heroBottomFade(fade: Boolean, start: Float, opacity: () -> Float): Modifier = drawWithCache {
+    val bounds = Rect(0f, 0f, size.width, size.height)
+    val split = (size.height * start).toInt().toFloat()
+    val band = Rect(0f, split, size.width, size.height)
+    val mask = Brush.verticalGradient(0f to Color.Black, start to Color.Black, 1f to Color.Transparent)
+    val paint = Paint()
+    onDrawWithContent {
+        val alpha = opacity()
+        if (alpha >= 1f) {
+            if (!fade) drawContent()
+            else {
+                clipRect(bottom = split) { this@onDrawWithContent.drawContent() }
+                clipRect(top = split) {
+                    drawContext.canvas.withSaveLayer(band, paint) {
+                        this@onDrawWithContent.drawContent()
+                        drawRect(mask, blendMode = BlendMode.DstIn)
+                    }
+                }
+            }
+        } else if (alpha > 0f) {
+            // Applying dim to the whole group keeps overlapping artwork and shade at the same opacity.
+            paint.alpha = alpha
+            drawContext.canvas.withSaveLayer(bounds, paint) {
+                this@onDrawWithContent.drawContent()
+                if (fade) drawRect(mask, blendMode = BlendMode.DstIn)
+            }
+            paint.alpha = 1f
+        }
     }
 }
 

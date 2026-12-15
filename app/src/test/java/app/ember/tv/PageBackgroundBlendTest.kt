@@ -6,6 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -60,6 +65,46 @@ class PageBackgroundBlendTest {
         val middle=image.getPixel(480,(540*.25f).toInt())
         assertTrue("higher up the hero is still drawn",android.graphics.Color.red(middle)<200)
         assertTrue(HeroFade.start(day=false)<HeroFade.start(day=true))
+    }
+
+    @Test fun boundedHeroBandMatchesTheWholeLayerMaskAtBothOpacities() {
+        val start = .58f
+        val image = scene(0) {
+            Column(Modifier.fillMaxSize().background(Color.Red)) {
+                for (opacity in listOf(1f, .35f)) {
+                    Row {
+                        Box(Modifier.size(480.dp, 270.dp).heroBottomFade(true, start) { opacity }) {
+                            MaskArtwork()
+                        }
+                        Box(Modifier.size(480.dp, 270.dp).graphicsLayer {
+                            alpha = opacity
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        }.drawWithContent {
+                            drawContent()
+                            drawRect(Brush.verticalGradient(0f to Color.Black, start to Color.Black, 1f to Color.Transparent),
+                                blendMode = BlendMode.DstIn)
+                        }) { MaskArtwork() }
+                    }
+                }
+            }
+        }
+        for (row in listOf(0, 270)) for (y in listOf(2, 130, 155, 156, 157, 220, 268)) {
+            for (x in listOf(25, 240)) {
+                val actual = image.getPixel(x, row + y)
+                val reference = image.getPixel(x + 480, row + y)
+                for (shift in listOf(0, 8, 16, 24)) {
+                    val diff = kotlin.math.abs((actual shr shift and 255) - (reference shr shift and 255))
+                    assertTrue("Color mismatch at ($x, ${row + y}) channel $shift: $diff", diff <= 2)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun MaskArtwork() {
+        Box(Modifier.fillMaxSize().background(Color.Blue)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(.3f).background(Color.Green.copy(alpha = .5f)))
+        }
     }
 
     @Test fun liveTvDrawsNoPageFillOverTheGlow() {
