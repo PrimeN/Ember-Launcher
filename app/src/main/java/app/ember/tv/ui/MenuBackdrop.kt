@@ -49,14 +49,14 @@ internal class MenuBackdropTarget(
     private val attributes: () -> WindowManager.LayoutParams,
     private val update: (WindowManager.LayoutParams) -> Unit,
 ) {
-    fun apply(active: Boolean, blur: Boolean, radius: Int) {
+    fun apply(active: Boolean, blur: Boolean, radius: Int, dimAmount: Float = FloatingPanelStyle.scrim.alpha) {
         runCatching {
             val params = attributes()
             val mask = WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
             val flags = (params.flags and mask.inv()) or
                 (if (active) WindowManager.LayoutParams.FLAG_DIM_BEHIND else 0) or
                 (if (active && blur && Build.VERSION.SDK_INT >= 31) WindowManager.LayoutParams.FLAG_BLUR_BEHIND else 0)
-            val dim = if (active) FloatingPanelStyle.scrim.alpha else 0f
+            val dim = if (active) dimAmount else 0f
             val pixels = if (active && blur) radius else 0
             if (params.flags != flags || params.dimAmount != dim ||
                 Build.VERSION.SDK_INT >= 31 && params.blurBehindRadius != pixels) {
@@ -76,13 +76,15 @@ internal class MenuBackdropLease(private val target: MenuBackdropTarget) {
     private var wanted = false
     private var allowed = false
     private var radius = 0
+    private var dimAmount = FloatingPanelStyle.scrim.alpha
     private var stopBlur: (() -> Unit)? = null
     private val release = MenuBackdrops.attach(target.host) { active = it; render() }
-    private fun render() { if (!closed) target.apply(active, wanted && allowed, radius) }
+    private fun render() { if (!closed) target.apply(active, wanted && allowed, radius, dimAmount) }
 
-    fun update(blur: Boolean, pixels: Int) {
+    fun update(blur: Boolean, pixels: Int, dimAmount: Float = FloatingPanelStyle.scrim.alpha) {
         if (closed) return
         radius = pixels.coerceAtLeast(0)
+        this.dimAmount = dimAmount
         val wants = blur && Build.VERSION.SDK_INT >= 31
         if (wanted != wants) {
             wanted = wants
@@ -127,7 +129,7 @@ private fun Context.menuHost(): Window? {
 }
 
 @Composable
-private fun MenuBackdrop(target: MenuBackdropTarget?) {
+private fun MenuBackdrop(target: MenuBackdropTarget?, dimAmount: Float = FloatingPanelStyle.scrim.alpha) {
     val blur = GlassPolicy.mode(LocalRenderOptions.current,Build.VERSION.SDK_INT,pressured=RuntimeBudgets.pressured) == GlassMode.LIQUID
     // Backdrop softness is independent of the compact menu's text/layout scale.
     val radius = (LocalView.current.resources.displayMetrics.density * 20).toInt().coerceAtLeast(1)
@@ -137,16 +139,16 @@ private fun MenuBackdrop(target: MenuBackdropTarget?) {
         lease = attached
         onDispose { attached?.close() }
     }
-    SideEffect { lease?.update(blur, radius) }
+    SideEffect { lease?.update(blur, radius, dimAmount) }
 }
 
 @Composable
-internal fun DialogBackdrop(window: Window?) {
+internal fun DialogBackdrop(window: Window?, dimAmount: Float) {
     val target = remember(window) { window?.let {
         MenuBackdropTarget(it.context.menuHost() ?: it, it.windowManager, it.context,
             { it.attributes }, { params -> it.attributes = params })
     } }
-    MenuBackdrop(target)
+    MenuBackdrop(target, dimAmount)
 }
 
 /** Popups are separate Android windows but do not expose a DialogWindowProvider. */

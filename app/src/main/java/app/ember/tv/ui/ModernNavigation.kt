@@ -182,6 +182,13 @@ fun ModernTopBar(
                 ) {
                     navigation.forEachIndexed { index, id -> key(id) {
                         val selected = activeTab == id
+                        val androidTvColors = usesAndroidTvNavigationColors
+                        var focused by remember { mutableStateOf(false) }
+                        val tabText = when {
+                            !androidTvColors -> androidx.compose.ui.graphics.Color.Unspecified
+                            focused -> ModernEmberColors.OnFocus
+                            else -> ModernEmberColors.NavigationIdleText
+                        }
                         Focusable(
                             onClick = { onTab(id) },
                             modifier = Modifier.height(42.dp)
@@ -193,9 +200,12 @@ fun ModernTopBar(
                                     if (openOnFocus) down = sceneFocus.content(tab)
                                 } else m }
                                 .semantics { this.selected = selected; role = Role.Tab }
+                                .onFocusChanged { focused = it.isFocused }
                                 .openNavigationTab(id, selected, enabled = openOnFocus) { onTab(id) },
                             radius = TvTokens.Shape.Pill,
-                            container = if (selected) WashHi else Color.Transparent,
+                            container = if (selected) {
+                                if (androidTvColors) ModernEmberColors.NavigationSelected else WashHi
+                            } else Color.Transparent,
                             focusedContainer = PillColor,
                             focusedContent = OnPillColor,
                             outline = false,
@@ -203,7 +213,7 @@ fun ModernTopBar(
                         ) {
                             if (id == NavTabs.SEARCH) {
                                 Box(Modifier.size(42.dp).semantics { contentDescription = "Search" }, contentAlignment = Alignment.Center) {
-                                    SearchGlyph(androidx.tv.material3.LocalContentColor.current)
+                                    SearchGlyph(if (tabText == Color.Unspecified) androidx.tv.material3.LocalContentColor.current else tabText)
                                 }
                             } else {
                                 // Surface places bare content at the top. Match the icon
@@ -212,7 +222,7 @@ fun ModernTopBar(
                                     contentAlignment = Alignment.Center) {
                                     Text(tabTitle(id),
                                         fontSize = TvTokens.Type.Navigation.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = Color.Unspecified, maxLines = 1, softWrap = false)
+                                        color = tabText, maxLines = 1, softWrap = false)
                                 }
                             }
                         }

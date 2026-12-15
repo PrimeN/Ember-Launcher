@@ -92,6 +92,7 @@ import androidx.compose.material.icons.automirrored.outlined.Input as IcInputIco
 fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, onReturn: Pair<String, () -> Unit>? = null) {
     if(!vm.settingsAllowed)return
     val context = LocalContext.current
+    val androidTvColors = isModernEmber && !isEmberX
     val accent = FloatingPanelStyle.accent
     val snapshot by rememberQuickPanelSnapshot()
     val firmwareMenus by rememberFirmwareShortcuts()
@@ -102,11 +103,12 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
     val info = snapshot?.info ?: QuickActions.Info("—", "", false, "Loading…", "Display", "Audio", emptyList())
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompactPanelContent {
-            DialogMotion()
+            DialogMotion(dimAmount = if (androidTvColors) AndroidTvDashboardColors.Scrim.alpha else FloatingPanelStyle.scrim.alpha)
             // A little smaller than the pages, so more fits in the panel.
             CompositionLocalProvider(
                 LocalFloating provides true,
-                LocalContentColor provides Color(0xFFE8EAED),
+                LocalAndroidTvDashboard provides androidTvColors,
+                LocalContentColor provides if (androidTvColors) AndroidTvDashboardColors.Text else Color(0xFFE8EAED),
             ) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().guardOpeningPress()) {
                     Column(
@@ -123,7 +125,7 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                         // ---- header: date and time on the left; Ember's and the TV's settings on the
                         // right (#59). No profile button (#206): profiles switch from the navbar's profile button. ----
                         Row(
-                            Modifier.fillMaxWidth().background(FloatingPanelStyle.header).padding(start = 26.dp, end = 22.dp, top = 24.dp, bottom = 20.dp),
+                            Modifier.fillMaxWidth().background(if (androidTvColors) AndroidTvDashboardColors.Panel else FloatingPanelStyle.header).padding(start = 26.dp, end = 22.dp, top = 24.dp, bottom = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -201,7 +203,7 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             } },
                             // #479: the tiles' own colour and width, so it sits in line with them.
                             Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 6.dp), width = androidx.compose.ui.unit.Dp.Unspecified,
-                            container = quickTileFill(FloatingPanelStyle.background)) { vm.sleep.setSleepTimer(it) }
+                            container = quickControlFill()) { vm.sleep.setSleepTimer(it) }
                         Text(
                             vm.sleep.sleepLeftText ?: "Minutes. Stops what is playing and starts the screensaver.",
                             fontSize = TvTokens.Type.Caption.sp,
@@ -279,11 +281,20 @@ private fun NotificationsDialog(vm: HomeViewModel, onOpened: () -> Unit, onClose
 /** A round button in the panel's header; its name is spoken, not shown (#64). */
 @Composable
 private fun HeaderButton(label: String, modifier: Modifier = Modifier, filled: Color? = null, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val dashboard = LocalAndroidTvDashboard.current
+    var focused by remember { mutableStateOf(false) }
     Focusable(onClick = onClick,
-        modifier = modifier.size(48.dp).semantics { contentDescription = label },
-        radius = TvTokens.Shape.Pill, container = filled ?: WashHi,
+        modifier = modifier.size(48.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+        radius = TvTokens.Shape.Pill, container = filled ?: if (dashboard) AndroidTvDashboardColors.Resting else WashHi,
         focusedContainer = filled ?: PillColor, focusedContent = OnPillColor, outline = filled != null, focusedScale = TvTokens.Focus.Round) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (dashboard && focused) {
+                CompositionLocalProvider(LocalContentColor provides AndroidTvDashboardColors.Text) {
+                    Box(Modifier.size(34.dp).background(AndroidTvDashboardColors.FocusedIcon, CircleShape),
+                        contentAlignment = Alignment.Center) { icon() }
+                }
+            } else icon()
+        }
     }
 }
 
@@ -301,14 +312,26 @@ internal fun quickTileFill(panel: Color, highlight: Color = Color.Transparent): 
     highlight.compositeOver(lerp(panel.copy(alpha = 1f), Color.Black, .28f))
 
 
+@Composable
+private fun quickControlFill(selected: Boolean = false): Color = if (LocalAndroidTvDashboard.current) {
+    if (selected) AndroidTvDashboardColors.Selected else AndroidTvDashboardColors.Resting
+} else quickTileFill(FloatingPanelStyle.background, if (selected) WashHi else Color.Transparent)
+
+@Composable
+private fun quickSecondaryText(focused: Boolean): Color = when {
+    !focused -> Mute
+    LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.FocusedMuted
+    else -> OnPillColor.copy(alpha = .75f)
+}
+
 /** The video you just left (#216): the panel's width, a third of the screen's height. */
 @Composable
 private fun ReturnTile(title: String, modifier: Modifier, onClick: () -> Unit) {
     // #230: a quarter of the earlier third of the screen, one line.
     val height = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() / 12 }.coerceAtLeast(44.dp)
     var focused by remember { mutableStateOf(false) }
-    val soft = if (focused) OnPillColor.copy(alpha = .75f) else Mute
-    val fill = quickTileFill(FloatingPanelStyle.background)
+    val soft = quickSecondaryText(focused)
+    val fill = quickControlFill()
     // #248: the grid sets the padding.
     Focusable(onClick = onClick, modifier = modifier.fillMaxWidth().height(height).onFocusChanged { focused = it.isFocused }.testTag("quick_return"),
         radius = TvTokens.Shape.Control, container = fill, focusedContainer = PillColor, focusedContent = OnPillColor, outline = false, focusedScale = TvTokens.Focus.None) {
@@ -336,15 +359,15 @@ private fun Tiles(tiles: List<Tile>, top: (@Composable () -> Unit)? = null) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { t ->
                     var focused by remember(t.title) {mutableStateOf(false)}
-                    val fill = quickTileFill(FloatingPanelStyle.background, if (t.highlight) WashHi else Color.Transparent)
+                    val fill = quickControlFill(t.highlight)
                     Focusable(onClick=t.onClick,
                         modifier=t.modifier.weight(1f).height(tileHeight).onFocusChanged {focused=it.isFocused},
                         radius=TvTokens.Shape.Control,container=fill,
                         focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
                         Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                            MaterialGlyph(t.icon,if(focused)OnPillColor else if(t.highlight)accent else Fg,22.dp)
+                            MaterialGlyph(t.icon,if(focused)OnPillColor else if(t.highlight && !LocalAndroidTvDashboard.current)accent else Fg,22.dp)
                             Text(t.title,fontSize=15.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            t.note?.let {Text(it,fontSize=12.sp,lineHeight=15.sp,color=if(focused)OnPillColor.copy(alpha=.75f) else Mute,maxLines=2,overflow=TextOverflow.Ellipsis)}
+                            t.note?.let {Text(it,fontSize=12.sp,lineHeight=15.sp,color=quickSecondaryText(focused),maxLines=2,overflow=TextOverflow.Ellipsis)}
                         }
                     }
                 }
@@ -362,7 +385,7 @@ private fun InfoLine(label: String, value: String) {
     Focusable(onClick={},modifier=Modifier.fillMaxWidth().onFocusChanged {focused=it.isFocused},radius=TvTokens.Shape.Card,
         container=Color.Transparent,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
         Row(Modifier.padding(horizontal=16.dp,vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text(label,fontSize=13.sp,color=if(focused)OnPillColor.copy(alpha=.75f) else Mute,modifier=Modifier.weight(.8f))
+            Text(label,fontSize=13.sp,color=quickSecondaryText(focused),modifier=Modifier.weight(.8f))
             Text(value,fontSize=13.sp,lineHeight=18.sp,modifier=Modifier.weight(1.4f))
         }
     }

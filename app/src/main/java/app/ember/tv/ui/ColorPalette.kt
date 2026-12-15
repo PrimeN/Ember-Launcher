@@ -9,29 +9,41 @@ import androidx.tv.material3.darkColorScheme
 import androidx.tv.material3.lightColorScheme
 import app.ember.tv.data.ColorThemes
 
-/**
- * The Android TV theme (stored as Modern Ember): Google TV's own system colours, sampled from its
- * Settings (#146, #150). A dark slate-navy page, rows and icon circles a step lighter, a near-white
- * focus pill with dark text, Google blue for what's chosen, and cool grey secondary text.
- */
+/** Home colors from the launcher resources and Ember's companion settings colors. */
 internal object ModernEmberColors {
-    val Background=Color(0xFF1F232C)
-    val Surface=Color(0xFF273041)
-    val SurfaceHi=Color(0xFF323C51)
-    val Focus=Color(0xFFE6EAED)
-    val OnFocus=Color(0xFF1F2328)
-    /** Google blue: radio buttons, switches, slider fills, what's chosen. */
-    val Blue=Color(0xFF5286EC)
-    /** The pale blue of a focused icon circle. */
-    val PaleBlue=Color(0xFFD2E1F8)
-    /** Secondary text; a touch lighter than Google's 9AA0A9 so it stays readable on the lighter rows. */
-    val Muted=Color(0xFFA3A9B2)
+    val Background = Color(0xFF0E0E0F)
+    val Surface = Color(0xFF273041)
+    val SurfaceHi = Color(0xFF323C51)
+    val Focus = Color(0xFFE8EAED)
+    val OnFocus = Background
+    val NavigationSelected = Color(0x1AE8EAED)
+    val NavigationIdleText = Color(0xB2E8EAED)
+    val Blue = Color(0xFF5286EC)
+    val PaleBlue = Color(0xFFD2E1F8)
+    val Muted = Color(0xFFA3A9B2)
     val OledSurface=Color(0xFF15181E)
+    val DayText = Color(0xFF1F2328)
     val DayBackground=Color(0xFFF1F3F7)
     val DaySurface=Color(0xFFE4E9F1)
     val DaySurfaceHi=Color(0xFFD4DCE9)
     val DayPrimary=Color(0xFF2E4A7D)
 }
+
+/** Dashboard colors from Google TV Home build 850127's inherited theme and state lists. */
+internal object AndroidTvDashboardColors {
+    val Panel = Color(0xFF131D23)
+    val Resting = Color(0x0ADFF3FF)
+    val Selected = Color(0x0FDFF3FF)
+    val Focus = Color(0xFFE4F3FF)
+    val OnFocus = Color(0xFF001222)
+    val Text = Color(0xFFE4F3FF)
+    val Muted = Color(0xFF989CA3)
+    val FocusedMuted = Color(0xFF445664)
+    val FocusedIcon = Color(0xFF004A77)
+    val Scrim = Color(0xCC000000)
+}
+
+internal val LocalAndroidTvDashboard = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /**
  * Ember, Blue, Green and Rose (#150): every colour role comes from the accent, not the TV library's
@@ -149,8 +161,8 @@ internal fun emberColorScheme(accentIndex:Int,day:Boolean,oled:Boolean):androidx
         secondaryContainer=Color(0xFFDCE4F2),onSecondaryContainer=Color(0xFF1D2A40),
         tertiary=Color(0xFF2559C4),onTertiary=Color.White,
         tertiaryContainer=Color(0xFFD8E4FB),onTertiaryContainer=Color(0xFF0F2A5C),
-        background=ModernEmberColors.DayBackground,onBackground=ModernEmberColors.OnFocus,
-        surface=ModernEmberColors.DaySurface,onSurface=ModernEmberColors.OnFocus,
+        background=ModernEmberColors.DayBackground,onBackground=ModernEmberColors.DayText,
+        surface=ModernEmberColors.DaySurface,onSurface=ModernEmberColors.DayText,
         surfaceVariant=ModernEmberColors.DaySurfaceHi,onSurfaceVariant=Color(0xFF46536B),
         border=Color(0xFF8592A8),borderVariant=Color(0xFFC3CCDA),
     ) else darkColorScheme(

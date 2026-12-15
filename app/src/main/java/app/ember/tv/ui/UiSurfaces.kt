@@ -44,6 +44,7 @@ internal object FloatingPanelStyle {
 @Composable
 internal fun Modifier.floatingPanelSurface():Modifier {
     val shape=RoundedCornerShape((if(isEmberX)EmberXLayout.Radius else TvTokens.Shape.Panel).dp)
+    if (LocalAndroidTvDashboard.current) return clip(shape).background(AndroidTvDashboardColors.Panel)
     return glassSurface(shape,panel=true)
 }
 

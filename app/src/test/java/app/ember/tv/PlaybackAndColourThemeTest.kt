@@ -165,10 +165,21 @@ class PlaybackAndColourThemeTest {
     }
 
     @Test fun androidTvFollowsGoogleTvsSystemColours() {
-        // #150: Google TV's slate navy (1F232C page, 273041 rows), not violet; near-white focus; Google blue for what's chosen.
+        // #802: Home and Dashboard use separate colors from the launcher resources.
         val c=emberColorScheme(ColorThemes.MODERN_EMBER,day=false,oled=false)
-        assertEquals(Color(0xFF1F232C),c.background)
-        for(panel in listOf(c.background,c.surface,c.surfaceVariant,c.primaryContainer,c.secondaryContainer)) {
+        assertEquals(Color(0xFF0E0E0F),c.background)
+        assertEquals(Color(0xFFE8EAED),c.primary)
+        assertEquals(Color(0xFF0E0E0F),c.onPrimary)
+        assertEquals(Color(0x1AE8EAED),ModernEmberColors.NavigationSelected)
+        assertEquals(Color(0xB2E8EAED),ModernEmberColors.NavigationIdleText)
+        assertEquals(Color(0xFF131D23),AndroidTvDashboardColors.Panel)
+        assertEquals(Color(0x0ADFF3FF),AndroidTvDashboardColors.Resting)
+        assertEquals(Color(0x0FDFF3FF),AndroidTvDashboardColors.Selected)
+        assertEquals(Color(0xFFE4F3FF),AndroidTvDashboardColors.Focus)
+        assertEquals(Color(0xFF001222),AndroidTvDashboardColors.OnFocus)
+        assertTrue(contrast(AndroidTvDashboardColors.FocusedMuted, AndroidTvDashboardColors.Focus) >= 4.5)
+        assertTrue(contrast(AndroidTvDashboardColors.Muted, AndroidTvDashboardColors.Panel) >= 4.5)
+        for(panel in listOf(c.surface,c.surfaceVariant,c.primaryContainer,c.secondaryContainer)) {
             val h=hsv(panel)
             assertTrue("navy, not purple: ${h[0]}",h[0] in 212f..228f)
             assertTrue("dark",h[2]<.36f)

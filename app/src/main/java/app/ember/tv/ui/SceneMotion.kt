@@ -26,12 +26,12 @@ import androidx.compose.ui.window.DialogWindowProvider
  * popup, on Android 12+ TVs that allow cross-window blur; it turns off again if the TV stops
  * allowing it (for example while a tunnelled video plays or in battery saving).
  */
-@Composable internal fun DialogMotion() {
+@Composable internal fun DialogMotion(dimAmount: Float = FloatingPanelStyle.scrim.alpha) {
     val enabled=PolishMotion.duration(TvTokens.Motion.Panel,LocalRenderOptions.current,LocalReduceMotion.current)>0
     val window=(LocalView.current.parent as? DialogWindowProvider)?.window
     DisposableEffect(window,enabled) {
         window?.setWindowAnimations(if(enabled)app.ember.tv.R.style.EmberPanelMotion else 0)
         onDispose { }
     }
-    DialogBackdrop(window)
+    DialogBackdrop(window, dimAmount)
 }

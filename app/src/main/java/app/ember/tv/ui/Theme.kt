@@ -146,6 +146,7 @@ internal fun glassTint(day: Boolean): Color = when {
 val Mute: Color
     @Composable @ReadOnlyComposable
     get() = when {
+        LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.Muted
         isEmberX -> EmberXColors.Secondary
         LocalSlate.current -> lerp(if (dayHere) Color(0xFF5B5F66) else Color(0xFFC8CCD4), MaterialTheme.colorScheme.primary, 0.18f)
         dayHere -> Color(0xFF5F6368)
@@ -158,6 +159,7 @@ val Mute: Color
 val Fg: Color
     @Composable @ReadOnlyComposable
     get() = when {
+        LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.Text
         isEmberX -> EmberXColors.Text
         dayHere -> Color(0xFF1F1F1F)
         else -> Color(0xFFE8EAED)
@@ -187,6 +189,7 @@ val AccentInk: Color
 val PillColor: Color
     @Composable @ReadOnlyComposable
     get() = when {
+        LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.Focus
         isEmberX -> Color.White
         isShadowEmber -> if(dayHere)ShadowEmberColors.DayPrimary else ShadowEmberColors.Focus
         isModernEmber -> if(dayHere)ModernEmberColors.DayPrimary else ModernEmberColors.Focus
@@ -197,10 +200,17 @@ val PillColor: Color
     }
 val OnPillColor: Color
     @Composable @ReadOnlyComposable
-    get() = readablePillText(PillColor)
+    get() = when {
+        LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.OnFocus
+        isModernEmber && !isEmberX && !dayHere -> ModernEmberColors.OnFocus
+        else -> readablePillText(PillColor)
+    }
 
 internal fun readablePillText(surface:Color):Color =
     if((surface.luminance()+.05f)/.05f >= 1.05f/(surface.luminance()+.05f))Color.Black else Color.White
+
+internal val usesAndroidTvNavigationColors: Boolean
+    @Composable @ReadOnlyComposable get() = isModernEmber && !isEmberX && !dayHere
 
 /** The modern focus outline. */
 val Ring: Color
