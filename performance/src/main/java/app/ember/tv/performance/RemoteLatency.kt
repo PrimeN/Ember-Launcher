@@ -7,10 +7,10 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -85,15 +85,45 @@ class RemoteLatency {
         return if (await(reached)) SystemClock.uptimeMillis() - started else null
     }
 
-    private fun focused(label: String): Boolean = device.hasObject(By.text(label).focused(true)) ||
-        device.hasObject(By.desc(label).focused(true))
+    // UiDevice selectors wait for the UI to become idle. Read the active accessibility
+    // tree directly so that wait is not included in every latency sample.
+    private fun focused(label: String): Boolean = withRoot { root ->
+        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return@withRoot false
+        try {
+            focused.matches(label)
+        } finally {
+            focused.recycle()
+        }
+    }
 
     private fun exists(label: String, requireAction: Boolean = false): Boolean =
-        listOf(By.text(label), By.desc(label)).any { selector ->
-            device.hasObject(selector.pkg(PACKAGE).apply {
-                if (requireAction) enabled(true).clickable(true)
-            })
+        withRoot { root -> root.containsLabel(label, requireAction) }
+
+    private fun withRoot(check: (AccessibilityNodeInfo) -> Boolean): Boolean {
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return false
+        try {
+            return root.packageName?.toString() == PACKAGE && check(root)
+        } finally {
+            root.recycle()
         }
+    }
+
+    private fun AccessibilityNodeInfo.matches(label: String): Boolean =
+        text?.toString() == label || contentDescription?.toString() == label
+
+    private fun AccessibilityNodeInfo.containsLabel(label: String, requireAction: Boolean): Boolean {
+        if (matches(label) && (!requireAction || isEnabled && isClickable)) return true
+        repeat(childCount) { index ->
+            val child = getChild(index) ?: return@repeat
+            val found = try {
+                child.containsLabel(label, requireAction)
+            } finally {
+                child.recycle()
+            }
+            if (found) return true
+        }
+        return false
+    }
 
     private fun await(reached: () -> Boolean): Boolean {
         val deadline = SystemClock.uptimeMillis() + 3_000
