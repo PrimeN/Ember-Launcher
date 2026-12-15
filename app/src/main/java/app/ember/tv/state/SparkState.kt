@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.ember.tv.data.ApiKeys
+import app.ember.tv.data.AtomicFile
 import app.ember.tv.data.LocalLibrary
 import app.ember.tv.data.Meta
 import app.ember.tv.data.titleKey
@@ -47,6 +48,8 @@ import java.io.File
 class SparkState(private val context: Context, private val scope: CoroutineScope, private val prefs: app.ember.tv.data.Prefs, private val profileId: () -> String,
     /** #436: connected services that can give their whole history. */
     private val historySources: () -> List<app.ember.tv.tracker.Tracker> = { emptyList() }) {
+    /** Saves run one at a time, in the order they were made, each replacing its file whole. */
+    private val disk = Dispatchers.IO.limitedParallelism(1)
     var rows by mutableStateOf<List<SparkRow>>(emptyList()); private set
     var summary by mutableStateOf<String?>(null); private set
     var builtAt by mutableStateOf(0L); private set
@@ -125,7 +128,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
         // Not for me leaves the page straight away.
         if (vote == SparkVote.NOT) rows = rows.map { r -> r.copy(items = r.items.filterNot { it.titleKey() == key }) }
         val profile = profileId()
-        scope.launch(Dispatchers.IO) { runCatching { votesFile(profile).writeText(json.encodeToString(VOTES, next)) } }
+        scope.launch(disk) { AtomicFile.write(votesFile(profile), json.encodeToString(VOTES, next)) }
         rebuildSoon?.cancel()
         rebuildSoon = scope.launch { kotlinx.coroutines.delay(4_000); build(force = true) }
     }
@@ -137,7 +140,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
         val next = votes + picked.associate { m -> m.titleKey() to SparkVote(SparkVote.LOVE, m.name, m.type == "movie", m.tmdbId, m.imdb, m.poster, now) }
         votes = next
         val profile = profileId()
-        scope.launch(Dispatchers.IO) { runCatching { votesFile(profile).writeText(json.encodeToString(VOTES, next)) } }
+        scope.launch(disk) { AtomicFile.write(votesFile(profile), json.encodeToString(VOTES, next)) }
         build(force = true)
     }
 
@@ -146,7 +149,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
         val next = votes - key
         votes = next
         val profile = profileId()
-        scope.launch(Dispatchers.IO) { runCatching { votesFile(profile).writeText(json.encodeToString(VOTES, next)) } }
+        scope.launch(disk) { AtomicFile.write(votesFile(profile), json.encodeToString(VOTES, next)) }
         rebuildSoon?.cancel()
         rebuildSoon = scope.launch { kotlinx.coroutines.delay(4_000); build(force = true) }
     }
@@ -154,7 +157,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
     fun forgetVotes() {
         votes = emptyMap()
         val profile = profileId()
-        scope.launch(Dispatchers.IO) { runCatching { votesFile(profile).delete() } }
+        scope.launch(disk) { runCatching { votesFile(profile).delete() } }
         build(force = true)
     }
 
@@ -272,7 +275,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
         asks = next
         saved = saved.copy(asks = next)
         val profile = profileId(); val copy = saved
-        scope.launch(Dispatchers.IO) { runCatching { file(profile).writeText(json.encodeToString(Saved.serializer(), copy)) } }
+        scope.launch(disk) { AtomicFile.write(file(profile), json.encodeToString(Saved.serializer(), copy)) }
     }
 
     /** Saved answers older than a week are asked again, one per visit, quietly. */
@@ -343,7 +346,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
                 }
                 val next = Imported(titles.values.toList(), ok.map { it.first }, System.currentTimeMillis())
                 imported = next
-                withContext(Dispatchers.IO) { runCatching { importFile(profile).writeText(json.encodeToString(Imported.serializer(), next)) } }
+                withContext(disk) { AtomicFile.write(importFile(profile), json.encodeToString(Imported.serializer(), next)) }
                 if (!quiet) importNote = "Brought in ${"%,d".format(next.titles.size)} titles from ${next.sources.joinToString(" and ")}" +
                     (if (next.rated > 0) ", with ${"%,d".format(next.rated)} ratings" else "") + "." +
                     pulled.filter { it.second.isFailure }.takeIf { it.isNotEmpty() }?.let { f -> " ${f.joinToString(" and ") { it.first }} didn't answer." }.orEmpty()
@@ -360,7 +363,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
     fun forgetImported() {
         val profile = profileId()
         imported = null; importNote = "Imported history forgotten."
-        scope.launch(Dispatchers.IO) { runCatching { importFile(profile).delete() } }
+        scope.launch(disk) { runCatching { importFile(profile).delete() } }
         build(force = true)
     }
 
@@ -457,7 +460,7 @@ class SparkState(private val context: Context, private val scope: CoroutineScope
                 saved = next
                 rows = next.rows; summary = next.summary; builtAt = next.builtAt
                 noHistory = next.summary == null
-                withContext(Dispatchers.IO) { runCatching { file(profile).writeText(json.encodeToString(Saved.serializer(), next)) } }
+                withContext(disk) { AtomicFile.write(file(profile), json.encodeToString(Saved.serializer(), next)) }
             }.onFailure { if (it !is kotlinx.coroutines.CancellationException) error = "Spark couldn't reach TMDB. Try again in a moment." }
             loading = false
         }

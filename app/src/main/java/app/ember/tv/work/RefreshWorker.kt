@@ -1,6 +1,7 @@
 package app.ember.tv.work
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -39,8 +40,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val prefs = Prefs(applicationContext)
         if (!prefs.backgroundRefresh) return Result.success()
         // #723: a stop from Android is passed on, and a run where every catalog failed is tried again (twice at most).
-        val home = try { refreshHomeRows(applicationContext, prefs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { HomeOutcome.FAILED }
-        if (Features.LIVE !in prefs.featuresOff) try { refreshIptv(applicationContext) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
+        // WorkManager stops a run after 10 minutes; the whole run stays inside RUN_BUDGET_MS.
+        val deadline = SystemClock.elapsedRealtime() + RUN_BUDGET_MS
+        val home = try { withTimeoutOrNull(HOME_BUDGET_MS) { refreshHomeRows(applicationContext, prefs) } ?: HomeOutcome.FAILED } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { HomeOutcome.FAILED }
+        if (Features.LIVE !in prefs.featuresOff) try { refreshIptv(applicationContext, deadline) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) {}
         return if (home == HomeOutcome.FAILED && runAttemptCount < 2) Result.retry() else Result.success()
     }
 
@@ -86,22 +89,25 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     /** Reloads IPTV channels and the guide into their caches. */
-    private suspend fun refreshIptv(context: Context) {
+    private suspend fun refreshIptv(context: Context, deadline: Long) {
+        fun left() = deadline - SystemClock.elapsedRealtime()
+        if (left() <= 0) return
         // Ember is open: refresh its own Live TV data (one copy in memory, the page updates too).
-        val reused=withTimeoutOrNull(10*60_000L) {
+        val reused=withTimeoutOrNull(left()) {
             withContext(Dispatchers.Main) {
-                refreshActiveController(IptvController.shared,{it.alive}) {app->
-                    if(app.hasSources)app.refreshAndWait(force=true)
+                refreshActiveController(IptvController.shared,{it.alive}) {owner->
+                    if(owner.hasSources)owner.refreshAndWait(force=true)
                 }
             }
         }
         // A timeout keeps the existing retry budget; only an absent/closed owner needs fallback.
-        if(reused!=false)return
+        if(reused!=false || left()<=0)return
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val iptv = IptvController(context, scope, loadCache = false)
             if (!iptv.hasSources) return
-            withTimeoutOrNull(10 * 60_000L) { iptv.refreshAndWait(force = true) }
+            val remaining = left()
+            if (remaining > 0) withTimeoutOrNull(remaining) { iptv.refreshAndWait(force = true) }
         } finally {
             scope.cancel()
         }
@@ -109,6 +115,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     companion object {
         private const val NAME = "ember-refresh"
+        private const val RUN_BUDGET_MS = 9 * 60_000L
+        private const val HOME_BUDGET_MS = 4 * 60_000L
 
         /** Schedules (or cancels) the refresh, following the setting. Called when Ember starts and when the setting changes. */
         fun schedule(context: Context) {

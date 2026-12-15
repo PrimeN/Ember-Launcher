@@ -77,6 +77,8 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
     var error by remember { mutableStateOf<String?>(null) }
     var current by remember { mutableStateOf("Genre") }
     var picker by remember { mutableStateOf<String?>(null) }
+    // Reset all also starts the Year pane's own mode (Any, One, Between) over.
+    var resets by remember { mutableIntStateOf(0) }
     val first = remember { FocusRequester() }
     val categories = buildList {
         add(Triple("Genre", androidx.compose.material.icons.Icons.Outlined.Category, ExploreGenres.selected(draft).joinToString(", ") { it.label }.ifEmpty { "Any genre" }))
@@ -130,7 +132,7 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
                                     Hint("Genres follow the movie or show catalog; some exist for only one type.")
                                 }
                                 "Year" -> {
-                                    YearPane(draft) { draft = it }
+                                    key(resets) { YearPane(draft) { draft = it } }
                                 }
                                 "Score" -> {
                                     ButtonRow {
@@ -197,7 +199,7 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
                             error = value.error()
                             if (error == null) onApply(value)
                         }
-                        Chip("Reset all") { draft = ExploreQuery(sort = draft.sort); error = null }
+                        Chip("Reset all") { draft = ExploreQuery(sort = draft.sort); error = null; resets++ }
                         Spacer(Modifier.weight(1f))
                         Text(stringResource(R.string.tx_every_category_must_match_within_one), color = Mute, fontSize = 12.sp)
                     }

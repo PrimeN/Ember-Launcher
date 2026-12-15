@@ -11,7 +11,8 @@ import javax.crypto.spec.PBEKeySpec
  * #241: who may use the phone remote. With no password, anyone on the home network can (the TV
  * says so). With one, a phone signs in once and keeps a long-lived token; the TV keeps only token
  * hashes, so reading its settings never gives a working token. Wrong passwords lock sign-in for a
- * minute after [MAX_FAILURES] tries. Nothing here is in backups: it lives in its own store.
+ * minute after [MAX_FAILURES] tries from the same address; other phones can still sign in. Nothing
+ * here is in backups: it lives in its own store.
  */
 class RemoteAuth(private val store: Store, private val now: () -> Long = System::currentTimeMillis, private val iterations: Int = ITERATIONS) {
     interface Store {
@@ -20,8 +21,9 @@ class RemoteAuth(private val store: Store, private val now: () -> Long = System:
     }
 
     private val random = SecureRandom()
-    private val failures = ArrayDeque<Long>()
-    private var lockedUntil = 0L
+    private class Attempts { val failures = ArrayDeque<Long>(); var lockedUntil = 0L }
+    /** Wrong passwords per source address; past [MAX_SOURCES] addresses the rest share one entry. */
+    private val attempts = LinkedHashMap<String, Attempts>()
 
     val hasPassword: Boolean get() = !store.get(PASSWORD).isNullOrBlank()
 
@@ -37,21 +39,28 @@ class RemoteAuth(private val store: Store, private val now: () -> Long = System:
 
     fun clearPassword() { store.put(PASSWORD, null); store.put(TOKENS, null) }
 
-    /** Wrong guesses in the last few minutes lock sign-in for a while. */
-    @Synchronized fun locked(): Boolean = now() < lockedUntil
+    /** Wrong guesses from [source] in the last few minutes lock its sign-in for a while. */
+    @Synchronized fun locked(source: String? = null): Boolean = now() < attemptsFor(source, now()).lockedUntil
 
-    @Synchronized fun check(password: String): Boolean {
+    @Synchronized fun check(password: String, source: String? = null): Boolean {
         val t = now()
-        if (t < lockedUntil) return false
+        val a = attemptsFor(source, t)
+        if (t < a.lockedUntil) return false
         val saved = store.get(PASSWORD)?.split(':') ?: return false
         if (saved.size != 2) return false
         val ok = runCatching { MessageDigest.isEqual(hash(password, unb64(saved[0])), unb64(saved[1])) }.getOrDefault(false)
         if (!ok) {
-            while (failures.isNotEmpty() && t - failures.first() > FAILURE_WINDOW_MS) failures.removeFirst()
-            failures.addLast(t)
-            if (failures.size >= MAX_FAILURES) { lockedUntil = t + LOCK_MS; failures.clear() }
-        } else failures.clear()
+            while (a.failures.isNotEmpty() && t - a.failures.first() > FAILURE_WINDOW_MS) a.failures.removeFirst()
+            a.failures.addLast(t)
+            if (a.failures.size >= MAX_FAILURES) { a.lockedUntil = t + LOCK_MS; a.failures.clear() }
+        } else a.failures.clear()
         return ok
+    }
+
+    private fun attemptsFor(source: String?, t: Long): Attempts {
+        attempts.values.removeAll { t >= it.lockedUntil && (it.failures.isEmpty() || t - it.failures.last() > FAILURE_WINDOW_MS) }
+        val key = source.orEmpty().let { if (it in attempts || attempts.size < MAX_SOURCES) it else OTHERS }
+        return attempts.getOrPut(key) { Attempts() }
     }
 
     /** A new phone token after a correct password. At most [MAX_PHONES] stay signed in; the oldest goes first. */
@@ -88,6 +97,8 @@ class RemoteAuth(private val store: Store, private val now: () -> Long = System:
         const val FAILURE_WINDOW_MS = 5 * 60_000L
         const val LOCK_MS = 60_000L
         const val MAX_PHONES = 8
+        const val MAX_SOURCES = 32
+        private const val OTHERS = "\u0000others"
         const val ITERATIONS = 60_000
 
         /** The remote's own preferences file: never part of a backup. */

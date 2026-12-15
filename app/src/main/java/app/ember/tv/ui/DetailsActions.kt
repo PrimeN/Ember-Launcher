@@ -161,8 +161,10 @@ internal fun DetailsActions(
     first:FocusRequester,onWatched:()->Unit,onSaved:()->Unit,onMore:()->Unit,
     onPlay:()->Unit,onTrailer:()->Unit,modifier:Modifier=Modifier,
 ) {
+    // Removing the focused Trailer button reports a focus loss first; only a loss while it is still shown counts.
     var trailerFocused by remember {mutableStateOf(false)}
-    LaunchedEffect(trailer) {if(!trailer && trailerFocused)runCatching {first.requestFocus()}}
+    val trailerShown by rememberUpdatedState(trailer)
+    LaunchedEffect(trailer) {if(!trailer && trailerFocused){trailerFocused=false;runCatching {first.requestFocus()}}}
     val actionHeight=maxOf(42.dp,with(androidx.compose.ui.platform.LocalDensity.current){18.sp.toDp()}+12.dp)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val trailerWidth=measuredDetailsActionWidth("Trailer",null,false)
@@ -175,7 +177,7 @@ internal fun DetailsActions(
             text=playback.label,detail=playback.detail,enabled=playback.enabled,width=playWidth,minHeight=actionHeight,inline=true,
             modifier=if(playback.enabled)Modifier.focusRequester(first) else Modifier,onClick=onPlay)
         if(trailer)DetailsActionButton("Play trailer",text="Trailer",width=trailerWidth,minHeight=actionHeight,inline=true,
-            modifier=Modifier.onFocusChanged {trailerFocused=it.isFocused},onClick=onTrailer)
+            modifier=Modifier.onFocusChanged {if(it.isFocused)trailerFocused=true else if(trailerShown)trailerFocused=false},onClick=onTrailer)
         DetailsActionButton(if(!canMarkWatched)"Select an episode before marking watched" else if(watched)"Mark as unwatched" else "Mark as watched",
             // #188: watched shows as a filled eye on a filled button; the line that used to mark it is gone.
             if(watched)Icons.Filled.Visibility else Icons.Outlined.Visibility,
@@ -201,13 +203,15 @@ internal fun DetailsHeroActions(
     first:FocusRequester,onWatched:()->Unit,onSaved:()->Unit,onMore:()->Unit,
     onPlay:()->Unit,onTrailer:()->Unit,radius:Int=HERO_BUTTON_RADIUS,modifier:Modifier=Modifier,
 ) {
+    // Removing the focused Trailer button reports a focus loss first; only a loss while it is still shown counts.
     var trailerFocused by remember {mutableStateOf(false)}
-    LaunchedEffect(trailer) {if(!trailer && trailerFocused)runCatching {first.requestFocus()}}
+    val trailerShown by rememberUpdatedState(trailer)
+    LaunchedEffect(trailer) {if(!trailer && trailerFocused){trailerFocused=false;runCatching {first.requestFocus()}}}
     val h=maxOf(42.dp,with(androidx.compose.ui.platform.LocalDensity.current){18.sp.toDp()}+12.dp)
     Column(modifier.focusGroup(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().focusGroup(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
             if(trailer)DetailsActionButton("Play trailer",text="Trailer",width=h,minHeight=h,inline=true,cornerRadius=radius,
-                modifier=Modifier.weight(2f).onFocusChanged {trailerFocused=it.isFocused},onClick=onTrailer)
+                modifier=Modifier.weight(2f).onFocusChanged {if(it.isFocused)trailerFocused=true else if(trailerShown)trailerFocused=false},onClick=onTrailer)
             DetailsActionButton(if(!canMarkWatched)"Select an episode before marking watched" else if(watched)"Mark as unwatched" else "Mark as watched",
                 if(watched)Icons.Filled.Visibility else Icons.Outlined.Visibility,
                 selected=watched,enabled=canMarkWatched,width=h,minHeight=h,inline=true,cornerRadius=radius,modifier=Modifier.weight(1f),onClick=onWatched)

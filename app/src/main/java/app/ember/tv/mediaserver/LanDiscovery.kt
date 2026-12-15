@@ -2,6 +2,7 @@ package app.ember.tv.mediaserver
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import app.ember.tv.system.LanAddress
 import app.ember.tv.tracker.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -68,9 +69,9 @@ object LanDiscovery {
                 for (addr in broadcastAddresses()) {
                     runCatching { socket.send(DatagramPacket(bytes, bytes.size, addr, FAMILY_PORT)) }
                 }
-                receiveUntil(socket, listenMs) { text, _ ->
+                receiveUntil(socket, listenMs) { text, sender ->
                     val reply = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return@receiveUntil
-                    val url = reply.str("Address")?.trimEnd('/') ?: return@receiveUntil
+                    val url = lanUrl(reply.str("Address"), sender) ?: return@receiveUntil
                     if (url !in found) found[url] = FoundServer(kind, reply.str("Name") ?: kind, url)
                 }
             }
@@ -93,11 +94,28 @@ object LanDiscovery {
                     val i = line.indexOf(':')
                     if (i > 0) line.substring(0, i).trim().lowercase() to line.substring(i + 1).trim() else null
                 }.toMap()
-                val port = headers["port"] ?: "32400"
+                val port = (headers["port"] ?: "32400").toIntOrNull()?.takeIf { it in 1..65535 } ?: return@receiveUntil
+                if (!LanAddress.isPrivate(sender)) return@receiveUntil
                 found += FoundServer("plex", headers["name"] ?: "Plex", "http://${sender.hostAddress}:$port")
             }
         }
         return found
+    }
+
+    /**
+     * The advertised [address] only when its host is a private address on the home network; a
+     * name or an outside address is replaced by the [sender]'s own address with the same port.
+     * Replies from outside the home network are ignored.
+     */
+    internal fun lanUrl(address: String?, sender: InetAddress): String? {
+        if (!LanAddress.isPrivate(sender)) return null
+        val uri = runCatching { java.net.URI(address?.trim()?.trimEnd('/') ?: return null) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
+        val port = uri.port.takeIf { it in 1..65535 } ?: if (scheme == "https") 443 else 80
+        val host = LanAddress.literal(uri.host)?.takeIf { LanAddress.isPrivate(it) } ?: sender
+        val text = host.hostAddress?.substringBefore('%') ?: return null
+        val path = uri.rawPath.orEmpty().trimEnd('/')
+        return "$scheme://${if (host is java.net.Inet6Address) "[$text]" else text}:$port$path"
     }
 
     private fun receiveUntil(socket: DatagramSocket, listenMs: Long, onReply: (String, InetAddress) -> Unit) {

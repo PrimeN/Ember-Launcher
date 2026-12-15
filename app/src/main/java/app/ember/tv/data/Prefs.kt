@@ -139,6 +139,7 @@ class Prefs(context: Context) {
         val prefixes = listOf("search:$hash", "explore:$hash", "widgets:$hash")
         sp.edit { sp.all.keys.filter { key -> prefixes.any(key::startsWith) }.forEach(::remove) }
         val scope = LocalActivity.prefix("local:$id")
+        sp.edit { remove(scope + PreferenceKeys.WL.name) }
         for (store in listOf("positions", "trackMemory", "bookmarks")) {
             val saved = application.getSharedPreferences(store, Context.MODE_PRIVATE)
             saved.edit { saved.all.keys.filter { it.startsWith(scope) }.forEach(::remove) }
@@ -168,7 +169,8 @@ class Prefs(context: Context) {
     private val addonConfiguration by lazy { AddonConfiguration(
         read = { addonTokens.get("addons.config") }, writeEncrypted = { addonTokens.putEncrypted("addons.config", it) },
         legacy = { if (sp.contains(PreferenceKeys.ADDONS.name)) sp.read(PreferenceKeys.ADDONS).orEmpty().lines().filter { it.isNotBlank() } else listOf(DEFAULT_ADDON) },
-        hasLegacy = { sp.contains(PreferenceKeys.ADDONS.name) }, removeLegacy = { sp.edit { remove(PreferenceKeys.ADDONS.name) } }) }
+        hasLegacy = { sp.contains(PreferenceKeys.ADDONS.name) }, removeLegacy = { sp.edit { remove(PreferenceKeys.ADDONS.name) } },
+        unreadable = { sealedButUnreadable(application, "addons.config", addonTokens.get("addons.config")) }) }
     /**
      * #581: each profile has its own addon list. A profile that has never changed its addons (or was
      * made before #581) uses the shared list; its first change saves a list of its own.
@@ -178,9 +180,16 @@ class Prefs(context: Context) {
         set(value) { check(saveAddons(value)) { "Encrypted addon storage is unavailable." } }
     fun saveAddons(value: List<String>): Boolean = saveProfileAddons(currentProfile, value)
     private fun profileAddonsKey(id: String) = "addons.config.$id"
-    fun profileAddons(id: String): List<String>? = runCatching {
-        addonTokens.get(profileAddonsKey(id))?.let { kotlinx.serialization.json.Json.decodeFromString<List<String>>(it) }
-    }.getOrNull()
+    /**
+     * The profile's own list; null when it never saved one. A list saved but unreadable now gives no
+     * addons, never the shared list, so a Kids profile cannot fall back to a household's addons.
+     */
+    fun profileAddons(id: String): List<String>? {
+        val key = profileAddonsKey(id)
+        val text = runCatching { addonTokens.get(key) }.getOrElse { return emptyList() }
+        if (text == null) return if (sealedButUnreadable(application, key, null)) emptyList() else null
+        return runCatching { kotlinx.serialization.json.Json.decodeFromString<List<String>>(text) }.getOrDefault(emptyList())
+    }
     /** The list [id] uses: its own, else the shared one. */
     fun addonsOf(id: String): List<String> = profileAddons(id) ?: addonConfiguration.load()
     fun saveProfileAddons(id: String, value: List<String>): Boolean = runCatching {
@@ -334,7 +343,11 @@ class Prefs(context: Context) {
     /** #611: the user's Seekr key, encrypted; null when none. */
     var seekrKey: String?
         get() = runCatching { addonTokens.get("seekr.key") }.getOrNull()?.takeIf { it.isNotBlank() }
-        set(v) { runCatching { if (v.isNullOrBlank()) addonTokens.remove("seekr.key") else addonTokens.putEncrypted("seekr.key", v.trim()) } }
+        set(v) { saveSeekrKey(v) }
+    /** False when encrypted storage could not save (or remove) the key. */
+    fun saveSeekrKey(v: String?): Boolean = runCatching {
+        if (v.isNullOrBlank()) { addonTokens.remove("seekr.key"); true } else addonTokens.putEncrypted("seekr.key", v.trim())
+    }.getOrDefault(false)
     /** #587 */
     var calendarLink: Boolean
         get() = sp.read(PreferenceKeys.CALENDAR_LINK)
@@ -828,9 +841,18 @@ class Prefs(context: Context) {
         }
         set(v) = sp.edit { putInt(PreferenceKeys.ACCENT3.name, ColorThemes.normalize(v)); putBoolean(PreferenceKeys.EMBER_X_INTERFACE_MIGRATED.name, true) }
 
+    /** The household's watchlist, or the profile's own when the profile keeps its own activity. */
     var watchlist: List<Meta>
-        get() = decodedOnce(PreferenceKeys.WL.name, sp.read(PreferenceKeys.WL)) { raw -> runCatching { json.decodeFromString<List<Meta>>(raw!!) }.getOrDefault(emptyList()) }
-        set(v) = sp.edit { putString(PreferenceKeys.WL.name, json.encodeToString(v)) }
+        get() = watchlistKey().let { key -> decodedOnce(key, sp.getString(key, null)) { raw -> raw?.let { text -> runCatching { json.decodeFromString<List<Meta>>(text) }.getOrElse {
+            // Unreadable: kept aside before the next change replaces it.
+            sp.edit { putString("$key.bad", text) }
+            emptyList()
+        } } ?: emptyList() } }
+        set(v) = sp.edit { putString(watchlistKey(), json.encodeToString(v)) }
+    private fun watchlistKey(): String {
+        val scope = profiles.firstOrNull { it.id == currentProfile }?.let(LocalActivity::scope) ?: LocalActivity.SHARED
+        return if (scope == LocalActivity.SHARED) PreferenceKeys.WL.name else LocalActivity.prefix(scope) + PreferenceKeys.WL.name
+    }
 
     companion object {
         /**
@@ -866,3 +888,7 @@ object Features {
     /** #424: IMDb's parents guide on title pages (imdbapi.dev). */
     const val PARENTS_GUIDE = "parentsGuide"
 }
+
+/** A value saved encrypted that cannot be opened now (Keystore reset or unavailable), as opposed to one never saved. */
+internal fun sealedButUnreadable(context: Context, key: String, value: String?): Boolean = value == null &&
+    context.applicationContext.getSharedPreferences(app.ember.tv.tracker.SecretVault.FILE, Context.MODE_PRIVATE).contains(key)

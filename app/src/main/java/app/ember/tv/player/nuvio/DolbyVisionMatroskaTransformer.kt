@@ -269,7 +269,7 @@ internal class DolbyVisionMatroskaTransformer(
         }
         applyNativeFailureState()
         val flags = nativeState[DoviBridge.MKV_STATE_FLAGS]
-        if ((flags and DoviBridge.MKV_FLAG_CHANGED) == 0) return sample
+        if ((flags and DoviBridge.MKV_FLAG_CHANGED) == 0 || written <= 0) return sample
         lastTransformedLength = written
         val out = sampleOut.bytes
         if ((flags and DoviBridge.MKV_FLAG_RPU_STRIPPED) == 0) return out

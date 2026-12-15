@@ -23,14 +23,15 @@ class TrackerHub internal constructor(val trackers: List<Tracker>) {
     internal var queueOn = false
 
     val health = app.ember.tv.data.SourceHealth("trackers")
-    private val progressCache = mutableMapOf<String, List<TrackedItem>>()
-    private val watchlistCache = mutableMapOf<String, List<TrackedItem>>()
+    // Read and written from several loads at once, on different threads.
+    private val progressCache = java.util.concurrent.ConcurrentHashMap<String, List<TrackedItem>>()
+    private val watchlistCache = java.util.concurrent.ConcurrentHashMap<String, List<TrackedItem>>()
 
     /** Tracker ids switched off for Home. They stay signed in. */
-    var disabled: Set<String> = emptySet()
+    @Volatile var disabled: Set<String> = emptySet()
 
     /** Tracker ids that are not told what you watch. Separate from Home (#80). */
-    var quiet: Set<String> = emptySet()
+    @Volatile var quiet: Set<String> = emptySet()
 
     /** Connected trackers that receive what you watch and your marks. */
     private fun reporting() = trackers.filter { it.isConnected() && it.id !in quiet }

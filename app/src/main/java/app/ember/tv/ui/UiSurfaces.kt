@@ -74,7 +74,8 @@ internal fun TvDialog(
             val shape=RoundedCornerShape(TvTokens.Shape.Panel.dp)
             val surface=if(glassSurface) Modifier.glassSurface(shape,panel=true)
                 else Modifier.background(Panel,shape)
-            CompositionLocalProvider(LocalContentColor provides Fg) {
+            // Labels drawn in dialogs (app names, services, releases) are data, not settings: keep them out of the search index.
+            CompositionLocalProvider(LocalContentColor provides Fg, LocalSettingsPage provides null) {
                 // #688: no Close button; the remote's Back closes it, and TalkBack's dismiss does too.
                 Column(modifier.guardOpeningPress().semantics {this.dismiss(action={dismiss();true})}.width(size.first).heightIn(max=size.second).onGloballyPositioned {panelBounds=it.boundsInRoot()}.then(surface)
                     .then(if(scrollContent)Modifier.verticalScroll(rememberMenuScrollState()) else Modifier).padding(contentPadding),

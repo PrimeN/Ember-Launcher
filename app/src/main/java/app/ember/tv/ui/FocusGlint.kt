@@ -111,16 +111,15 @@ internal fun Modifier.focusGlint(focused: Boolean, radiusPx: Float, shape: andro
     val style = Glint.style
     val render = LocalRenderOptions.current
     val still = style == Glint.OFF || LocalReduceMotion.current || !render.animationsEnabled || render.lowPower || RuntimeBudgets.pressured
-    if (still) return this
+    // Nothing is drawn unfocused, so only the focused item keeps a clock and an effect.
+    if (still || !focused) return this
     // Elapsed milliseconds since focus landed; the drawing works out its own length from the item's size.
     val clock = remember { Animatable(Float.MAX_VALUE) }
     var side by remember { mutableStateOf(1) }
-    LaunchedEffect(focused, style) {
-        if (focused) {
-            side = Glint.recentSide()
-            clock.snapTo(0f)
-            clock.animateTo(1_100f, tween(1_100, easing = LinearEasing))
-        }
+    LaunchedEffect(style) {
+        side = Glint.recentSide()
+        clock.snapTo(0f)
+        clock.animateTo(1_100f, tween(1_100, easing = LinearEasing))
         clock.snapTo(Float.MAX_VALUE)
     }
     return drawWithCache {
@@ -138,7 +137,7 @@ internal fun Modifier.focusGlint(focused: Boolean, radiusPx: Float, shape: andro
         onDrawWithContent {
             drawContent()
             val elapsed = clock.value
-            if (!focused || elapsed == Float.MAX_VALUE || w <= 0f || h <= 0f) return@onDrawWithContent
+            if (elapsed == Float.MAX_VALUE || w <= 0f || h <= 0f) return@onDrawWithContent
             drawGlint(style, elapsed, side, path, w, h, r, inset, length, if (side >= 0) start else startLeft, dp)
         }
     }

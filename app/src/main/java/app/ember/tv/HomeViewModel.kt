@@ -809,6 +809,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             hidden=prefs.hidden;appsPageOff=prefs.appsPageOff;homeAppRows=prefs.homeAppRows
             apps=AppRepository.sorted(allApps,prefs.order)
             LocalLibrary.selectScope(LocalActivity.scope(profiles.profile))
+            watchlist = prefs.watchlist
             // #581: this profile's own addons.
             addons = prefs.addons; addonsLoaded = true
             serverUserJob?.cancel()
@@ -1070,12 +1071,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     internal var snapshotJob: kotlinx.coroutines.Job? = null
 
     init {
-        if (!prefs.hasSavedNav) {
-            val hasIptv = runCatching {
+        if (!prefs.hasSavedNav) viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            // The IPTV list is encrypted: opening it goes to the Keystore, off the main thread.
+            val hasIptv = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching {
                 Json.decodeFromString<List<IptvSource>>(
-                    TokenStore(app).get("iptv.sources") ?: "[]",
+                    TokenStore(getApplication<Application>()).get("iptv.sources") ?: "[]",
                 ).any { it.enabled }
-            }.getOrDefault(false)
+            }.getOrDefault(false) }
+            if (prefs.hasSavedNav) return@launch
             val defaults = NavTabs.sourceDefaults(nav, saved = false, live = hasIptv, servers = servers.connected)
             if (defaults != nav) { nav = defaults; prefs.nav = defaults }
         }

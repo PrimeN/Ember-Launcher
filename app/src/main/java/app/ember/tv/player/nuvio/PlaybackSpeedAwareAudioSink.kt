@@ -469,12 +469,14 @@ internal class PlaybackSpeedAwareAudioSink(
      *
      * 1.0x only (L2-01): the ceiling is unscaled wall time, so at any other speed it
      * would freeze legitimate playback; the governor is bypassed there (bitstream is
-     * forced to PCM off 1.0x, so the TrueHD passthrough storm cannot occur). Reset on
-     * flush/configure and on every speed change.
+     * forced to PCM off 1.0x, so the TrueHD passthrough storm cannot occur). Bitstream
+     * only: a PCM clock cannot storm, so there the raw position is returned untouched and
+     * a rebuffer catch-up can never freeze the picture. Reset on flush/configure and on
+     * every speed change.
      */
     private fun governPosition(rawUs: Long, nowMs: Long): Long {
         if (rawUs == AudioSink.CURRENT_POSITION_NOT_SET) return rawUs
-        if (playbackSpeed != 1f) return rawUs
+        if (playbackSpeed != 1f || !isCurrentlyPassthrough) return rawUs
         if (govRateRefPosUs == C.TIME_UNSET) {
             govRateRefPosUs = rawUs; govRateRefWallMs = nowMs
         } else if (nowMs - govRateRefWallMs >= GOV_RATE_WINDOW_MS) {

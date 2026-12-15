@@ -475,16 +475,18 @@ private fun SeekrKeyRow(vm: HomeViewModel) {
                 if (k.length !in 8..256) { status = "That doesn't look like a Seekr key."; return@Chip }
                 status = "Checking the key…"
                 scope.launch {
-                    when (app.ember.tv.player.SeekrPictures.check(k)) {
-                        true -> { vm.prefs.seekrKey = k; saved = k; typed = ""; status = "Key works." }
-                        false -> status = "Seekr didn't accept that key."
-                        null -> { vm.prefs.seekrKey = k; saved = k; typed = ""; status = "Saved. Seekr couldn't be reached to check it just now." }
-                    }
+                    val works = app.ember.tv.player.SeekrPictures.check(k)
+                    if (works == false) { status = "Seekr didn't accept that key."; return@launch }
+                    if (!vm.prefs.saveSeekrKey(k)) { status = "Encrypted storage is unavailable. The key was not saved."; return@launch }
+                    saved = k; typed = ""
+                    status = if (works == true) "Key works." else "Saved. Seekr couldn't be reached to check it just now."
                 }
             }
         } else {
             Text("•••• " + saved!!.takeLast(4), fontSize = 14.sp)
-            Chip("Remove key", maxLines = 1) { vm.prefs.seekrKey = null; saved = null; status = null }
+            Chip("Remove key", maxLines = 1) {
+                if (vm.prefs.saveSeekrKey(null)) { saved = null; status = null } else status = "Encrypted storage is unavailable. The key was kept."
+            }
         }
     }
     status?.let { Text(it, color = Mute, fontSize = 13.sp) }

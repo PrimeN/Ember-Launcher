@@ -231,12 +231,13 @@ object Backup {
         out
     }.getOrDefault(emptyList())
 
-    private val http by lazy { Net.base }
+    /** Backups hold credentials: never kept in the shared HTTP cache. */
+    private val http by lazy { Net.base.newBuilder().cache(null).build() }
 
     /** Fetches a backup from a direct link (for example a Dropbox link ending in ?dl=1). */
     fun download(url: String): ByteArray {
         val link = url.toHttpUrlOrNull() ?: throw BackupException("That is not a web link. Enter the backup's full link.")
-        val req = okhttp3.Request.Builder().url(link).build()
+        val req = okhttp3.Request.Builder().url(link).header("Cache-Control", "no-cache, no-store").build()
         http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw BackupException("The link returned an error (${r.code}).")
             val body = r.body ?: throw BackupException("The link returned nothing.")

@@ -77,7 +77,7 @@ fun SourceStatusButton(label: String, statuses: Collection<SourceStatus>, retry:
     }
     if (open) TvDialog({open=false},width=640.dp,height=520.dp,scrollContent=true) {
         val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { first.requestFocus() }
+        LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
         DialogHeading(label)
         Chip("Done", modifier = Modifier.focusRequester(first)) { open = false }
         SourceStatusRows(statuses) { id -> first.requestFocus(); retry(id) }

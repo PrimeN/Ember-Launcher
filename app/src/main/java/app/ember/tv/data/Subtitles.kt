@@ -265,6 +265,9 @@ object Subtitles {
     private const val OS = "https://api.opensubtitles.com/api/v1"
     @Volatile private var osToken: String? = null
     @Volatile private var osTokenUser: String? = null
+    @Volatile private var osTokenAt = 0L
+    /** OpenSubtitles tokens last 24 hours; a new one is asked for a little before that. */
+    private const val OS_TOKEN_MS = 23 * 60 * 60_000L
 
     private fun osHeaders(): Map<String, String> = buildMap {
         put("Api-Key", ApiKeys.get("OPENSUBTITLES_API_KEY"))
@@ -278,7 +281,8 @@ object Subtitles {
         val user = ApiKeys.get("OPENSUBTITLES_USERNAME")
         val pass = ApiKeys.get("OPENSUBTITLES_PASSWORD")
         if (user.isBlank() || pass.isBlank()) return
-        if (osToken != null && osTokenUser == user) return
+        if (osToken != null && osTokenUser == user && android.os.SystemClock.elapsedRealtime() - osTokenAt in 0 until OS_TOKEN_MS) return
+        osToken = null
         val body = buildJsonObject {
             put("username", user)
             put("password", pass)
@@ -286,6 +290,7 @@ object Subtitles {
         Http.post("$OS/login", body, osHeaders()).str("token")?.let {
             osToken = it
             osTokenUser = user
+            osTokenAt = android.os.SystemClock.elapsedRealtime()
         }
     }
 
@@ -457,7 +462,14 @@ object Subtitles {
             put("file_id", fileId)
             put("sub_format", "srt")
         }
-        return Http.post("$OS/download", body, osHeaders()).str("link")
+        return try { Http.post("$OS/download", body, osHeaders()).str("link") }
+        catch (e: app.ember.tv.tracker.HttpException) {
+            // An expired or revoked sign-in: sign in again once and retry.
+            if (e.code != 401 || osToken == null) throw e
+            osToken = null
+            osLogin()
+            Http.post("$OS/download", body, osHeaders()).str("link")
+        }
     }
 
     /** UTF-8 when the file is valid UTF-8; otherwise the usual Windows code page for the language. */

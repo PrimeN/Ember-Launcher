@@ -17,6 +17,7 @@ class AioMetadataCatalogTest {
     private val client = AddonClient(OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request(); seen += request.url
         val body = if (request.url.encodedPath.endsWith("manifest.json")) manifest
+            else if (request.url.encodedPath.contains("genre=Mixed")) """{"metas":[{"id":{"bad":1},"type":"movie","name":"Broken"},{"id":"tt2","type":"movie","name":"Kept"}]}"""
             else """{"metas":[{"id":"tt1","type":"movie","name":"Film"}]}"""
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
     }.build())
@@ -33,6 +34,11 @@ class AioMetadataCatalogTest {
         // A required value the manifest does not list is the addon's to judge.
         client.browse(action, genre = "Westerns")
         assertTrue(seen.last().encodedPath.endsWith("/genre=Westerns.json"))
+    }
+
+    @Test fun oneMalformedEntryDoesNotEmptyTheRow() = runBlocking {
+        val action = client.catalogsOf(client.manifest(url)).first { it.id == "mdblist.158800" }
+        assertEquals(listOf("tt2"), client.browse(action, genre = "Mixed").map { it.id })
     }
 
     @Test fun anOptionalGenreTheCatalogDoesNotOfferIsLeftOut() = runBlocking {

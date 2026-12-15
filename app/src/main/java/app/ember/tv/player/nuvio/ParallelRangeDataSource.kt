@@ -1324,8 +1324,9 @@ internal class ParallelRangeDataSource(
         // Load the chunk for the current position
         if (currentChunkIndex != chunkIndex || currentChunk == null) {
             val activeSession = session ?: return C.RESULT_END_OF_INPUT
-            ensureChunkScheduled(chunkIndex)
-            val future = activeSession.futures[chunkIndex] ?: return C.RESULT_END_OF_INPUT
+            // The scheduled future itself, not a second map lookup: another reader's eviction
+            // between the two would otherwise end the stream early.
+            val future = ensureChunkScheduled(chunkIndex) ?: return C.RESULT_END_OF_INPUT
             activeSession.noteRead(chunkIndex)
             // nt7 (progressive reads): the 27 Jul capture shows read()
             // blocked 525/648 ms on chunk 0's LAST byte while the ~2.5 MB
@@ -1368,6 +1369,11 @@ internal class ParallelRangeDataSource(
                 // leave the session map alone, keep the interrupt visible.
                 Thread.currentThread().interrupt()
                 throw InterruptedIOException("Interrupted waiting for chunk $chunkIndex")
+            } catch (_: java.util.concurrent.CancellationException) {
+                if (closed.get()) return C.RESULT_END_OF_INPUT
+                // Evicted while waiting: fetch the chunk again instead of failing the read.
+                Log.i(TAG, "CHUNK_EVICTED chunk=$chunkIndex pos=$position")
+                return read(buffer, offset, length)
             } catch (e: Exception) {
                 if (closed.get()) return C.RESULT_END_OF_INPUT
                 // nt7: a failed download is not retryable by waiting — drop
@@ -1695,11 +1701,11 @@ internal class ParallelRangeDataSource(
         }
     }
 
-    private fun ensureChunkScheduled(chunkIndex: Long) {
-        val activeSession = session ?: return
+    private fun ensureChunkScheduled(chunkIndex: Long): CompletableFuture<DownloadedChunk>? {
+        val activeSession = session ?: return null
         // nt7: make room under the memory-tiered cap before growing the map.
         enforceSessionCap(activeSession, protectIndex = chunkIndex, livePoolCap = maxPoolSize)
-        activeSession.futures.computeIfAbsent(chunkIndex) {
+        return activeSession.futures.computeIfAbsent(chunkIndex) {
             val future = CompletableFuture<DownloadedChunk>()
             activeSession.touch(chunkIndex)
             Log.d(TAG, "Scheduling chunk $chunkIndex")
@@ -2347,8 +2353,9 @@ internal class ParallelRangeDataSource(
 
         if (currentChunkIndex != chunkIndex || currentChunk == null) {
             val activeSession = session ?: return C.RESULT_END_OF_INPUT
-            ensureChunkScheduled(chunkIndex)
-            val future = activeSession.futures[chunkIndex] ?: return C.RESULT_END_OF_INPUT
+            // The scheduled future itself, not a second map lookup: another reader's eviction
+            // between the two would otherwise end the stream early.
+            val future = ensureChunkScheduled(chunkIndex) ?: return C.RESULT_END_OF_INPUT
             activeSession.noteRead(chunkIndex)
             try {
                 // RS_CHUNK_WAIT: read() blocks on the WHOLE chunk future, so
@@ -2378,6 +2385,11 @@ internal class ParallelRangeDataSource(
                 // L2-59: mirror of the byte[] path -- the session's download survives.
                 Thread.currentThread().interrupt()
                 throw InterruptedIOException("Interrupted waiting for chunk $chunkIndex")
+            } catch (_: java.util.concurrent.CancellationException) {
+                if (closed.get()) return C.RESULT_END_OF_INPUT
+                // Evicted while waiting: fetch the chunk again instead of failing the read.
+                Log.i(TAG, "CHUNK_EVICTED chunk=$chunkIndex pos=$position")
+                return read(buffer, length)
             } catch (e: Exception) {
                 if (closed.get()) return C.RESULT_END_OF_INPUT
                 // P-F1: mirror of the byte[] path — cancel before dropping,

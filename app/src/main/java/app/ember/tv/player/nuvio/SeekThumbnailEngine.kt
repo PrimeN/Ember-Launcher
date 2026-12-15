@@ -30,7 +30,7 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -38,6 +38,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * T-series Build 4: P3 main-file seek-thumbnail engine.
@@ -222,7 +223,11 @@ object SeekThumbnails {
         // The worker loop awaits each extractWithRecovery before the next bucket, so this
         // instance is touched strictly sequentially - never concurrently - even though
         // successive frames may run on different IO-pool threads. @Volatile guards visibility.
+        // busyRetriever (guarded by retrieverLock) marks the instance a decode is inside, so a
+        // release from elsewhere detaches it instead of freeing it under the native call.
         @Volatile private var retriever: MediaMetadataRetriever? = null
+        private val retrieverLock = Any()
+        private var busyRetriever: MediaMetadataRetriever? = null
         @Volatile private var srcAspect: Float = 16f / 9f
 
         fun start() {
@@ -471,58 +476,74 @@ object SeekThumbnails {
             return r
         }
 
-        private fun releaseRetriever() {
-            retriever?.let { r -> runCatching { r.release() } }
-            retriever = null
+        /**
+         * Drops [target] (the current retriever when null). A retriever that a decode is still
+         * using is only detached here; its decode thread releases it once the call returns, so
+         * release never races a native call on the same instance.
+         */
+        private fun releaseRetriever(target: MediaMetadataRetriever? = null) {
+            val r = synchronized(retrieverLock) {
+                val cur = retriever ?: return
+                if (target != null && target !== cur) return
+                retriever = null
+                cur.takeIf { it !== busyRetriever }
+            }
+            r?.let { runCatching { it.release() } }
         }
 
         /**
          * GL-free extraction on the shared retriever: getScaledFrameAtTime decodes via the
          * platform codec straight to an OWNED, pre-scaled bitmap. OPTION_CLOSEST_SYNC =
          * nearest keyframe (rev5 S2 doctrine).
+         *
+         * getScaledFrameAtTime is a blocking native call that cancellation cannot interrupt,
+         * and releasing the retriever from another thread while it runs is unsafe. The decode
+         * therefore runs on its own IO task; the worker waits at most FRAME_TIMEOUT_MS (or
+         * until stop()), then detaches the retriever so the next attempt opens a fresh one.
+         * The detached retriever is released by the decode task itself when the call returns.
          */
-        private suspend fun extractFrame(positionMs: Long): Bitmap? =
-            withContext(Dispatchers.IO) {
-                val r = ensureRetrieverBlocking()
-                val dstH = targetHeight
-                val dstW = (dstH * srcAspect).toInt().coerceAtLeast(1)
-                // Build 12a: getScaledFrameAtTime is a blocking native call that
-                // coroutine cancellation cannot interrupt; a stalled range-read could
-                // previously wedge the worker forever (no timeout existed). Watchdog:
-                // releasing the retriever from another coroutine aborts the stuck call
-                // with an exception, which extractWithRecovery's drop-and-reopen guard
-                // heals. The cross-thread release deliberately breaks the sequential-
-                // access rule, ONLY as this abort path. The watchdog is a child of this
-                // block, so stop() (title switch) cancels it mid-decode: that cancellation
-                // takes the same abort path, otherwise the stuck call would keep its IO
-                // thread and connection while the next session opens a second retriever.
-                val done = java.util.concurrent.atomic.AtomicBoolean(false)
-                // UNDISPATCHED: armed before the decode starts, so an early stop() still aborts.
-                val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
-                    var timedOut = false
-                    try {
-                        delay(FRAME_TIMEOUT_MS)
-                        timedOut = true
-                    } finally {
-                        if (!done.get()) {
-                            Log.w(TAG, (if (timedOut) "frame timeout ${FRAME_TIMEOUT_MS}ms" else "session stopped") +
-                                " pos=${positionMs}ms - releasing retriever to abort")
-                            runCatching { r.release() }
-                        }
-                    }
-                }
+        private suspend fun extractFrame(positionMs: Long): Bitmap? {
+            val r = withContext(Dispatchers.IO) { ensureRetrieverBlocking() }
+            val dstH = targetHeight
+            val dstW = (dstH * srcAspect).toInt().coerceAtLeast(1)
+            synchronized(retrieverLock) { busyRetriever = r }
+            val result = CompletableDeferred<Bitmap?>()
+            scope.launch(Dispatchers.IO) {
                 try {
-                    r.getScaledFrameAtTime(
-                        positionMs * 1_000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                        dstW,
-                        dstH
+                    result.complete(
+                        r.getScaledFrameAtTime(
+                            positionMs * 1_000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            dstW,
+                            dstH
+                        )
                     )
+                } catch (t: Throwable) {
+                    result.completeExceptionally(t)
                 } finally {
-                    done.set(true)
-                    watchdog.cancel()
+                    val detached = synchronized(retrieverLock) {
+                        if (busyRetriever === r) busyRetriever = null
+                        retriever !== r
+                    }
+                    if (detached) runCatching { r.release() }
                 }
             }
+            val bmp = try {
+                withTimeoutOrNull(FRAME_TIMEOUT_MS) { result.await() }
+            } catch (ce: CancellationException) {
+                if (!result.isCompleted) {
+                    Log.w(TAG, "session stopped pos=${positionMs}ms - detaching retriever")
+                    releaseRetriever(r)
+                }
+                throw ce
+            }
+            if (bmp == null && !result.isCompleted) {
+                Log.w(TAG, "frame timeout ${FRAME_TIMEOUT_MS}ms pos=${positionMs}ms - detaching retriever")
+                releaseRetriever(r)
+                throw java.util.concurrent.TimeoutException("frame timeout")
+            }
+            return bmp
+        }
 
         private fun describe(t: Throwable?): String {
             if (t == null) return "null (frame unavailable)"

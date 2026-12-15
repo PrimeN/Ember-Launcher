@@ -34,6 +34,15 @@ class PhoneRemoteTest {
         now.addAndGet(RemoteAuth.LOCK_MS + 1); assertTrue(auth.check("sofa-time"))
     }
 
+    @Test fun wrongPasswordsFromOneAddressDoNotLockOutAnother() {
+        val now = AtomicLong(1_000)
+        val auth = RemoteAuth(MemoryStore(), now::get, iterations = 1_000)
+        auth.setPassword("sofa-time")
+        repeat(RemoteAuth.MAX_FAILURES) { assertFalse(auth.check("guess$it", "192.168.1.66")) }
+        assertTrue(auth.locked("192.168.1.66")); assertFalse(auth.check("sofa-time", "192.168.1.66"))
+        assertFalse(auth.locked("192.168.1.20")); assertTrue(auth.check("sofa-time", "192.168.1.20"))
+    }
+
     @Test fun phonesKeepTokensUntilSignedOut() {
         val store = MemoryStore()
         val auth = RemoteAuth(store, iterations = 1_000)

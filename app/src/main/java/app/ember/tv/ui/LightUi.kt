@@ -155,7 +155,8 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
     val entry = when { current != null -> heroFocus; apps.isNotEmpty() || hasFolders -> appsFocus; else -> topFocus }
     DisposableEffect(navigation, entry) {
         navigation?.register(NavTabs.HOME, LIGHT_ENTRY, entry)
-        navigation?.focused(NavTabs.HOME, LIGHT_ENTRY)
+        // Only a fallback: a control the person already focused on Home stays the return target.
+        if (navigation?.preferred(NavTabs.HOME) == null) navigation?.focused(NavTabs.HOME, LIGHT_ENTRY)
         onDispose { navigation?.unregister(NavTabs.HOME, LIGHT_ENTRY, entry) }
     }
     val latestCurrent by rememberUpdatedState(current)
@@ -469,6 +470,8 @@ private fun LightButton(label: String, icon: ImageVector, modifier: Modifier = M
 internal fun LightAppTile(app: AppEntry, grid: LightLayout.Grid, millis: Int, launching: Boolean, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
     val destination=LightNavigation.destination(app.pkg)
     val bitmap = if(destination==null)rememberAppArtwork(app, width = grid.width.dp) else null
+    // Wrapped once per bitmap: focus changes recompose the tile.
+    val image = remember(bitmap) { bitmap?.asImageBitmap() }
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (millis == 0) 1f else if (launching) 1.4f else if (focused) (if (LocalRenderOptions.current.lowPower) 1.02f else 1.2f) else 1f, tween(millis), label = "Light app lift")
     Column(modifier.width(grid.width.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -477,7 +480,7 @@ internal fun LightAppTile(app: AppEntry, grid: LightLayout.Grid, millis: Int, la
             scaleX = scale; scaleY = scale; translationY = if (focused && millis > 0) -3.dp.toPx() else 0f
         }, onLongClick = onLongClick, radius = grid.radius.toInt().coerceAtLeast(2), container = Color(0xFF262C3C), focusedScale = TvTokens.Focus.None) {
             if(destination!=null)LightPageTileFace(destination,app.label,grid)
-            else if (bitmap != null) Image(bitmap.asImageBitmap(), app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else if (image != null) Image(image, app.label, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Apps, app.label, Modifier.size(30.dp)) }
         }
         // A page tile carries its own name (#138); the empty line keeps the grid's rows aligned.

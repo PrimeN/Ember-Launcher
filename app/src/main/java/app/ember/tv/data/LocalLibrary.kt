@@ -107,7 +107,16 @@ object LocalLibrary {
         val task=FutureTask {
             android.os.Trace.beginSection("Ember.library.load")
             try {
-                val loaded = runCatching { json.decodeFromString(Data.serializer(), read()) }.getOrDefault(Data()).let { d ->
+                val text = runCatching { read() }.getOrElse { error ->
+                    // A file that exists but cannot be read is kept aside before the next save replaces it.
+                    if (error !is java.io.FileNotFoundException && f.exists()) runCatching { f.copyTo(badCopy(f), overwrite = true) }
+                    null
+                }
+                val decoded = text?.let { t -> runCatching { json.decodeFromString(Data.serializer(), t) }.getOrElse {
+                    AtomicFile.write(badCopy(f), t)
+                    null
+                } }
+                val loaded = (decoded ?: Data()).let { d ->
                     // Files from before the limit: trimmed on the next save.
                     d.copy(
                         plays = d.plays.distinctBy { it.meta.titleKey() }.take(MAX_TITLES),
@@ -126,6 +135,9 @@ object LocalLibrary {
             onMain {synchronized(this) {finishInitialization(task)}}
         }
     }
+
+    /** Where an unreadable library is kept, so starting with an empty one never loses it. */
+    internal fun badCopy(f:File)=File(f.absoluteFile.parentFile,f.name+".bad")
 
     private fun onMain(action:()->Unit) {android.os.Handler(android.os.Looper.getMainLooper()).post {action()}}
 
@@ -244,7 +256,7 @@ object LocalLibrary {
         if(!fraction.isFinite())return@updateActivity d
         val old = d.plays.firstOrNull { it.key == key } ?: return@updateActivity d
         val measured = durationMs?.takeIf { it > 0 }?.let { "${kotlin.math.ceil(it / 60_000.0).toInt()} min" }
-        val entry = old.copy(meta = old.meta.copy(runtime = measured ?: old.meta.runtime), progress = fraction.coerceIn(0f, 1f), finished = fraction >= 0.92f, at = System.currentTimeMillis(),
+        val entry = old.copy(meta = old.meta.copy(runtime = measured ?: old.meta.runtime), progress = fraction.coerceIn(0f, 1f), finished = fraction >= FINISHED_AT, at = System.currentTimeMillis(),
             upNext = old.upNext && fraction < 0.01f)
         d.copy(plays = listOf(entry) + d.plays.filter { it.key != key })
     }

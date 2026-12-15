@@ -12,6 +12,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.ember.tv.iptv.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Provider URLs stay in encrypted storage and are never rendered in guide search results. */
 @Composable
@@ -82,8 +85,16 @@ internal fun EpgTools(iptv: IptvController, initial: Channel? = null, close: () 
             message?.let { Text(it, color = Mute) }
             Text(stringResource(R.string.tx_repair_a_channel), fontSize = 16.sp)
             TvTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search channel names")
-            val pool = iptv.visibleChannels.filter { it.sourceId == source && (query.isNotBlank() && it.name.contains(query.trim(), true) ||
-                query.isBlank() && it.key !in iptv.guideMatches) }
+            // Large playlists: filtered off the main thread, and only once typing pauses.
+            val channels = iptv.visibleChannels; val matched = iptv.guideMatches
+            val pool by produceState(emptyList<Channel>(), channels, matched, source, query) {
+                if (query.isNotBlank()) delay(EPG_SEARCH_DEBOUNCE_MS)
+                val needle = query.trim()
+                value = withContext(Dispatchers.Default) {
+                    channels.filter { it.sourceId == source && (needle.isNotEmpty() && it.name.contains(needle, true) ||
+                        needle.isEmpty() && it.key !in matched) }
+                }
+            }
             Text(if (query.isBlank()) "${pool.size} unmatched channels · showing up to 40. Search to find any channel."
                 else "${pool.size.counted("channel")} · showing up to 40", color = Mute, fontSize = 12.sp)
             pool.take(40).forEach { item -> Chip(item.name) { channel = item; epgSearch = ""; feedChoice = null } }
@@ -106,9 +117,15 @@ internal fun EpgTools(iptv: IptvController, initial: Channel? = null, close: () 
             } }
             if (assigned.isEmpty()) Text(stringResource(R.string.tx_enable_a_guide_under_guide_sources), color = Mute)
             TvTextField(epgSearch, { epgSearch = it }, Modifier.fillMaxWidth(), placeholder = "Search guide channel names or IDs")
-            val candidates = iptv.parsedFeeds[selected]?.labels.orEmpty().entries.filter {
-                epgSearch.trim().length >= 2 && (it.value.contains(epgSearch.trim(), true) || it.key.contains(epgSearch.trim(), true))
-            }.sortedBy { it.value }.take(80)
+            val labels = iptv.parsedFeeds[selected]?.labels.orEmpty()
+            val candidates by produceState(emptyList<Map.Entry<String, String>>(), labels, epgSearch) {
+                val needle = epgSearch.trim()
+                if (needle.length < 2) { value = emptyList(); return@produceState }
+                delay(EPG_SEARCH_DEBOUNCE_MS)
+                value = withContext(Dispatchers.Default) {
+                    labels.entries.filter { it.value.contains(needle, true) || it.key.contains(needle, true) }.sortedBy { it.value }.take(80)
+                }
+            }
             if (epgSearch.trim().length < 2) Text(stringResource(R.string.tx_type_at_least_two_letters_refresh), color = Mute, fontSize = 12.sp)
             candidates.forEach { candidate -> Chip(candidate.value + " · " + candidate.key) {
                 message = if (selected?.let { iptv.matchGuide(item, it, candidate.key) } == true)
@@ -118,3 +135,5 @@ internal fun EpgTools(iptv: IptvController, initial: Channel? = null, close: () 
         }
     }
 }
+
+private const val EPG_SEARCH_DEBOUNCE_MS = 250L

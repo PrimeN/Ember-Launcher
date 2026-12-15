@@ -33,6 +33,8 @@ object MkvChapters {
     private const val DISPLAY = 0x80L
     private const val STRING = 0x85L
     private const val UNKNOWN = -1L
+    private const val MAX_DEPTH = 8
+    private const val MAX_CHAPTERS = 1_000
 
     private val http by lazy {Net.client(10,20).newBuilder().cache(null).followRedirects(false).followSslRedirects(false).build()}
 
@@ -85,7 +87,9 @@ object MkvChapters {
     internal fun parseFile(head: ByteArray, fetch: (Long, Int) -> ByteArray?): List<Chapter> {
         val r = Reader(head)
         if (r.id() != EBML) return emptyList()
-        r.skip(r.size())
+        val headerSize = r.size()
+        if (headerSize < 0) return emptyList()
+        r.skip(headerSize)
         if (r.id() != SEGMENT) return emptyList()
         r.size() // the segment's size (often unknown in streams)
         val segmentStart = r.pos.toLong()
@@ -123,16 +127,17 @@ object MkvChapters {
         val r = Reader(b, from)
         while (r.pos < to - 2) {
             val id = r.id()
-            val size = r.size()
+            val size = r.sized()
             if (size < 0) break
-            val end = r.pos + size.toInt()
+            val end = r.pos + size
             if (id == SEEK) {
                 var seekId: Long? = null
                 var position: Long? = null
                 val s = Reader(b, r.pos)
                 while (s.pos < end - 1) {
                     val cid = s.id()
-                    val csize = s.size().toInt()
+                    val csize = s.sized()
+                    if (csize < 0) break
                     when (cid) {
                         SEEK_ID -> seekId = s.uint(csize)
                         SEEK_POSITION -> position = s.uint(csize)
@@ -152,20 +157,21 @@ object MkvChapters {
         val r = Reader(b, from)
         while (r.pos < to - 2) {
             val id = r.id()
-            val size = r.size()
+            val size = r.sized()
             if (size < 0) break
-            val end = (r.pos + size.toInt()).coerceAtMost(to)
+            val end = (r.pos + size).coerceAtMost(to)
             if (id == EDITION) {
                 var default = false
                 val list = ArrayList<Chapter>()
                 val e = Reader(b, r.pos)
                 while (e.pos < end - 1) {
                     val cid = e.id()
-                    val csize = e.size().toInt()
+                    val csize = e.sized()
+                    if (csize < 0) break
                     when (cid) {
                         EDITION_DEFAULT -> default = e.uint(csize) == 1L
                         ATOM -> {
-                            atom(b, e.pos, e.pos + csize, list)
+                            atom(b, e.pos, e.pos + csize, list, 0)
                             e.skip(csize.toLong())
                         }
                         else -> e.skip(csize.toLong())
@@ -179,14 +185,16 @@ object MkvChapters {
         return pick.second.sortedBy { it.startMs }.distinctBy { it.startMs }
     }
 
-    private fun atom(b: ByteArray, from: Int, to: Int, out: MutableList<Chapter>) {
+    private fun atom(b: ByteArray, from: Int, to: Int, out: MutableList<Chapter>, depth: Int) {
+        if (out.size >= MAX_CHAPTERS) return
         var start: Long? = null
         var name: String? = null
         var hidden = false
         val r = Reader(b, from)
         while (r.pos < to - 1) {
             val id = r.id()
-            val size = r.size().toInt()
+            val size = r.sized()
+            if (size < 0) break
             when (id) {
                 TIME_START -> start = r.uint(size) / 1_000_000 // nanoseconds
                 FLAG_HIDDEN -> hidden = r.uint(size) == 1L
@@ -196,7 +204,8 @@ object MkvChapters {
                         val end = r.pos + size
                         while (d.pos < end - 1) {
                             val cid = d.id()
-                            val csize = d.size().toInt()
+                            val csize = d.sized()
+                            if (csize < 0) break
                             if (cid == STRING && name == null) name = String(b, d.pos, csize, Charsets.UTF_8).trim()
                             d.skip(csize.toLong())
                         }
@@ -204,13 +213,13 @@ object MkvChapters {
                     r.skip(size.toLong())
                 }
                 ATOM -> {
-                    atom(b, r.pos, r.pos + size, out) // nested chapters
+                    if (depth < MAX_DEPTH) atom(b, r.pos, r.pos + size, out, depth + 1) // nested chapters
                     r.skip(size.toLong())
                 }
                 else -> r.skip(size.toLong())
             }
         }
-        if (start != null && !hidden) out += Chapter(name?.takeIf { it.isNotBlank() } ?: "Chapter ${out.size + 1}", start)
+        if (start != null && !hidden && out.size < MAX_CHAPTERS) out += Chapter(name?.takeIf { it.isNotBlank() } ?: "Chapter ${out.size + 1}", start)
     }
 
     private fun range(source:String,from:Long,size:Int,headers:Map<String,String>,calls:MutableSet<okhttp3.Call>,check:()->Unit):ByteArray? {
@@ -285,6 +294,12 @@ object MkvChapters {
             }
             pos += len
             return if (allOnes) UNKNOWN else v
+        }
+
+        /** The element size when it is known and lies within what was read; -1 otherwise. */
+        fun sized(): Int {
+            val s = size()
+            return if (s < 0 || s > remaining()) -1 else s.toInt()
         }
 
         fun uint(len: Int): Long {

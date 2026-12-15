@@ -48,10 +48,19 @@ class SimklTracker(context: Context) : Tracker {
         return h
     }
 
-    /** A rejected token signs you out, so Settings says "Not connected" instead of failing quietly. */
-    private suspend fun <T> authed(call: suspend () -> T): T = try { call() } catch (e: HttpException) {
-        if (e.code == 401 && isConnected()) disconnect()
-        throw e
+    /**
+     * A token rejected twice in a row signs you out, so Settings says "Not connected" instead of
+     * failing quietly; a single refusal (a hiccup on Simkl's side) is tried again first.
+     */
+    private suspend fun <T> authed(call: suspend () -> T): T {
+        val sent = store.get("simkl.access")
+        try { return call() } catch (e: HttpException) { if (e.code != 401 || sent.isNullOrBlank()) throw e }
+        kotlinx.coroutines.delay(1_000)
+        return try { call() } catch (e: HttpException) {
+            // A sign-out or a new sign-in meanwhile is left alone.
+            if (e.code == 401 && store.get("simkl.access") == sent) disconnect()
+            throw e
+        }
     }
     private suspend fun get(path: String) = authed { Http.get(url(path), headers()) }
     private suspend fun post(path: String, body: JsonObject) = authed { Http.post(url(path), body, headers()) }

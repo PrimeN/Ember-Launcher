@@ -89,6 +89,14 @@ class IptvEncryptionTest {
         assertTrue(unavailable.write("guide") { it.write(credentials.toByteArray()) }.isFailure)
         assertEquals(listOf("channels.json"), folder.root.list()!!.toList())
     }
+    @Test fun keystoreErrorDuringWriteNeverReplacesTheSavedKey() {
+        cache().write("channels") { it.write(credentials.toByteArray()) }.getOrThrow()
+        val keyBytes = File(folder.root, EncryptedIptvFiles.KEY_FILE).readBytes()
+        val busy = EncryptedIptvFiles(folder.root) { throw java.security.KeyStoreException("busy") }
+        assertTrue(busy.write("guide") { it.write("guide".toByteArray()) }.isFailure)
+        assertArrayEquals(keyBytes, File(folder.root, EncryptedIptvFiles.KEY_FILE).readBytes())
+        assertEquals(credentials, read(cache()).getOrThrow())
+    }
     @Test fun failedMigrationReadbackKeepsOriginalForRecovery() {
         val legacy = folder.newFile("channels.json").apply { writeText(credentials) }
         var calls = 0

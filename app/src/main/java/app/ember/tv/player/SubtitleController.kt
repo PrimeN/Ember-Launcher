@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -120,6 +121,26 @@ class SubtitleController(
         autoSelect()
     }
 
+    /** The embedded track picked, by its group id and format, so it can be found again by position. */
+    private var embeddedPick: Pair<String, Format>? = null
+
+    /** Keeps an embedded pick on the same track when the player's track list is rebuilt or reordered. */
+    fun onTracksChanged() {
+        val sel = selection as? Selection.Embedded ?: return
+        val (id, format) = embeddedPick ?: return
+        val groups = player()?.currentTracks?.groups ?: return
+        val gi = groups.indices.firstOrNull { i ->
+            val g = groups[i]
+            g.type == C.TRACK_TYPE_TEXT && (id.isEmpty() || g.mediaTrackGroup.id == id) && (0 until g.length).any { g.getTrackFormat(it) == format }
+        } ?: return
+        val g = groups[gi]
+        val ti = (0 until g.length).first { g.getTrackFormat(it) == format }
+        if (gi != sel.group || ti != sel.track) {
+            selection = Selection.Embedded(gi, ti)
+            onChange()
+        }
+    }
+
     /** Call when the player is ready: the audio language is known then. */
     fun onReady() {
         ready = true
@@ -204,6 +225,7 @@ class SubtitleController(
             .setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, track))
             .build()
         selection = Selection.Embedded(group, track)
+        embeddedPick = g.mediaTrackGroup.id to g.getTrackFormat(track)
         clearNativeText()
         manualFile=null;manualBitmap=false
         if(manual) { val f=g.getTrackFormat(track);choice=Choice(Subtitles.normalise(f.language),false,forced=f.selectionFlags and C.SELECTION_FLAG_FORCED!=0);chosenOff=false }

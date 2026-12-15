@@ -197,14 +197,18 @@ internal fun PlayerActivity.matchDisplayMode(p: ExoPlayer) {
         val started = resumed
         p.playWhenReady = false
         displaySettle?.cancel()
+        val user = DisplayHoldWatch(p)
         displaySettle = lifecycleScope.launch {
-            val at = android.os.SystemClock.elapsedRealtime()
-            val switched = app.ember.tv.player.nuvio.FrameRateUtils.matchFrameRateAndWait(
-                this@matchDisplayMode, fps, f.width, f.height, config.matchResolution) != null
-            if (isFinishing) return@launch
-            if (switched) DisplaySettle.await(this@matchDisplayMode, at)
-            if (switched && started) p.seekTo(position)
-            p.playWhenReady = wanted
+            try {
+                val at = android.os.SystemClock.elapsedRealtime()
+                val switched = app.ember.tv.player.nuvio.FrameRateUtils.matchFrameRateAndWait(
+                    this@matchDisplayMode, fps, f.width, f.height, config.matchResolution) != null
+                if (isFinishing) return@launch
+                if (switched) DisplaySettle.await(this@matchDisplayMode, at)
+                user.close()
+                if (switched && started && !user.sought) p.seekTo(position)
+                p.playWhenReady = user.playWhenReady ?: wanted
+            } finally { user.close() }
         }
         return
     }
@@ -222,12 +226,29 @@ internal fun PlayerActivity.holdForDisplaySwitch(p: ExoPlayer) {
     val position = p.currentPosition
     p.playWhenReady = false
     displaySettle?.cancel()
+    val user = DisplayHoldWatch(p)
     displaySettle = lifecycleScope.launch {
-        DisplaySettle.await(this@holdForDisplaySwitch, at)
-        if (isFinishing) return@launch
-        if (started) p.seekTo(position)
-        p.playWhenReady = true
+        try {
+            DisplaySettle.await(this@holdForDisplaySwitch, at)
+            if (isFinishing) return@launch
+            user.close()
+            if (started && !user.sought) p.seekTo(position)
+            p.playWhenReady = user.playWhenReady ?: true
+        } finally { user.close() }
     }
+}
+
+/** A play, pause or seek the viewer makes while a display switch holds playback; those win over the hold's own restore. */
+private class DisplayHoldWatch(private val p: Player) : Player.Listener {
+    var playWhenReady: Boolean? = null; private set
+    var sought = false; private set
+    private var open = true
+    init { p.addListener(this) }
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { this.playWhenReady = playWhenReady }
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) sought = true
+    }
+    fun close() { if (open) { open = false; p.removeListener(this) } }
 }
 
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])

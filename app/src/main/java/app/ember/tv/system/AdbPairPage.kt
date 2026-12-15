@@ -21,6 +21,7 @@ internal object AdbPairPage {
     @Volatile private var server: ServerSocket? = null
     @Volatile private var token: String = ""
     @Volatile private var openedAt: Long = 0L
+    private val slots = java.util.concurrent.Semaphore(4)
 
     /** Starts the page; returns its link for the QR code, or null without a home network. */
     @Synchronized
@@ -40,7 +41,9 @@ internal object AdbPairPage {
                     stop()
                     break
                 }
-                thread(name = "ember-pair-request", isDaemon = true) { serve(app, client) }
+                // A few requests at a time; more are turned away rather than each getting a thread.
+                if (!slots.tryAcquire()) { runCatching { client.close() }; continue }
+                thread(name = "ember-pair-request", isDaemon = true) { try { serve(app, client) } finally { slots.release() } }
             }
         }
         return "http://$address:${socket.localPort}/pair/$token"

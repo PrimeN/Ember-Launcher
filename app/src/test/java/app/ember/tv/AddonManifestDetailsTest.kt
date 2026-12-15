@@ -37,6 +37,7 @@ class AddonManifestDetailsTest {
         assertTrue(a.adult); assertTrue(a.p2p); assertTrue(a.configurationRequired); assertTrue(a.epgProvider)
         assertEquals("dev@x.example", a.contactEmail); assertEquals("https://a.example/bg.jpg", a.background)
         assertEquals("https://a.example/configure", a.configureUrl)
+        assertEquals("https://a.example/cfg/configure", a.copy(base = "https://a.example/cfg?token=1").configureUrl)
         val plain = parse("""{"name":"Plain","contactEmail":"not an email"}""")
         assertFalse(plain.adult); assertNull(plain.contactEmail); assertNull(plain.configureUrl)
     }

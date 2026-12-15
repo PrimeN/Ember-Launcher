@@ -121,7 +121,7 @@
     <string name="st_loading_channels">Loading channels…</string>
     <string name="st_loading_the_guide">Loading the guide…</string>
     <string name="st_local_activity">Local activity</string>
-    <string name="st_local_history_resume_positions_and_remembered">Local history, resume positions and remembered audio/subtitles. Connected tracker accounts remain shared across profiles.</string>
+    <string name="st_local_history_resume_positions_and_remembered">Local history, watchlist, resume positions and remembered audio/subtitles. Connected tracker accounts remain shared across profiles.</string>
     <string name="st_looking">Looking…</string>
     <string name="st_loop_photos_and_videos_selected_local">Loop photos and videos. Selected local files must remain available; settings backups keep the playlist but do not copy large media files.</string>
     <string name="st_match_to_the_exact_file">Match to the exact file</string>

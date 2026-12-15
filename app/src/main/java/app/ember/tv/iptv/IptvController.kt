@@ -75,12 +75,24 @@ class IptvController(
     }.getOrDefault(LiveLibrary())); private set
     val visibleChannels by derivedStateOf { library.visible(channels, sources.filter { it.enabled }.map { it.id }.toSet()) }
 
-    private fun saveLibrary(value: LiveLibrary): Boolean {
-        if (!store.putEncrypted("iptv.library", json.encodeToString(value))) {
-            message = "Encrypted storage is unavailable. No settings were changed."
-            return false
+    /** Encrypted saves go through the Keystore, so they run off the main thread, one at a time, in order. */
+    private val writes = Dispatchers.IO.limitedParallelism(1)
+
+    /** Saves [value] under [key] in the background; [failed] runs when it could not be saved. */
+    private fun persist(key: String, value: String, failed: () -> Unit) {
+        scope.launch {
+            val ok = withContext(writes) { runCatching { store.putEncrypted(key, value) }.getOrDefault(false) }
+            if (!ok) failed()
         }
+    }
+
+    private fun saveLibrary(value: LiveLibrary): Boolean {
+        val previous = library
         library = value
+        persist("iptv.library", json.encodeToString(value)) {
+            if (library === value) library = previous
+            message = "Encrypted storage is unavailable. That change was not saved."
+        }
         return true
     }
     fun guideDisplay(rows: Int = library.guideRows, logos: Boolean = library.guideLogos,
@@ -200,9 +212,13 @@ class IptvController(
         hiddenChannels = if (hidden) library.hiddenChannels + keys else library.hiddenChannels - keys))
     fun restoreHiddenChannels(keys: Set<String>) = saveLibrary(library.copy(hiddenChannels = keys))
     fun setFavourites(keys: Set<String>, on: Boolean) {
+        val previous = favourites
         val value = if (on) favourites + keys else favourites - keys
-        if (store.putEncrypted("iptv.favourites", json.encodeToString(value.toList()))) favourites = value
-        else message = "Encrypted storage is unavailable. Favourites were not changed."
+        favourites = value
+        persist("iptv.favourites", json.encodeToString(value.toList())) {
+            if (favourites === value) favourites = previous
+            message = "Encrypted storage is unavailable. Favourites were not changed."
+        }
     }
     fun setListChannels(id: String, keys: List<String>, add: Boolean) = saveLibrary(library.setMembers(id, keys, add))
     fun moveList(id: String, delta: Int) = saveLibrary(library.moveList(id, delta))
@@ -220,8 +236,9 @@ class IptvController(
 
     fun played(c: Channel) {
         recent = (listOf(c.key) + recent.filter { it != c.key }).take(20)
-        if (!store.putEncrypted("iptv.recent", json.encodeToString(recent)))
+        persist("iptv.recent", json.encodeToString(recent)) {
             message = "Recent channels are available in memory; encrypted history could not be saved."
+        }
     }
 
     /** M3U channel keys can contain a stream URL, so favourites/history need encryption too. */
@@ -243,11 +260,12 @@ class IptvController(
         runCatching { json.decodeFromString<List<IptvSource>>(store.get("iptv.sources") ?: "[]") }.getOrDefault(emptyList())
 
     private fun saveSources(list: List<IptvSource>): Boolean {
-        if (!store.putEncrypted("iptv.sources", json.encodeToString(list))) {
-            message = "Encrypted storage is unavailable. Provider credentials were not saved."
-            return false
-        }
+        val previous = sources
         sources = list
+        persist("iptv.sources", json.encodeToString(list)) {
+            if (sources === list) { sources = previous; refresh(force = true) }
+            message = "Encrypted storage is unavailable. Provider credentials were not saved."
+        }
         return true
     }
 
@@ -407,11 +425,12 @@ class IptvController(
     fun matchGuide(channel: Channel, feed: String?, id: String?) = saveEpg(epg.copy(overrides =
         if (feed == null || id == null) epg.overrides - channel.key else epg.overrides + (channel.key to EpgOverride(feed, id))))
     private fun saveEpg(value: EpgConfiguration, refresh: Boolean = true): Boolean {
-        if (!store.putEncrypted("iptv.epg", json.encodeToString(value))) {
-            message = "Encrypted storage is unavailable. No guide settings were changed."
-            return false
-        }
+        val previous = epg
         epg = value
+        persist("iptv.epg", json.encodeToString(value)) {
+            if (epg === value) { epg = previous; scheduleGuideRebuild() }
+            message = "Encrypted storage is unavailable. No guide settings were changed."
+        }
         guideJob?.cancel()
         health.cancelLoading(health.entries.keys.filter { it.endsWith(":guide") }.toSet())
         scheduleGuideRebuild()

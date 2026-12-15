@@ -104,12 +104,14 @@ fun Focusable(
     tintArt: String? = null,
     /** An app tile's own colour, for its focus ring and glow when App glow is on. */
     glowColor: Color? = null,
+    /** A stable identity for return focus (a title's or app's key); positional by default. */
+    focusKey: String? = null,
     content: @Composable () -> Unit,
 ) {
     val navigation = LocalNavigationFocus.current
     val scene = LocalFocusScene.current.takeUnless { androidx.compose.ui.platform.LocalView.current.parent is androidx.compose.ui.window.DialogWindowProvider }
     @Suppress("DEPRECATION")
-    val itemId = androidx.compose.runtime.currentCompositeKeyHash.toString()
+    val itemId = focusKey ?: androidx.compose.runtime.currentCompositeKeyHash.toString()
     val requester = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.DisposableEffect(navigation, scene, itemId) {
         if (scene != null) navigation?.register(scene, itemId, requester)
@@ -347,11 +349,12 @@ fun Chip(label: String, selected: Boolean = false, modifier: Modifier = Modifier
 @Composable
 fun AppTile(app: AppEntry, modifier: Modifier = Modifier, dim: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit, width: androidx.compose.ui.unit.Dp = 150.dp) {
     val bitmap=rememberAppArtwork(app, width = width)
+    val image=remember(bitmap){bitmap?.asImageBitmap()}
     val backdrop = rememberAppFocus(app, bitmap)
     Focusable(onClick = onClick, onLongClick = onLongClick,
-        modifier = modifier.appMove(app.pkg).width(width).height(width * 0.5625f).focusBackdrop(backdrop),card=true,glowColor=rememberAppGlow(bitmap)) {
-        if(bitmap!=null)Image(
-            bitmap = bitmap.asImageBitmap(),
+        modifier = modifier.appMove(app.pkg).width(width).height(width * 0.5625f).focusBackdrop(backdrop),card=true,glowColor=rememberAppGlow(bitmap),focusKey="app:${app.pkg}") {
+        if(image!=null)Image(
+            bitmap = image,
             contentDescription = app.label + if (dim) " (hidden)" else "",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),

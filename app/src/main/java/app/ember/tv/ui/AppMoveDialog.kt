@@ -69,6 +69,8 @@ fun AppMoveDialog(app: AppEntry, vm: HomeViewModel, close: () -> Unit) {
     val horizontal = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val focus = remember { FocusRequester() }
     val columns = if(light)6 else 4
+    // The long press that opened this dialog ends here: only a fresh OK press places the app.
+    var armed by remember { mutableStateOf(false) }
     fun save() { vm.setAppOrder(draft.order.filter { it in entries }); vm.showNotice("App order saved."); close() }
     LaunchedEffect(index, order.size) {
         if (index < 0) close() else grid.scrollToItem(index)
@@ -91,7 +93,8 @@ fun AppMoveDialog(app: AppEntry, vm: HomeViewModel, close: () -> Unit) {
                         true
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        if (event.type == KeyEventType.KeyUp) save()
+                        if (event.type == KeyEventType.KeyDown) armed = true
+                        else if (event.type == KeyEventType.KeyUp && armed) save()
                         true
                     }
                     else -> false

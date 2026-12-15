@@ -127,7 +127,7 @@ abstract class TraktLikeTracker(
         id, failedAccess, ::access,
     ) { renewTokens(failedAccess) }
 
-    private suspend fun renewTokens(failedAccess: String?): Boolean {
+    private suspend fun renewTokens(failedAccess: String?, retried: Boolean = false): Boolean {
         val refresh = store.get("$id.refresh") ?: run {
             disconnect()
             return false
@@ -150,7 +150,12 @@ abstract class TraktLikeTracker(
             // A sign-out or a new sign-in during the request must not be overwritten.
             if (unchanged()) saveTokens(r) else isConnected()
         } catch (e: HttpException) {
-            if (e.code in 400..403 && unchanged()) disconnect()
+            // Only a refresh token refused twice (400/401) signs out; anything else (403 from an
+            // overloaded or blocking edge, say) keeps the sign-in to try again later.
+            if (e.code == 400 || e.code == 401) {
+                if (!retried && unchanged()) { kotlinx.coroutines.delay(1_000); return renewTokens(failedAccess, retried = true) }
+                if (unchanged()) disconnect()
+            }
             false
         } catch (e: java.io.IOException) {
             false // offline; keep the sign-in and try again later

@@ -260,12 +260,12 @@ internal fun PlayerActivity.resume(p: ExoPlayer): Boolean {
     val saved = positions.get(resumeKey)
     val duration = playbackDuration(p).takeIf {it>0}
     if(duration==null) {
-        if(playbackEngine?.compatibility!=null && saved!=null && saved.first>30_000 && saved.first<saved.second*0.95){p.seekTo(saved.first);return true}
+        if(playbackEngine?.compatibility!=null && saved!=null && saved.first>30_000 && saved.first<saved.second*app.ember.tv.data.FINISHED_AT){p.seekTo(saved.first);return true}
         return false
     }
     when {
-        saved != null && saved.first > 30_000 && saved.first < duration * 0.95 -> p.seekTo(saved.first)
-        resumeFraction in 0.02f..0.95f -> p.seekTo((duration * resumeFraction).toLong())
+        saved != null && saved.first > 30_000 && saved.first < duration * app.ember.tv.data.FINISHED_AT -> p.seekTo(saved.first)
+        resumeFraction in 0.02f..app.ember.tv.data.FINISHED_AT -> p.seekTo((duration * resumeFraction).toLong())
     }
     return true
 }
@@ -293,10 +293,10 @@ internal fun PlayerActivity.savePosition() {
     val d = playbackDuration(p)
     if (d <= 0) return
     val pos = p.currentPosition
-    if (pos >= d * 0.95) positions.clear(resumeKey) else positions.put(resumeKey, pos, d)
+    if (pos >= d * app.ember.tv.data.FINISHED_AT) positions.clear(resumeKey) else positions.put(resumeKey, pos, d)
     // In progress / Recently watched on For You, kept on the TV.
     app.ember.tv.data.LocalLibrary.progress(resumeKey, pos.toFloat() / d, d,localActivityScope)
-    if(pos.toFloat()/d>=.92f)recordWatched()
+    if(pos.toFloat()/d>=app.ember.tv.data.FINISHED_AT)recordWatched()
 }
 
 @OptIn(UnstableApi::class)

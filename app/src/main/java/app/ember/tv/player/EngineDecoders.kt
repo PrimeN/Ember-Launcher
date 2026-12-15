@@ -31,15 +31,26 @@ class DecoderManager {
     /** Subtitle clock rate (1.0 = as authored). */
     @Volatile var subtitleSpeed: Float = 1f
     private var player: Player? = null
+    private var aliases: List<Player> = emptyList()
 
-    fun attach(p: Player) {
+    /** Binds to [p]; [fronts] are players that front it (the engine's proxy), so settings made through them reach this manager. */
+    fun attach(p: Player, vararg fronts: Player) {
+        detach()
         player = p
-        synchronized(managers) { managers[p] = this }
+        aliases = fronts.toList()
+        synchronized(managers) {
+            managers[p] = this
+            aliases.forEach { managers[it] = this }
+        }
     }
 
     fun detach() {
-        player?.let { synchronized(managers) { managers.remove(it) } }
+        synchronized(managers) {
+            player?.let { if (managers[it] === this) managers.remove(it) }
+            aliases.forEach { if (managers[it] === this) managers.remove(it) }
+        }
         player = null
+        aliases = emptyList()
     }
 
     fun selectVideoDecoder(mode: DecoderMode) {

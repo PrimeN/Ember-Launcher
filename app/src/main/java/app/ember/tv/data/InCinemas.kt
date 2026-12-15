@@ -43,21 +43,36 @@ object InCinemas {
     /** Loads the saved list, then reads TMDB again when it's a day old. Safe to call often. */
     suspend fun refresh(context: Context, region: String) = withContext(Dispatchers.IO) {
         val file = File(context.filesDir, FILE)
-        if (ids.isEmpty() && file.exists()) ids = file.readLines().drop(1).filter { it.isNotBlank() }.toSet()
-        val savedAt = runCatching { file.readLines().firstOrNull()?.toLong() }.getOrNull() ?: 0L
-        val savedRegion = runCatching { file.readLines().getOrNull(1) }.getOrNull()
+        val lines = runCatching { if (file.exists()) file.readLines() else emptyList() }.getOrDefault(emptyList())
+        // Line 1 is when it was read, line 2 the country; the ids follow.
+        if (ids.isEmpty()) ids = lines.drop(1).filter { it.isNotBlank() && !it.startsWith("region:") }.toSet()
+        val savedAt = lines.firstOrNull()?.toLongOrNull() ?: 0L
+        val savedRegion = lines.getOrNull(1)
         if (System.currentTimeMillis() - savedAt < DAY && savedRegion == "region:$region") return@withContext
+        // A failed read is tried again after a while, not on every call.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (failedAt != 0L && failedRegion == region && now - failedAt in 0 until RETRY) return@withContext
         val key = ApiKeys.get("TMDB_API_KEY").ifBlank { return@withContext }
-        val fresh = runCatching { read(key, region) }.getOrNull() ?: return@withContext
+        val result = try { read(key, region) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+        if (result == null) { failedAt = now; failedRegion = region; return@withContext }
+        val (fresh, complete) = result
         ids = fresh
-        runCatching { file.writeText((listOf(System.currentTimeMillis().toString(), "region:$region") + fresh).joinToString("\n")) }
+        // Some titles could not be checked: shown for now, read again after a while instead of kept for a day.
+        if (!complete) { failedAt = now; failedRegion = region; return@withContext }
+        failedAt = 0L
+        AtomicFile.write(file, (listOf(System.currentTimeMillis().toString(), "region:$region") + fresh).joinToString("\n"))
     }
 
-    private suspend fun read(key: String, region: String): Set<String> = coroutineScope {
+    private const val RETRY = 30 * 60_000L
+    @Volatile private var failedAt = 0L
+    @Volatile private var failedRegion: String? = null
+
+    /** The ids, and whether every title could be checked. */
+    private suspend fun read(key: String, region: String): Pair<Set<String>, Boolean> = coroutineScope {
         val base = "https://api.themoviedb.org/3"
         val movies = (1..4).flatMap { page ->
             runCatching {
-                Http.metadata("$base/movie/now_playing?api_key=$key&region=$region&page=$page").arr("results").list()
+                Http.metadata("$base/movie/now_playing?api_key=$key&region=${java.net.URLEncoder.encode(region, "UTF-8")}&page=$page").arr("results").list()
                     .mapNotNull { it.int("id") }
             }.getOrDefault(emptyList())
         }.distinct()
@@ -75,9 +90,9 @@ object InCinemas {
                                 (r.str("release_date")?.let { d -> runCatching { OffsetDateTime.parse(d).toInstant().toEpochMilli() }.getOrNull() } ?: Long.MAX_VALUE) <= now
                         }
                         if (home) emptyList() else listOfNotNull("tmdb:$id", j.obj("external_ids").str("imdb_id")?.takeIf { it.startsWith("tt") })
-                    }.getOrDefault(emptyList())
+                    }.getOrNull()
                 }
             }
-        }.awaitAll().flatten().toSet()
+        }.awaitAll().let { found -> found.filterNotNull().flatten().toSet() to found.none { it == null } }
     }
 }

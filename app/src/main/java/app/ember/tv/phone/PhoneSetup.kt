@@ -187,8 +187,9 @@ class PhoneSetup(
         val query = parse(target.substringAfter('?', ""))
         val path = target.substringBefore('?')
         // Authenticate before accepting uploads, then recheck the lease before dispatch.
-        if (!access.accepts(query["k"])) {
-            if (access.throttled) return respond(c, 429, page("Please wait",
+        val source = c.inetAddress?.hostAddress
+        if (!access.accepts(query["k"], source)) {
+            if (access.throttled(source)) return respond(c, 429, page("Please wait",
                 "<p>Too many incorrect links. Wait 30 seconds, then use the current link shown on the TV.</p>"))
             return respond(c, 403, page("Link expired",
                 "<p>Turn on <b>Settings &gt; Phone setup</b> on the TV and scan the new code.</p>"))
@@ -412,27 +413,40 @@ class PhoneSetup(
 
     /** The fields of a multipart/form-data upload (the backup file and its passphrase), by name. */
     private fun parseMultipart(body: ByteArray, contentType: String): Map<String, ByteArray> {
-        val boundary = contentType.substringAfter("boundary=", "").trim().trim('"')
-        if (boundary.isEmpty()) return emptyMap()
+        val boundary = contentType.substringAfter("boundary=", "").substringBefore(';').trim().trim('"')
+        if (boundary.isEmpty() || boundary.length > 200) return emptyMap()
         val delimiter = ("--$boundary").toByteArray()
         val out = HashMap<String, ByteArray>()
-        fun indexOf(from: Int, what: ByteArray): Int {
-            var i = from
-            while (i <= body.size - what.size) {
-                var j = 0
-                while (j < what.size && body[i + j] == what[j]) j++
-                if (j == what.size) return i
+        // Knuth-Morris-Pratt, so the whole upload is scanned once however the boundary repeats itself.
+        fun table(what: ByteArray) = IntArray(what.size).also { fail ->
+            var k = 0
+            for (i in 1 until what.size) {
+                while (k > 0 && what[i] != what[k]) k = fail[k - 1]
+                if (what[i] == what[k]) k++
+                fail[i] = k
+            }
+        }
+        fun indexOf(from: Int, what: ByteArray, fail: IntArray, until: Int = body.size): Int {
+            var k = 0
+            var i = from.coerceAtLeast(0)
+            while (i < until) {
+                while (k > 0 && body[i] != what[k]) k = fail[k - 1]
+                if (body[i] == what[k]) k++
+                if (k == what.size) return i - what.size + 1
                 i++
             }
             return -1
         }
-        var start = indexOf(0, delimiter)
+        val delimiterTable = table(delimiter)
         val headEnd = "\r\n\r\n".toByteArray()
+        val headEndTable = table(headEnd)
+        var start = indexOf(0, delimiter, delimiterTable)
         while (start >= 0) {
             val partStart = start + delimiter.size + 2 // skip CRLF
-            val next = indexOf(partStart, delimiter)
+            val next = indexOf(partStart, delimiter, delimiterTable)
             if (next < 0 || partStart >= body.size) break
-            val h = indexOf(partStart, headEnd)
+            // The part's headers end before the next delimiter; never search past it.
+            val h = indexOf(partStart, headEnd, headEndTable, until = next)
             if (h in 0 until next) {
                 val head = String(body, partStart, h - partStart, Charsets.UTF_8)
                 val name = Regex("""name="([^"]*)"""").find(head)?.groupValues?.get(1)

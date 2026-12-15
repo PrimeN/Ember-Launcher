@@ -66,21 +66,6 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
     val position = remember(density) { with(density) { ProfileMenuPosition(12.dp.roundToPx(), 16.dp.roundToPx()) } }
     val windowSize = LocalWindowInfo.current.containerSize
     val availableWidth = with(density) { (windowSize.width - 32.dp.roundToPx()).coerceAtLeast(1).toDp() }
-    // As wide as the widest part: the avatar row (each profile and Add), the longest action or the
-    // header lines, plus the panel's padding. Measured, so it fits any language or text size.
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val currentLine = profile.name + if (profile.kids) " · Kids" else " · Current profile"
-    val menuWidth = remember(menu?.profiles?.size, menu?.actions, currentLine, density, availableWidth, measurer) {
-        with(density) {
-            fun width(text: String, size: androidx.compose.ui.unit.TextUnit, weight: FontWeight) =
-                measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = weight), softWrap = false, maxLines = 1).size.width.toDp()
-            val count = (menu?.profiles?.size ?: 1) + 1
-            val avatars = PROFILE_TILE * count + 10.dp * (count - 1) + 8.dp
-            val actions = menu?.actions?.maxOfOrNull { width(it.label, 13.sp, FontWeight.Medium) + 46.dp } ?: 0.dp
-            val header = maxOf(width("Who's watching?", 13.sp, FontWeight.SemiBold), width(currentLine, TvTokens.Type.Caption.sp, FontWeight.Normal).coerceAtMost(160.dp))
-            MenuSizing.profileMenuWidth(maxOf(avatars, actions, header) + 20.dp + 8.dp, availableWidth, fontScale)
-        }
-    }
     var anchorTop by remember { mutableIntStateOf(0) }
     var anchorBottom by remember { mutableIntStateOf(0) }
     val availableHeight = with(density) {
@@ -134,6 +119,22 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
             }
         } else ProfileAvatar(profile, size, anchor, onClick = show)
         if (open && menu != null) {
+            // Measured only while the menu is open: Home uses the full-page picker, so this is rarely needed.
+            // As wide as the widest part: the avatar row (each profile and Add), the longest action or the
+            // header lines, plus the panel's padding. Measured, so it fits any language or text size.
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val currentLine = profile.name + if (profile.kids) " · Kids" else " · Current profile"
+            val menuWidth = remember(menu?.profiles?.size, menu?.actions, currentLine, density, availableWidth, measurer) {
+                with(density) {
+                    fun width(text: String, size: androidx.compose.ui.unit.TextUnit, weight: FontWeight) =
+                        measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = weight), softWrap = false, maxLines = 1).size.width.toDp()
+                    val count = (menu?.profiles?.size ?: 1) + 1
+                    val avatars = PROFILE_TILE * count + 10.dp * (count - 1) + 8.dp
+                    val actions = menu?.actions?.maxOfOrNull { width(it.label, 13.sp, FontWeight.Medium) + 46.dp } ?: 0.dp
+                    val header = maxOf(width("Who's watching?", 13.sp, FontWeight.SemiBold), width(currentLine, TvTokens.Type.Caption.sp, FontWeight.Normal).coerceAtMost(160.dp))
+                    MenuSizing.profileMenuWidth(maxOf(avatars, actions, header) + 20.dp + 8.dp, availableWidth, fontScale)
+                }
+            }
             Popup(popupPositionProvider = position, onDismissRequest = { close(true) },
                 properties = PopupProperties(focusable = true)) {
                 PopupBackdrop()

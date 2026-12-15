@@ -19,13 +19,28 @@ internal val LocalAppFocusGlow=compositionLocalOf {true}
 @Composable internal fun rememberAppGlow(bitmap:android.graphics.Bitmap?):androidx.compose.ui.graphics.Color? {
     val on=LocalAppFocusGlow.current
     val fallback=Ring
-    return remember(bitmap,on,fallback) {
-        if(!on) null else if(bitmap==null) fallback else runCatching {
+    if(!on) return null
+    if(bitmap==null) return fallback
+    // Sampled once per bitmap, off the main thread; the accent stands in until it is ready, as for artwork without one.
+    val sampled by produceState(AppGlowCache.get(bitmap),bitmap) {
+        if(value==null) value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {AppGlowCache.sample(bitmap)}
+    }
+    return sampled?.takeIf {it!=androidx.compose.ui.graphics.Color.Unspecified} ?: fallback
+}
+
+/** App glow colours by bitmap; [androidx.compose.ui.graphics.Color.Unspecified] marks artwork with no usable colour. */
+internal object AppGlowCache {
+    private val colours=android.util.LruCache<android.graphics.Bitmap,androidx.compose.ui.graphics.Color>(256)
+    fun get(bitmap:android.graphics.Bitmap):androidx.compose.ui.graphics.Color?=colours.get(bitmap)
+    fun sample(bitmap:android.graphics.Bitmap):androidx.compose.ui.graphics.Color {
+        val colour=runCatching {
             val source=if(bitmap.config==android.graphics.Bitmap.Config.HARDWARE)bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888,false) else bitmap
             val small=android.graphics.Bitmap.createScaledBitmap(source,32,32,true)
             val pixels=IntArray(1024);small.getPixels(pixels,0,32,0,0,32,32)
             app.ember.tv.data.TilePalette.color(pixels)?.let {androidx.compose.ui.graphics.Color(it)}
-        }.getOrNull() ?: fallback
+        }.getOrNull() ?: androidx.compose.ui.graphics.Color.Unspecified
+        colours.put(bitmap,colour)
+        return colour
     }
 }
 /** Tile kinds whose label underneath is hidden (#43). */

@@ -66,6 +66,7 @@ class LibraryStartupTest {
         LocalLibrary.progress("s2",.3f)
         LocalLibrary.awaitReady()
         assertEquals(2,LocalLibrary.inProgress.single().episode)
+        assertEquals("invalid json",LocalLibrary.badCopy(file).readText())
         LocalLibrary.resetForTest();LocalLibrary.initFile(file);LocalLibrary.awaitReady()
         assertEquals(2,LocalLibrary.inProgress.single().episode)
     }

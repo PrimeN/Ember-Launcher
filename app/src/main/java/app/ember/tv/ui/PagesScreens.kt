@@ -169,7 +169,10 @@ internal fun AddonDiscoverScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
             val discoverGrid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
             val auto = vm.collections.autoPage
             // #475: finished titles left out; a page that was all finished fetches the next one.
-            val shown = vm.unfinished(vm.discover.discoverItems)
+            // Filtered once per change instead of on every recomposition (each a new list for the grid).
+            val shown = remember(vm.discover.discoverItems, vm.look.hideFinished, vm.look.hideInCinemas, vm.watchedIndex, app.ember.tv.data.InCinemas.ids) {
+                vm.unfinished(vm.discover.discoverItems)
+            }
             LaunchedEffect(shown.size, vm.discover.discoverItems.size, vm.discover.discoverLoading) {
                 if (vm.look.hideFinished && shown.size < 12 && !vm.discover.discoverLoading && !vm.discover.discoverEnd) vm.discover.loadMoreDiscover()
             }

@@ -97,6 +97,7 @@ import app.ember.tv.data.Legal
 import app.ember.tv.data.About
 import app.ember.tv.data.MetaEnhance
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import app.ember.tv.data.Meta
 import app.ember.tv.data.Posters
 import app.ember.tv.data.PosterConfig
@@ -989,14 +990,15 @@ internal fun QrCode(text: String, size: androidx.compose.ui.unit.Dp) {
     }
     Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(12.dp)) {
         if (matrix != null) {
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val cell = this.size.width / matrix.width
+            // The modules are built into one path per size, not drawn as thousands of rects on every draw.
+            Box(Modifier.fillMaxSize().drawWithCache {
+                val cell = size.width / matrix.width
+                val path = androidx.compose.ui.graphics.Path()
                 for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
-                    if (matrix.get(x, y)) {
-                        drawRect(Color.Black, topLeft = androidx.compose.ui.geometry.Offset(x * cell, y * cell), size = androidx.compose.ui.geometry.Size(cell + 0.5f, cell + 0.5f))
-                    }
+                    if (matrix.get(x, y)) path.addRect(androidx.compose.ui.geometry.Rect(x * cell, y * cell, x * cell + cell + 0.5f, y * cell + cell + 0.5f))
                 }
-            }
+                onDrawBehind { drawPath(path, Color.Black) }
+            })
         }
     }
 }

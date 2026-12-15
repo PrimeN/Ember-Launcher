@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 
 /**
  * #429: sources for a title are looked up before it's opened (the Continue watching title in
@@ -43,6 +44,9 @@ object SourceWarmup {
             addon.url to scope.async(parent) {
                 val started = System.currentTimeMillis()
                 val r = kotlinx.coroutines.withTimeoutOrNull(limitMs) { runCatching { client.sources(addon, type, id) } }
+                // A lookup stopped because another title took over says nothing about the addon's health.
+                r?.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it }
+                ensureActive()
                 onResult(addon, r, System.currentTimeMillis() - started)
                 r
             }

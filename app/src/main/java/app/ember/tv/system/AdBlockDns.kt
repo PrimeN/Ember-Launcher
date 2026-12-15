@@ -56,14 +56,17 @@ object AdBlockDns {
     }
 
     /** Reads the current state without changing anything. */
-    fun refresh(context: Context): State {
+    fun refresh(context: Context): State = current(context).also { state = it }
+
+    /** The same as [refresh] without writing [state], so Settings can read it while drawing. */
+    fun current(context: Context): State {
         val host = host(ApiKeys.get(FIELD))
         return when {
             host == null -> State.NO_PROFILE
             !featureOn(context) -> State.FEATURE_OFF
             active(context, host) -> State.ON
             else -> State.NEEDS_ACCESS
-        }.also { state = it }
+        }
     }
 
     /**

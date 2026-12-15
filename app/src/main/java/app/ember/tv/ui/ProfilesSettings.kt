@@ -282,6 +282,7 @@ private fun CatalogPicker(vm: HomeViewModel, selected: Set<String>?, close: () -
     var addon by remember { mutableStateOf<String?>(null) }
     var sort by remember { mutableIntStateOf(0) }
     val sorts = listOf("By addon", "A to Z", "On first")
+    val addonNames = remember(all) { all.map { it.addon.name }.distinct() }
     fun kindOf(type: String) = when (type) { "movie" -> 1; "series", "anime", "tv" -> 2; else -> 3 }
     val shown = remember(all, kind, addon, sort, selected) {
         all.filter { (kind == 0 || kindOf(it.type) == kind) && (addon == null || it.addon.name == addon) }.let { list ->
@@ -306,8 +307,8 @@ private fun CatalogPicker(vm: HomeViewModel, selected: Set<String>?, close: () -
             }
             androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(6.dp)) {
                 item { Chip("All addons", selected = addon == null) { addon = null } }
-                items(all.map { it.addon.name }.distinct().size) { i ->
-                    val name = all.map { it.addon.name }.distinct()[i]
+                items(addonNames.size) { i ->
+                    val name = addonNames[i]
                     Chip(name, selected = addon == name) { addon = name }
                 }
             }

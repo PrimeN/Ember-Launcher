@@ -169,7 +169,7 @@ private fun ApiKeyDialog(vm: HomeViewModel, s: ApiKeys.Service, close: () -> Uni
 @Composable
 private fun AdBlockStatus(vm: HomeViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val state = remember(vm.keysRev, vm.featuresOff) { app.ember.tv.system.AdBlockDns.refresh(context) }
+    val state = remember(vm.keysRev, vm.featuresOff) { app.ember.tv.system.AdBlockDns.current(context) }
     when (state) {
         app.ember.tv.system.AdBlockDns.State.ON -> Text("Ad blocking is on for the whole TV.", color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
         app.ember.tv.system.AdBlockDns.State.FEATURE_OFF -> Text("Ad blocking is switched off in ${SettingsTab.FEATURES.path}.", color = Mute, fontSize = 13.sp)

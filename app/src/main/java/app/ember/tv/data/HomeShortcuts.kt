@@ -28,16 +28,23 @@ enum class ShortcutWrite(val message:String?) {
     UNAVAILABLE("Encrypted storage is unavailable. The shortcut was not changed.")
 }
 class HomeShortcutStore(context:Context) {
+    private val ctx=context.applicationContext
     private val store=TokenStore(context)
     private val json=Json {ignoreUnknownKeys=true}
-    fun read(profile:String):List<HomeShortcut> = runCatching {
-        json.decodeFromString<List<HomeShortcut>>(store.get("home.shortcuts.$profile")?:"[]").filter {it.valid()}.distinctBy {it.id}.take(40)
-    }.getOrDefault(emptyList())
+    fun read(profile:String):List<HomeShortcut> = readSaved(profile).orEmpty()
+    /** Null when shortcuts were saved but cannot be read now; none saved reads as empty. */
+    private fun readSaved(profile:String):List<HomeShortcut>? = runCatching {
+        val key="home.shortcuts.$profile"
+        val text=store.get(key)
+        if(sealedButUnreadable(ctx,key,text))return@runCatching null
+        json.decodeFromString<List<HomeShortcut>>(text?:"[]").filter {it.valid()}.distinctBy {it.id}.take(40)
+    }.getOrNull()
     companion object {private val lock=Any()}
     fun toggle(profile:String,value:HomeShortcut):ShortcutWrite = synchronized(lock) {
         val safe=value.copy(label=value.label.trim().take(160))
         if(!safe.valid())return@synchronized ShortcutWrite.INVALID
-        val old=read(profile)
+        // Unreadable saved shortcuts are never replaced by a list built from nothing.
+        val old=readSaved(profile) ?: return@synchronized ShortcutWrite.UNAVAILABLE
         val exists=old.any {it.id==safe.id}
         if(!exists && old.size>=40)return@synchronized ShortcutWrite.FULL
         val updated=if(exists)old.filterNot {it.id==safe.id} else old+safe

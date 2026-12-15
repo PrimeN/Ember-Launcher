@@ -134,6 +134,8 @@ internal fun LiveTvSettingsPage(vm: HomeViewModel) {
         Section(stringResource(R.string.ui_your_sources), if (iptv.sources.isEmpty()) stringResource(R.string.st_none_yet) else stringResource(R.string.st_channels_guide_for, iptv.channels.size, iptv.guide.size)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 iptv.message?.let { Text(it, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp) }
+                // One pass over the channels (often tens of thousands), not one per source.
+                val counts = remember(iptv.channels) { iptv.channels.groupingBy { it.sourceId }.eachCount() }
                 iptv.sources.forEach { s ->
                     Row(
                         modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -144,7 +146,7 @@ internal fun LiveTvSettingsPage(vm: HomeViewModel) {
                             Text(s.name, fontSize = 16.sp)
                             Text(
                                 (when (s.kind) { "xtream" -> "Xtream Codes"; app.ember.tv.iptv.PlexLive.KIND -> "Plex"; else -> "M3U playlist" }) + " · " +
-                                    "${iptv.channels.count { it.sourceId == s.id }} channels" +
+                                    "${counts[s.id] ?: 0} channels" +
                                     if (s.epgUrl.isNotBlank()) " · own guide link" else "",
                                 color = Mute,
                                 fontSize = 12.sp,

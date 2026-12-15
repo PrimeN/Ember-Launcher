@@ -7,10 +7,16 @@ import kotlinx.serialization.json.Json
 internal class AddonConfiguration(
     private val read: () -> String?, private val writeEncrypted: (String) -> Boolean,
     private val legacy: () -> List<String>, private val hasLegacy: () -> Boolean, private val removeLegacy: () -> Unit,
+    /** A list was saved encrypted but cannot be opened now (as opposed to never saved). */
+    private val unreadable: () -> Boolean = { false },
 ) {
     fun load(): List<String> {
-        val saved = runCatching { read()?.let { Json.decodeFromString<List<String>>(it) } }.getOrNull()
+        val raw = runCatching { read() }
+        val text = raw.getOrNull()
+        val saved = text?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }
         if (saved != null) { if (hasLegacy()) removeLegacy(); return saved }
+        // Saved but unreadable: no addons until it can be read again, and the saved copy is left as it is.
+        if (raw.isFailure || text != null || unreadable()) return emptyList()
         val previous = legacy()
         if (hasLegacy()) save(previous)
         return previous

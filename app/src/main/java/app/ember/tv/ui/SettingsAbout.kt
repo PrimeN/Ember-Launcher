@@ -207,9 +207,14 @@ private fun LegalLicenseDropdown(asset: String) {
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsDisclosure(stringResource(R.string.st_full_license_text), expanded) { expanded = !expanded }
         if (expanded) {
-            val blocks = remember(context, asset) {
-                context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readLines() }
-                    .chunked(4).map { it.joinToString("\n") }
+            // Read off the main thread; a missing asset shows nothing instead of closing Settings.
+            val blocks by androidx.compose.runtime.produceState(emptyList<String>(), context, asset) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readLines() }
+                            .chunked(4).map { it.joinToString("\n") }
+                    }.getOrDefault(emptyList())
+                }
             }
             // Separate focus targets let D-pad users reach the end of a long license.
             // A fixed upper bound also permits nesting inside the settings LazyColumn.

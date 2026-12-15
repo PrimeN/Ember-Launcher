@@ -21,7 +21,10 @@ private fun setupSteps(vm: HomeViewModel): List<SetupStep> {
     val metadataReady = remember(vm.keysRev) { ApiKeys.get("TMDB_API_KEY").isNotBlank() }
     val trackerReady = remember(vm.trackerRev) { vm.hub.trackers.any { it.isConnected() } }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val emberHome = remember { runCatching { app.ember.tv.home.DefaultHome.currentHome(context) == context.packageName || app.ember.tv.home.DefaultHome.serviceOn(context) }.getOrDefault(false) }
+    // Read again on resume: the service and Home app are changed in the TV's own settings.
+    var resumed by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val emberHome = remember(resumed) { runCatching { app.ember.tv.home.DefaultHome.currentHome(context) == context.packageName || app.ember.tv.home.DefaultHome.serviceOn(context) }.getOrDefault(false) }
     return listOf(
         SetupStep("Catalogs and playback addons", vm.addons.isNotEmpty(), SettingsTab.ADDONS),
         SetupStep("Metadata", metadataReady, SettingsTab.KEYS),

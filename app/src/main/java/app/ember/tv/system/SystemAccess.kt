@@ -11,6 +11,7 @@ import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -143,7 +144,7 @@ object SystemAccess {
     }
 
     /** #751: long-running commands (Ember following the log) keep the connection open while they run. */
-    @Volatile private var held = 0
+    private val held = java.util.concurrent.atomic.AtomicInteger(0)
 
     /**
      * #751: starts a long-running shell [command] and returns its output as it comes; closing the stream ends it.
@@ -155,37 +156,44 @@ object SystemAccess {
         val m = lock.withLock {
             if (!connectLocked(context.applicationContext)) null else manager
         } ?: return@withContext null
+        // A stream that opens after the caller gave up is closed at once, so it never runs on unseen.
+        val handoff = Any()
         var opened: io.github.muntashirakon.adb.AdbStream? = null
-        val worker = Thread({ opened = runCatching { m.openStream("shell:$command") }.getOrNull() }, "ember-stream-open")
-            .apply { isDaemon = true; start() }
+        var gaveUp = false
+        val worker = Thread({
+            val s = runCatching { m.openStream("shell:$command") }.getOrNull()
+            val late = synchronized(handoff) { if (gaveUp) true else { opened = s; false } }
+            if (late) runCatching { s?.close() }
+        }, "ember-stream-open").apply { isDaemon = true; start() }
         worker.join(timeoutMs)
-        if (worker.isAlive) return@withContext null
-        val stream = opened ?: return@withContext null
-        run {
-            runCatching {
-                held++
-                object : java.io.FilterInputStream(stream.openInputStream()) {
-                    @Volatile private var closed = false
-                    override fun close() {
-                        if (closed) return
-                        closed = true
-                        runCatching { super.close() }
-                        runCatching { stream.close() }
-                        held--
-                    }
-                }
-            }.getOrNull()
+        val stream = synchronized(handoff) { opened.also { if (it == null) gaveUp = true } } ?: return@withContext null
+        val input = runCatching { stream.openInputStream() }.getOrElse { runCatching { stream.close() }; return@withContext null }
+        held.incrementAndGet()
+        object : java.io.FilterInputStream(input) {
+            private val closed = AtomicBoolean(false)
+            override fun close() {
+                if (!closed.compareAndSet(false, true)) return
+                runCatching { super.close() }
+                runCatching { stream.close() }
+                held.decrementAndGet()
+            }
         }
     }
 
     /** Closes the connection; the next command connects again. Kept while a long-running command is open. */
     suspend fun release() = withContext(Dispatchers.IO) {
         lock.withLock {
-            if (held > 0) return@withLock
+            if (held.get() > 0) return@withLock
             reset()
             if (_state.value == State.CONNECTED) _state.value = State.IDLE
         }
     }
+
+    /** Outlives the caller's own scope (a page closing, an activity finishing), so the release still happens. */
+    private val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /** [release] without waiting, for callers whose own scope is ending. */
+    fun releaseLater() { background.launch { release() } }
 
     // ---------------------------------------------------------------- inside
 

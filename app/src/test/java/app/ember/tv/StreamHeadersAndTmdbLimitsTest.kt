@@ -21,7 +21,7 @@ class StreamHeadersAndTmdbLimitsTest {
         assertEquals(setOf("Referer", "Origin"), StreamHeaders.withoutUserAgent(stream.headers).keys)
         assertTrue(parse("""{"url":"https://example.test/v.mkv"}""")!!.headers.isEmpty())
         // A torrent has no web request to send them with.
-        assertTrue(parse("""{"infoHash":"0123456789abcdef","behaviorHints":{"proxyHeaders":{"request":{"Referer":"x"}}}}""")!!.headers.isEmpty())
+        assertTrue(parse("""{"infoHash":"0123456789abcdef0123456789abcdef01234567","behaviorHints":{"proxyHeaders":{"request":{"Referer":"x"}}}}""")!!.headers.isEmpty())
     }
 
     @Test fun unsafeOrReservedHeadersAreDropped() {

@@ -43,7 +43,7 @@ data class AddonInfo(
     val background: String? = null,
 ) {
     /** Where the addon's own settings page is (Stremio's convention: /configure next to the manifest). */
-    val configureUrl: String? get() = if (configurable || configurationRequired) base.trimEnd('/') + "/configure" else null
+    val configureUrl: String? get() = if (configurable || configurationRequired) base.substringBefore('#').substringBefore('?').trimEnd('/') + "/configure" else null
 
     /** Short on purpose (#50): the default repeats every catalog's raw JSON, and catalogs repeat it again. */
     override fun toString() = "AddonInfo($name, $url, ${catalogs.size} catalogs)"

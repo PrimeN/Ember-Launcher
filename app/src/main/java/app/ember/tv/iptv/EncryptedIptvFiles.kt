@@ -37,14 +37,23 @@ class EncryptedIptvFiles(private val dir: File, private val key: () -> SecretKey
         return SecretKeySpec(raw, "AES")
     }
 
-    /** For writing: the saved data key, or a new one (wrapped and saved) when it is missing or unreadable. */
-    private fun dataKeyForWriting(): SecretKey = runCatching { savedDataKey() }.getOrNull() ?: run {
+    /**
+     * For writing: the saved data key, or a new one (wrapped and saved) when none was saved or the
+     * saved one is damaged or wrapped by a key that is gone. Any other failure (the Keystore busy
+     * or unavailable) is passed on: replacing the key then would make every saved file unreadable.
+     */
+    private fun dataKeyForWriting(): SecretKey {
+        val saved = try { savedDataKey() } catch (_: AEADBadTagException) { null } catch (_: IllegalArgumentException) { null }
+        return saved ?: newDataKey()
+    }
+
+    private fun newDataKey(): SecretKey {
         val raw = ByteArray(32).also(java.security.SecureRandom()::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()); updateAAD(KEY_PURPOSE) }
         val wrapped = keyMagic + cipher.iv + cipher.doFinal(raw)
         dir.mkdirs()
         AtomicFile.write(keyFile, wrapped).getOrThrow()
-        SecretKeySpec(raw, "AES")
+        return SecretKeySpec(raw, "AES")
     }
 
     @Synchronized fun write(name: String, block: (OutputStream) -> Unit): Result<Unit> = runCatching {
@@ -106,7 +115,8 @@ class EncryptedIptvFiles(private val dir: File, private val key: () -> SecretKey
         private const val ALIAS = "ember_iptv_cache_v1"
         @Synchronized private fun androidKey(): SecretKey {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+            // A key that exists but cannot be read right now is an error, never a reason to replace it.
+            if (store.containsAlias(ALIAS)) return store.getKey(ALIAS, null) as? SecretKey ?: throw java.security.KeyStoreException("IPTV key unavailable")
             return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
                 init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

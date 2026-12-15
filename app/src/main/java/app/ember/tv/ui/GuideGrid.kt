@@ -78,6 +78,9 @@ internal fun GuideGrid(
     val ppm = with(LocalDensity.current) { 5.dp.toPx() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val channelIndex = remember(channels) { channels.mapIndexed { index, channel -> channel.key to index }.toMap() }
+    // Effects and launched moves suspend; after a wait they look up positions in the current list, not the one they started with.
+    val latestChannels by rememberUpdatedState(channels)
+    val latestIndex by rememberUpdatedState(channelIndex)
     val slotCache = remember { GuideSlotCache() }
     fun slotsFor(channel: Channel) = slotCache.slots(channel.key, guideFor(channel), start)
     val focused = channelIndex[selectedKey]?.let { channels[it] }
@@ -91,9 +94,9 @@ internal fun GuideGrid(
         jumpTime?.let { target->
             start=GuideWindow.start(target);time=target;followLive=target<=clock
             scroll.scrollTo(0)
-            if(channels.isNotEmpty()) {
-                val index=channelIndex[selectedKey] ?: 0
-                selectedKey=channels[index].key
+            if(latestChannels.isNotEmpty()) {
+                val index=latestIndex[selectedKey] ?: 0
+                selectedKey=latestChannels[index].key
                 vertical.scrollToItem(index);withFrameNanos { }
                 requesters[selectedKey]?.let {runCatching {it.requestFocus()}}
             }
@@ -109,10 +112,11 @@ internal fun GuideGrid(
             scope.launch { scroll.scrollTo((x - viewport * .35f).toInt().coerceAtLeast(0)) }
     }
     fun moveChannel(index: Int) {
-        val channel = channels.getOrNull(index) ?: return
+        val channel = latestChannels.getOrNull(index) ?: return
         selectedKey = channel.key
         scope.launch {
-            if (vertical.layoutInfo.visibleItemsInfo.none { it.key == "grid:${channel.key}" }) vertical.scrollToItem(index)
+            val current = latestIndex[channel.key] ?: return@launch
+            if (vertical.layoutInfo.visibleItemsInfo.none { it.key == "grid:${channel.key}" }) vertical.scrollToItem(current)
             withFrameNanos { }
             requesters[channel.key]?.requestFocus()
         }
@@ -121,7 +125,7 @@ internal fun GuideGrid(
         if (entryVersion > 0) {
             if(channels.isNotEmpty()) {
             if (entryKey != null) { start = GuideWindow.start(clock); time = clock; followLive=true;scroll.scrollTo(0) }
-            moveChannel(channelIndex[entryKey ?: selectedKey] ?: 0)
+            moveChannel(latestIndex[entryKey ?: selectedKey] ?: 0)
             }
             onEntryHandled()
         }

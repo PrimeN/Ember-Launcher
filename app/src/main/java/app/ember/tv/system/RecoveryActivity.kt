@@ -144,7 +144,12 @@ class RecoveryActivity : Activity() {
         again.requestFocus()
     }
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() {
+        scope.cancel()
+        // Close the debugging connection this screen may have opened; it outlives the screen's own scope.
+        SystemAccess.releaseLater()
+        super.onDestroy()
+    }
 
     // ---- debugging and Home ----
 

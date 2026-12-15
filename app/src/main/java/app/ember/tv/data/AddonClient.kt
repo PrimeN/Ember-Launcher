@@ -120,8 +120,9 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     /** One page of a catalog, optionally filtered by genre or a search term. */
     suspend fun browse(def: CatalogDef, genre: String? = null, skip: Int = 0, search: String? = null,
         extras: Map<String, String> = emptyMap(), refresh: Boolean = false): List<Meta> =
-        entries(def, genre, skip, search, extras, refresh).map { value ->
-            json.decodeFromJsonElement<Meta>(value).copy(ageRating = addonAgeRating(value))
+        entries(def, genre, skip, search, extras, refresh).mapNotNull { value ->
+            // One malformed entry is left out; the rest of the row still shows.
+            runCatching { json.decodeFromJsonElement<Meta>(value).copy(ageRating = addonAgeRating(value)) }.getOrNull()
         }.also { AddonMetadata.listed(def.addon.url, it) }
 
     /** #459: a catalog page as the addon sent it, for entries Ember reads more of than a title (collections). */
@@ -143,11 +144,14 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
         val parts = args.flatMap { (name, value) -> extraValues(value).map { "${enc(name)}=${enc(it)}" } }.toMutableList()
         if (skip > 0 && def.supportsSkip) parts += "skip=$skip"
         val extra = if (parts.isEmpty()) "" else "/" + parts.joinToString("&")
-        return getJson(endpoint(def.addon.base, "catalog/${def.type}/${def.id}$extra.json"), def.addon.url, CacheKind.CATALOGS, refresh).arr("metas").list()
+        return getJson(endpoint(def.addon.base, "catalog/${seg(def.type)}/${seg(def.id)}$extra.json"), def.addon.url, CacheKind.CATALOGS, refresh).arr("metas").list()
     }
 
     /** Like JavaScript's encodeURIComponent, which Stremio addons expect. */
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+    /** One path segment: a type or id with a slash, "?" or "#" cannot reach another path or query. Colons stay as addons expect them. */
+    internal fun seg(s: String) = enc(s).replace("%3A", ":")
 
     private fun kotlinx.serialization.json.JsonArray?.strings(): List<String> =
         this?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
@@ -156,7 +160,7 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     /** Full details for one title, including the episode list for series. */
     suspend fun meta(addon: AddonInfo, type: String, id: String): Pair<JsonElement?, List<Episode>> {
         AddonAccess.requireAvailable(addon.url)
-        val meta = getJson(endpoint(addon.base, "meta/$type/$id.json"), addon.url, CacheKind.METADATA).obj("meta")
+        val meta = getJson(endpoint(addon.base, "meta/${seg(type)}/${seg(id)}.json"), addon.url, CacheKind.METADATA).obj("meta")
         val episodes = meta.arr("videos").list().mapNotNull { v ->
             val season = v.int("season") ?: return@mapNotNull null
             val number = v.int("episode") ?: v.int("number") ?: return@mapNotNull null
@@ -179,13 +183,13 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     /** Playable sources, and links that open in another app (externalUrl, ytId, #73). */
     suspend fun sources(addon: AddonInfo, type: String, id: String): Pair<List<StreamOption>, List<app.ember.tv.streaming.Offer>> {
         AddonAccess.requireAvailable(addon.url)
-        val all = getJson(endpoint(addon.base, "stream/$type/$id.json"), addon.url).arr("streams").list()
+        val all = getJson(endpoint(addon.base, "stream/${seg(type)}/${seg(id)}.json"), addon.url).arr("streams").list()
         return all.mapNotNull { StreamParser.parse(addon.name, it) } to all.mapNotNull { StreamParser.link(addon.name, it) }
     }
 
     suspend fun subtitles(addon: AddonInfo, type: String, id: String): List<SubtitleOption> {
         AddonAccess.requireAvailable(addon.url)
-        return getJson(endpoint(addon.base, "subtitles/$type/$id.json"), addon.url).arr("subtitles").list()
+        return getJson(endpoint(addon.base, "subtitles/${seg(type)}/${seg(id)}.json"), addon.url).arr("subtitles").list()
             .mapNotNull { StreamParser.subtitle(addon.name, it) }
     }
 

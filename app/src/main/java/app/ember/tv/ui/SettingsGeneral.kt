@@ -702,12 +702,15 @@ internal fun FeaturesPage(vm: HomeViewModel) {
 @Composable
 internal fun MicDiagnosticsSection() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Each press restarts the timeout; a second press sets the same text, so the result alone could not key it.
+    var presses by remember { mutableStateOf(0) }
     Section("Mic button", "What Ember sees when the remote's mic button is pressed, and what Google asks to open.", id = "mic-diagnostics") {
         SettingActionRow("Test the mic button", app.ember.tv.home.MicProbe.result ?: "Shows what Ember sees when you press it: a key, Google's listening screen, or nothing.") {
             app.ember.tv.home.MicProbe.arm(android.os.SystemClock.elapsedRealtime())
             app.ember.tv.home.HomeButtonService.instance?.applyConfig()
+            presses++
         }
-        LaunchedEffect(app.ember.tv.home.MicProbe.result) {
+        LaunchedEffect(presses, app.ember.tv.home.MicProbe.result) {
             if (app.ember.tv.home.MicProbe.armed(android.os.SystemClock.elapsedRealtime())) {
                 kotlinx.coroutines.delay(15_500); app.ember.tv.home.MicProbe.timedOut(android.os.SystemClock.elapsedRealtime())
                 app.ember.tv.home.HomeButtonService.instance?.applyConfig()
@@ -729,7 +732,10 @@ private fun GoogleVoiceAccessRow() {
     var note by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // #747: whether the Home button service is following Google's requests right now.
-    val following = app.ember.tv.home.HomeButtonService.instance?.followingGoogle == true
+    // A plain field on the service, not state: read it again each second while the row shows.
+    val following by androidx.compose.runtime.produceState(app.ember.tv.home.HomeButtonService.instance?.followingGoogle == true) {
+        while (true) { value = app.ember.tv.home.HomeButtonService.instance?.followingGoogle == true; kotlinx.coroutines.delay(1_000) }
+    }
     if (granted) Row(verticalAlignment = Alignment.CenterVertically) {
         ConnectionLight(if (following) app.ember.tv.system.SystemAccess.State.CONNECTED else app.ember.tv.system.SystemAccess.State.IDLE)
         Text(when {
@@ -773,6 +779,9 @@ private fun VoiceRequestCaptureRow() {
     SettingActionRow("Capture Google's request", "Needs System access. Ask Google Assistant or Gemini for a title, and see what it tried to open.") {
         open = true; capture.start(context)
     }
+    // Leaving Settings (Home button) without closing the window must not leave the log reader running.
+    val stillOpen by androidx.compose.runtime.rememberUpdatedState(open)
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (stillOpen) capture.stop() } }
     if (open) TvDialog({ open = false; capture.stop() }, width = 900.dp, height = 560.dp) {
         DialogHeading("Google's request")
         SystemAccessBar() // #736

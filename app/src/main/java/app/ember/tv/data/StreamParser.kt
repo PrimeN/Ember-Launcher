@@ -30,6 +30,11 @@ object StreamParser {
      * bypass Ember's HTTP transport, TLS checks and headers. */
     private val streamSchemes = setOf("http", "https", "rtsp", "rtsps", "rtmp", "rtmps")
 
+    private val infoHashRe = Regex("[0-9a-fA-F]{40}|[A-Za-z2-7]{32}")
+
+    /** A BitTorrent v1 info hash: 40 hex digits or 32 base32 characters. */
+    internal fun validInfoHash(hash: String): Boolean = infoHashRe.matches(hash)
+
     internal fun allowedUrl(url: String): Boolean {
         if (url.startsWith("magnet:?", ignoreCase = true)) return true
         val scheme = url.substringBefore("://", "").lowercase(java.util.Locale.ROOT)
@@ -92,7 +97,7 @@ object StreamParser {
 
     fun parse(addonName: String, j: JsonElement): StreamOption? {
         val url = j.str("url")?.trim()?.takeIf { it.isNotEmpty() && allowedUrl(it) }
-        val hash = j.str("infoHash")?.trim()?.takeIf(String::isNotEmpty)
+        val hash = j.str("infoHash")?.trim()?.takeIf(::validInfoHash)
         if (url == null && hash == null) return null // ytId and externalUrl: see link()
 
         val name = j.str("name").orEmpty()

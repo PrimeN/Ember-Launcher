@@ -43,6 +43,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Outlives the page: its own scope is already cancelled when onDispose runs, so a launch there never starts. */
+private val releaseScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
 /**
  * Settings > System > System access (#408): connect Ember to the TV's own debugging service once,
  * then change Home, Google TV's recommendations and animation speed with one press. Every change
@@ -67,13 +70,13 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
     val stockOff = remember(rev, state) { stock.isNotEmpty() && stock.none { DefaultHome.isEnabled(app, it) } }
     val fire = remember { Lighter.isFireTv(app) }
     val serviceOn = remember(rev, state) { DefaultHome.serviceOn(app) }
-    val adBlock = remember(rev, state) { AdBlockDns.refresh(app) }
+    val adBlock = remember(rev, state) { AdBlockDns.current(app) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var pairing by remember { mutableStateOf(false) }
     var confirmHome by remember { mutableStateOf(false) }
     var confirmGiveBack by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { scope.launch { SystemAccess.release() } } }
+    DisposableEffect(Unit) { onDispose { releaseScope.launch { SystemAccess.release() } } }
 
     fun act(block: suspend () -> String?) {
         if (busy) return

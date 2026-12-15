@@ -43,11 +43,22 @@ internal object SubtitleLooks {
 @Composable
 internal fun subtitleFamily(font: String): FontFamily {
     val context = LocalContext.current
-    return remember(font, SubtitleFonts.hasCustom(context)) {
-        when (SubtitleFonts.normalize(font)) {
-            SubtitleFonts.DEFAULT -> FontFamily.SansSerif
-            else -> FontFamily(SubtitleFonts.typeface(context, font))
-        }
+    return SubtitleFamilyCache.of(context, font)
+}
+
+/**
+ * Each sample used to load its own typeface (a custom font read from disk on every sample), and kept it after
+ * the custom font was replaced. One per font, and the custom one per file version. Main thread only.
+ */
+private object SubtitleFamilyCache {
+    private val families = HashMap<Pair<String, Long>, FontFamily>()
+    fun of(context: android.content.Context, font: String): FontFamily {
+        val id = SubtitleFonts.normalize(font)
+        if (id == SubtitleFonts.DEFAULT) return FontFamily.SansSerif
+        val stamp = if (id == SubtitleFonts.CUSTOM) SubtitleFonts.file(context).lastModified() else 0L
+        families[id to stamp]?.let { return it }
+        if (id == SubtitleFonts.CUSTOM) families.keys.removeAll { it.first == SubtitleFonts.CUSTOM }
+        return FontFamily(SubtitleFonts.typeface(context, font)).also { families[id to stamp] = it }
     }
 }
 

@@ -53,7 +53,7 @@ internal data class WatchedIndex(val yes:Set<String> = emptySet(),val no:Set<Str
     /** [remote]: what your trackers say you watched (#83). Your own marks on this TV come first. */
     fun watched(meta:Meta,remote:Set<String> = emptySet()):Boolean {
         if(meta.type!="movie" && meta.season==null && meta.episode==null && WatchedKeys.bases(meta).any {it in incompleteShows})return false
-        return explicitStatus(meta) ?: remoteStatus(meta,remote) ?: meta.watched ?: (meta.progress?.let {it.isFinite() && it>=.92f && (meta.type=="movie" || meta.season!=null && meta.episode!=null)}==true)
+        return explicitStatus(meta) ?: remoteStatus(meta,remote) ?: meta.watched ?: (meta.progress?.let {it.isFinite() && it>=FINISHED_AT && (meta.type=="movie" || meta.season!=null && meta.episode!=null)}==true)
     }
     /** Tracker keys use IMDb and TMDB ids only, so only those aliases are checked. */
     private fun remoteStatus(meta:Meta,remote:Set<String>):Boolean? {

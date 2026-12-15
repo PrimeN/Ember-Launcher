@@ -24,6 +24,7 @@ internal object SettingsOptionIndex {
 
     private const val STORE = "ember_settings_index"
     private const val KEY = "entries"
+    private const val VERSION = "version"
     private const val LIMIT = 4000
     private const val SEP = '\u001F'
     private val entries = mutableStateMapOf<String, Entry>()
@@ -54,6 +55,10 @@ internal object SettingsOptionIndex {
         loaded = true
         SettingsOptionSeed.entries.forEach { entries[id(it)] = it }
         val sp = context.applicationContext.getSharedPreferences(STORE, Context.MODE_PRIVATE).also { store = it }
+        // Saved labels are kept for one app version only, so renamed or removed options don't stay searchable
+        // and the index can't fill to [LIMIT] for good.
+        val version = app.ember.tv.BuildConfig.VERSION_CODE
+        if (sp.getInt(VERSION, -1) != version) sp.edit { remove(KEY); putInt(VERSION, version) }
         sp.getStringSet(KEY, emptySet()).orEmpty().mapNotNull(::parse).filter { meaningful(it.label) }.forEach { entries[id(it)] = it }
         return true
     }

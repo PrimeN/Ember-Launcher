@@ -239,7 +239,7 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
         playbackEngine?.compatibility?.audioDelay(audioDelay.us / 1000)
         changed(); updateSoundLabel()
     }
-    decoderManager.attach(standard)
+    decoderManager.attach(standard, p)
     if(config.ffmpegVideo=="always")useFfmpegVideo(p)
     // Renderer priority already implements "prefer software". Forcing FFmpeg here
     // would disable MPEG-H and device-only formats such as AC-4.
@@ -335,6 +335,7 @@ internal fun PlayerActivity.createPlayer(savedInstanceState: Bundle?) {
                 SubtitleStyleProbe.routeToMpv(config.engine == "auto", subCfg.authoredStyles, subCfg.systemStyle, SubtitleStyleProbe.styledTrack(tracks),
                     p.videoFormat ?: SubtitleStyleProbe.selected(tracks, C.TRACK_TYPE_VIDEO), p.audioFormat ?: SubtitleStyleProbe.selected(tracks, C.TRACK_TYPE_AUDIO)) &&
                 playbackEngine?.switch(automatic = true) == true) return
+            if (subsInitialized) subs.onTracksChanged()
             if (advanced) {
                 controls.audioTracks = audioTracks()
                 changed()

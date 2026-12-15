@@ -152,6 +152,22 @@ class PhoneSetupTest {
         assertFalse(access.accepts(access.code))
     }
 
+    @Test fun wrongLinksFromOneAddressDoNotLockOutThePhoneWithTheRightOne() {
+        val access = PhoneSetupAccess(nowMillis = { 1000 })
+        repeat(PhoneSetupAccess.MAX_FAILURES) { assertFalse(access.accepts("wrong-link", "192.168.1.66")) }
+        assertTrue(access.throttled("192.168.1.66"))
+        assertFalse(access.accepts(access.code, "192.168.1.66"))
+        assertFalse(access.throttled("192.168.1.20"))
+        assertTrue(access.accepts(access.code, "192.168.1.20"))
+    }
+
+    @Test fun manyAddressesShareOneBudgetPastTheLimit() {
+        val access = PhoneSetupAccess(nowMillis = { 1000 })
+        repeat(PhoneSetupAccess.MAX_SOURCES) { assertFalse(access.accepts("wrong-link", "10.0.0.$it")) }
+        repeat(PhoneSetupAccess.MAX_FAILURES) { assertFalse(access.accepts("wrong-link", "10.0.1.$it")) }
+        assertTrue(access.throttled("10.0.2.1"))
+    }
+
     @Test fun requestsWithoutAKeyDoNotUseTheGuessBudget() {
         val access = PhoneSetupAccess(nowMillis = { 1000 })
         repeat(PhoneSetupAccess.MAX_FAILURES * 3) { assertFalse(access.accepts(null)); assertFalse(access.accepts("")) }

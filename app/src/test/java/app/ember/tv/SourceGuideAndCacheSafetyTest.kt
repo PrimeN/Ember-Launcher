@@ -25,7 +25,7 @@ class SourceGuideAndCacheSafetyTest {
     @Test fun blankAddonLinksAreRejectedAndValidLinksAreTrimmed() {
         for(json in listOf("""{"url":""}""","""{"url":"   ","infoHash":" "}"""))assertNull(StreamParser.parse("Provider",Json.parseToJsonElement(json)))
         assertEquals("https://example.test/video",StreamParser.parse("Provider",Json.parseToJsonElement("""{"url":"  https://example.test/video  "}"""))!!.url)
-        val torrent=StreamParser.parse("Provider",Json.parseToJsonElement("""{"url":" ","infoHash":"0123456789abcdef"}"""))!!
+        val torrent=StreamParser.parse("Provider",Json.parseToJsonElement("""{"url":" ","infoHash":"0123456789abcdef0123456789abcdef01234567"}"""))!!
         assertNull(torrent.url);assertFalse(torrent.isDirect)
         assertFalse(source(" ").isDirect)
         assertFalse(source("  magnet:?xt=urn:btih:abc").isDirect)

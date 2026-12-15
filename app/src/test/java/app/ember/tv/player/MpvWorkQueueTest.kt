@@ -4,6 +4,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,5 +52,25 @@ class MpvWorkQueueTest {
         } finally {
             work.close {}
         }
+    }
+
+    @Test
+    fun executeAndWaitReturnsOnlyAfterTheActionRan() {
+        val work = MpvWorkQueue({ it() }, { error("Unexpected failure") })
+        try {
+            val calls = mutableListOf<String>()
+            work.execute { Thread.sleep(50); calls.add("earlier") }
+            assertTrue(work.executeAndWait(5_000) { calls.add("detach") })
+            assertEquals(listOf("earlier", "detach"), calls)
+        } finally {
+            work.close {}
+        }
+    }
+
+    @Test
+    fun executeAndWaitDoesNothingAfterClose() {
+        val work = MpvWorkQueue({ it() }, { error("Unexpected failure") })
+        work.close {}
+        assertFalse(work.executeAndWait(1_000) { error("A closed player must not run work") })
     }
 }

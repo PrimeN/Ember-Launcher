@@ -157,6 +157,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let { st -> st.getString(STATE_EXTERNAL_KEY)?.let { externalPlayKey = it to st.getString(STATE_EXTERNAL_PROFILE) } }
         // #442: after three failed starts in a row, the recovery page opens instead of Home.
         if (app.ember.tv.data.StartupGuard.needsRecovery(this)) {
             recovering = true
@@ -244,6 +245,8 @@ class MainActivity : ComponentActivity() {
     /** #724: the remote's mic button, caught by the Home button service, opens Search and listens. */
     private fun openVoiceSearch(intent: Intent?): Boolean {
         if (intent?.action != ACTION_VOICE_SEARCH) return false
+        // Home is exported for the system; only Ember's own Home button service may start a voice search.
+        if (runCatching { intent.getStringExtra(EXTRA_VOICE_TOKEN) }.getOrNull() != voiceToken) return false
         // #737: Google already heard it: search without showing Search; one clear match opens its page directly,
         // and Search shows only when Ember isn't sure. Nothing heard: Search listens itself.
         val said = intent.getStringExtra(EXTRA_HEARD)?.takeIf { it.isNotBlank() }
@@ -486,9 +489,20 @@ class MainActivity : ComponentActivity() {
     }
     /** The request an external player is showing, for its result (position and duration). */
     private var externalPlay: PlayRequest? = null
+    /** Its resume key and profile, kept with the activity's state: the TV may end Ember while the player is in front. */
+    private var externalPlayKey: Pair<String, String?>? = null
     private val externalPlayer = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { result ->
-        externalPlay?.let { recordExternalResult(it, result.data) }
+        (externalPlay?.let { it.resumeKey to it.profileId } ?: externalPlayKey)?.let { (key, profile) -> recordExternalResult(key, profile, result.data) }
         externalPlay = null
+        externalPlayKey = null
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        (externalPlay?.let { it.resumeKey to it.profileId } ?: externalPlayKey)?.let { (key, profile) ->
+            outState.putString(STATE_EXTERNAL_KEY, key)
+            outState.putString(STATE_EXTERNAL_PROFILE, profile)
+        }
     }
 
     /**
@@ -496,21 +510,21 @@ class MainActivity : ComponentActivity() {
      * "extra_duration") report where playback stopped. That feeds In progress and Resume the same
      * way the built-in player does; a player that reports nothing still leaves the title in progress.
      */
-    private fun recordExternalResult(req: PlayRequest, data: Intent?) {
-        val scope = app.ember.tv.data.LocalActivity.scope(this, req.profileId)
+    private fun recordExternalResult(resumeKey: String, profileId: String?, data: Intent?) {
+        val scope = app.ember.tv.data.LocalActivity.scope(this, profileId)
         @Suppress("DEPRECATION") fun number(vararg keys: String) = keys.firstNotNullOfOrNull { k -> (data?.extras?.get(k) as? Number)?.toLong() }
         val position = number("position", "extra_position")?.takeIf { it >= 0 }
         val duration = number("duration", "extra_duration")?.takeIf { it > 0 }
         val positions = app.ember.tv.player.PositionStore(this, scope)
         when {
             data?.getStringExtra("end_by") == "playback_completion" -> {
-                LocalLibrary.finished(req.resumeKey, scope); positions.clear(req.resumeKey)
+                LocalLibrary.finished(resumeKey, scope); positions.clear(resumeKey)
             }
             position != null && duration != null -> {
-                LocalLibrary.progress(req.resumeKey, position.toFloat() / duration, duration, scope)
-                if (position >= duration * 0.95) positions.clear(req.resumeKey) else positions.put(req.resumeKey, position, duration)
+                LocalLibrary.progress(resumeKey, position.toFloat() / duration, duration, scope)
+                if (position >= duration * app.ember.tv.data.FINISHED_AT) positions.clear(resumeKey) else positions.put(resumeKey, position, duration)
             }
-            else -> LocalLibrary.playedElsewhere(req.resumeKey, scope)
+            else -> LocalLibrary.playedElsewhere(resumeKey, scope)
         }
     }
 
@@ -532,7 +546,7 @@ class MainActivity : ComponentActivity() {
         }
         // Resume where the built-in player or an earlier external play stopped (MX-compatible "position", VLC "from_start").
         app.ember.tv.player.PositionStore(this, app.ember.tv.data.LocalActivity.scope(this, req.profileId)).get(req.resumeKey)
-            ?.takeIf { (position, duration) -> !req.startOver && position > 0 && position < duration * 0.95 }
+            ?.takeIf { (position, duration) -> !req.startOver && position > 0 && position < duration * app.ember.tv.data.FINISHED_AT }
             ?.let { (position, _) -> intent.putExtra("position", position.toInt()).putExtra("from_start", false) }
         launchInstalledApp({ externalPlay = req; rememberPlay(req, pkg); externalPlayer.launch(intent) }) {
             externalPlay = null
@@ -663,6 +677,11 @@ class MainActivity : ComponentActivity() {
         const val ACTION_VOICE_SEARCH = "app.ember.tv.VOICE_SEARCH"
         /** #725: what Google's listening screen heard, when Ember read it. */
         const val EXTRA_HEARD = "app.ember.tv.HEARD"
+        const val EXTRA_VOICE_TOKEN = "app.ember.tv.VOICE_TOKEN"
+        private const val STATE_EXTERNAL_KEY = "externalPlay.key"
+        private const val STATE_EXTERNAL_PROFILE = "externalPlay.profile"
+        /** New each process: Ember's own voice requests carry it, another app's cannot. */
+        internal val voiceToken: String = java.util.UUID.randomUUID().toString()
         @Volatile var leftScreenAt = 0L
         /** #724: Ember's Home screen is in front (the mic setting "While Ember is on screen"). */
         @Volatile var onScreen = false

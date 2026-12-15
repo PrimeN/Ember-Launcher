@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -118,27 +119,30 @@ internal fun StartupScreen(stage:StartupStage,render:RenderOptions,reduced:Boole
         val large=androidx.compose.ui.platform.LocalDensity.current.fontScale>1.25f
         Column(Modifier.align(Alignment.Center).fillMaxWidth(.88f),horizontalAlignment=Alignment.CenterHorizontally) {
             Box(Modifier.size(diameter),contentAlignment=Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
+                // The gradient and geometry are rebuilt when progress moves; the pulse only redraws.
+                Spacer(Modifier.fillMaxSize().drawWithCache {
                     val inset=10.dp.toPx()
                     val d=(size.minDimension-2*inset).coerceAtLeast(1f)
                     val origin=Offset(inset,inset)
                     val track=Size(d,d)
                     val stroke=2.5.dp.toPx()
                     val sweep=360f*if(stage==StartupStage.READY)1f else progress.value.coerceIn(0f,1f)
-                    drawArc(Color(0xFF3F3835),-90f,360f,false,origin,track,style=Stroke(stroke))
-                    rotate(-90f) {
-                        val fraction=(sweep/360f).coerceIn(.001f,1f)
-                        val warmth=Brush.sweepGradient(0f to EmberRed,fraction*.50f to Color(0xFFF57720),fraction to Amber,1f to Amber)
-                        if(!render.lowPower && sweep>0)drawArc(Amber.copy(alpha=.06f),0f,sweep,false,origin,track,style=Stroke(stroke*4,cap=StrokeCap.Round))
-                        drawArc(warmth,0f,sweep,false,origin,track,style=Stroke(stroke,cap=StrokeCap.Round))
+                    val fraction=(sweep/360f).coerceIn(.001f,1f)
+                    val warmth=Brush.sweepGradient(0f to EmberRed,fraction*.50f to Color(0xFFF57720),fraction to Amber,1f to Amber)
+                    val angle=Math.toRadians((sweep-90f).toDouble())
+                    val tip=Offset(size.width/2+cos(angle).toFloat()*d/2,size.height/2+sin(angle).toFloat()*d/2)
+                    onDrawBehind {
+                        drawArc(Color(0xFF3F3835),-90f,360f,false,origin,track,style=Stroke(stroke))
+                        rotate(-90f) {
+                            if(!render.lowPower && sweep>0)drawArc(Amber.copy(alpha=.06f),0f,sweep,false,origin,track,style=Stroke(stroke*4,cap=StrokeCap.Round))
+                            drawArc(warmth,0f,sweep,false,origin,track,style=Stroke(stroke,cap=StrokeCap.Round))
+                        }
+                        if(sweep>0) {
+                            if(motion)drawCircle(Amber.copy(alpha=.10f*pulse.value),stroke*3,tip)
+                            drawCircle(Amber,stroke*.70f,tip)
+                        }
                     }
-                    if(sweep>0) {
-                        val angle=Math.toRadians((sweep-90f).toDouble())
-                        val tip=Offset(center.x+cos(angle).toFloat()*d/2,center.y+sin(angle).toFloat()*d/2)
-                        if(motion)drawCircle(Amber.copy(alpha=.10f*pulse.value),stroke*3,tip)
-                        drawCircle(Amber,stroke*.70f,tip)
-                    }
-                }
+                })
                 Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     // Keep the actual Ember identity in every selected theme colourway.
                     EmberMark(diameter*.35f)

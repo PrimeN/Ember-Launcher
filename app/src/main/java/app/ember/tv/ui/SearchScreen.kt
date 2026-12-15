@@ -67,24 +67,33 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
         val matches = vm.search.searchRows.sumOf { it.items.size }
         if (app.ember.tv.spark.SparkAsk.describes(autoQuery, matches)) vm.spark.askForSearch(autoQuery)
     }
+    // Actions and the app list are kept between recompositions, so the canvas is not handed new ones each time.
+    val currentVoice by rememberUpdatedState(startVoice)
+    val currentOpen by rememberUpdatedState(onOpen)
+    val currentLaunch by rememberUpdatedState(onLaunch)
+    val currentAppOptions by rememberUpdatedState(onAppOptions)
+    val actions = remember(vm) {
+        SearchCanvasActions(
+            query = vm.search::setQuery, submit = vm::submitSearch, voice = { currentVoice() },
+            clearRecent = vm::clearRecentSearches, open = { currentOpen(it) }, launch = { currentLaunch(it) },
+            appOptions = { currentAppOptions(it) }, sources = vm::openSourceSettings,
+            retry = { vm.search.setQuery(vm.search.searchQuery, immediate = true) },
+            isSaved = vm::isSaved,
+            askAi = { vm.spark.askForSearch(it) }, saveAi = { vm.spark.saveSearchAnswer() },
+        )
+    }
+    val apps = remember(localApps, vm.search.searchApps) { (localApps + vm.search.searchApps).distinctBy { it.pkg } }
     SearchCanvas(
         state = SearchCanvasState(
             profileId = vm.profiles.profileId, query = vm.search.searchQuery,
             rows = vm.search.searchRows, saved = vm.search.searchSaved,
-            apps = (localApps + vm.search.searchApps).distinctBy { it.pkg },
+            apps = apps,
             shortcuts = localShortcuts, searching = vm.search.searching,
             note = vm.search.searchNote, unavailable = vm.search.sourceUnavailable,
             recent = vm.recentSearches,
             ai = aiRow(vm),
         ),
-        actions = SearchCanvasActions(
-            query = vm.search::setQuery, submit = vm::submitSearch, voice = startVoice,
-            clearRecent = vm::clearRecentSearches, open = onOpen, launch = onLaunch,
-            appOptions = onAppOptions, sources = vm::openSourceSettings,
-            retry = { vm.search.setQuery(vm.search.searchQuery, immediate = true) },
-            isSaved = vm::isSaved,
-            askAi = { vm.spark.askForSearch(it) }, saveAi = { vm.spark.saveSearchAnswer() },
-        ),
+        actions = actions,
         autoFocus = autoFocus, navigationUp = navigationUp,
     )
 }

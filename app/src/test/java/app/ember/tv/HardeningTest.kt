@@ -24,9 +24,11 @@ class HardeningTest {
 
     @Test fun aLocalFileLinkFromAnAddonIsDropped() {
         assertNull(parse("""{"url":"file:///sdcard/secret.mkv"}"""))
-        val torrent = parse("""{"url":"lavfi://color","infoHash":"0123456789abcdef"}""")!!
+        val torrent = parse("""{"url":"lavfi://color","infoHash":"0123456789abcdef0123456789abcdef01234567"}""")!!
         assertNull(torrent.url)
-        assertEquals("0123456789abcdef", torrent.infoHash)
+        assertEquals("0123456789abcdef0123456789abcdef01234567", torrent.infoHash)
+        assertNull(parse("""{"infoHash":"0123456789abcdef&tr=http://x"}"""))
+        assertEquals("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", parse("""{"infoHash":"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"}""")!!.infoHash)
         assertEquals("https://example.test/v", parse("""{"url":" https://example.test/v "}""")!!.url)
     }
 

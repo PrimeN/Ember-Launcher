@@ -292,7 +292,7 @@ object DoviBridge {
      * (int[[MKV_STATE_SIZE]], MKV_STATE_*) carries the stream's RPU failure state in and out, plus
      * this call's drop count, flags and converter call/success counts (fold them in with
      * [recordConversions]); the output is `out.bytes[0, return)` when the CHANGED flag is set
-     * (0 bytes is valid). Grows [out] and retries once when the output does not fit (the native
+     * (never empty: a rewrite that drops every NAL reports unchanged). Grows [out] and retries once when the output does not fit (the native
      * core is pure, so the retry repeats the same result). Throws [LinkageError] when the loaded
      * library lacks the entry point; the caller falls back to the Kotlin path. Requires [isAvailable].
      */

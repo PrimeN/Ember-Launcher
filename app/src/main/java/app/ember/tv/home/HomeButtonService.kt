@@ -53,6 +53,7 @@ class HomeButtonService : AccessibilityService() {
         stopWake?.invoke();stopWake=null
         voiceLog.stop()
         keys.reset()
+        watchThread?.quitSafely();watchThread=null;watchHandler=null
         if(instance===this){instance=null;HomeServiceRuntime.disconnected()}
     }
 
@@ -112,7 +113,9 @@ class HomeButtonService : AccessibilityService() {
         if(event?.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)return
         callbacks.attempt(HomeServiceIssue.WINDOW_EVENT) {
             val detector=windows ?: HomeWindowMatcher(packageName,DefaultHome.STOCK_HOMES,emptySet())
-            if(detector.matches(event.packageName?.toString(),event.className?.toString()) && active())openEmber()
+            // Asking the system which app is Home is a call into it; it runs off the main thread.
+            if(detector.matches(event.packageName?.toString(),event.className?.toString()))
+                watcher().post { if(runCatching { active() }.getOrDefault(false))handler.post { openEmber() } }
         }
     }
 
@@ -152,6 +155,7 @@ class HomeButtonService : AccessibilityService() {
 
     private fun openVoice(heard:String?)=callbacks.attempt(HomeServiceIssue.LAUNCH) {
         startActivity(Intent(this,MainActivity::class.java).setAction(MainActivity.ACTION_VOICE_SEARCH)
+            .putExtra(MainActivity.EXTRA_VOICE_TOKEN,MainActivity.voiceToken)
             .apply { heard?.let { putExtra(MainActivity.EXTRA_HEARD,it) } }
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
@@ -174,36 +178,62 @@ class HomeButtonService : AccessibilityService() {
         // #739: with the log route on, Ember gets Google's own words from the log (#731); reading Google's screen
         // would close Gemini and open an empty search that listens again.
         if(voiceLog.running){watchStarted=0L;return}
-        // Words Google shows can also come with its own update events.
-        (event.text.map { it.toString() } + listOfNotNull(event.contentDescription?.toString()) + texts(event.source))
-            .let(GoogleVoice::transcript)?.let { if(watchStarted!=0L && it!=heard){heard=it;heardAt=now} }
-        if(watchStarted!=0L || !micWanted())return
+        // Words Google shows can also come with its own update events. Its screen is read off the main thread.
+        if(watchStarted!=0L) {
+            val shown=event.text.map { it.toString() } + listOfNotNull(event.contentDescription?.toString())
+            val source=event.source
+            watcher().post {
+                val words=runCatching { GoogleVoice.transcript(shown + texts(source)) }.getOrNull()
+                if(words!=null)handler.post { if(watchStarted!=0L && words!=heard){heard=words;heardAt=now} }
+            }
+            return
+        }
+        if(!micWanted())return
         watchStarted=now;heard=null;heardAt=now
         handler.post(watch)
     }
 
+    /** Reads Google's screen off the main thread, then decides on the main thread. */
     private fun checkGoogleVoice() {
-        val now=SystemClock.elapsedRealtime()
-        callbacks.attempt(HomeServiceIssue.WINDOW_EVENT) {
-            val root=googleRoot()
-            val words=root?.let { GoogleVoice.transcript(texts(it)) }
-            if(words!=null && words!=heard){heard=words;heardAt=now}
-            val settled=heard!=null && now-heardAt>=GoogleVoice.SETTLE_MS
-            val gone=root==null && now-lastGoogleEventAt>1_500 && now-watchStarted>1_500
-            when {
-                settled -> finishGoogleVoice(heard)
-                gone || now-watchStarted>GoogleVoice.GIVE_UP_MS -> finishGoogleVoice(heard)
-                else -> handler.postDelayed(watch,300)
+        watcher().post {
+            val read=runCatching { googleRoot().let { root -> (root!=null) to root?.let { GoogleVoice.transcript(texts(it)) } } }
+            handler.post {
+                callbacks.attempt(HomeServiceIssue.WINDOW_EVENT) {
+                    val (present,words)=read.getOrElse { throw (it as? RuntimeException ?: RuntimeException(it)) }
+                    decideGoogleVoice(present,words)
+                }
             }
         }
     }
 
-    private fun finishGoogleVoice(words:String?) {
+    private fun decideGoogleVoice(present:Boolean,words:String?) {
+        val now=SystemClock.elapsedRealtime()
+        if(words!=null && words!=heard){heard=words;heardAt=now}
+        val settled=heard!=null && now-heardAt>=GoogleVoice.SETTLE_MS
+        val gone=!present && now-lastGoogleEventAt>1_500 && now-watchStarted>1_500
+        when {
+            settled -> finishGoogleVoice(heard,present)
+            gone || now-watchStarted>GoogleVoice.GIVE_UP_MS -> finishGoogleVoice(heard,present)
+            else -> handler.postDelayed(watch,300)
+        }
+    }
+
+    private fun finishGoogleVoice(words:String?,googleShown:Boolean) {
         watchStarted=0L
         // #742: nothing read from Google's screen: leave Google (Gemini) to finish, rather than close it and listen again.
         if(words==null)return
-        if(googleRoot()!=null)performGlobalAction(GLOBAL_ACTION_BACK)
+        if(googleShown)performGlobalAction(GLOBAL_ACTION_BACK)
         openVoice(words)
+    }
+
+    /** Reading other apps' screens and asking the system about Home are calls into it; they run on this thread. */
+    private var watchThread:android.os.HandlerThread?=null
+    private var watchHandler:android.os.Handler?=null
+    private fun watcher():android.os.Handler {
+        watchHandler?.takeIf { watchThread?.isAlive==true }?.let { return it }
+        val t=android.os.HandlerThread("ember-home-watch").apply { start() }
+        watchThread=t
+        return android.os.Handler(t.looper).also { watchHandler=it }
     }
 
     /** #747: Ember is following Google's requests in the log right now. */

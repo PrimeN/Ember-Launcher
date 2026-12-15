@@ -48,10 +48,13 @@ internal fun CollectionManager(vm: HomeViewModel) {
     val scope = rememberCoroutineScope(); val cs = vm.collections
     val focus = remember { FocusRequester() }; val createFocus = remember { FocusRequester() }
     val matches = cs.all.filter { (it.title + it.folders.joinToString { f -> f.title }).contains(query, true) }
-    LaunchedEffect(cs.list.map { it.id }, restore) {
-        if (restore != null && cs.list.none { it.id == restore }) {
-            restore = matches.firstOrNull()?.id
-            delay(80); runCatching { if (restore == null) createFocus.requestFocus() else focus.requestFocus() }
+    // Keyed on the list only: changing restore here must not cancel the focus request below.
+    LaunchedEffect(cs.list.map { it.id }) {
+        val gone = restore ?: return@LaunchedEffect
+        if (cs.list.none { it.id == gone }) {
+            val next = matches.firstOrNull()?.id
+            restore = next
+            delay(80); runCatching { if (next == null) createFocus.requestFocus() else focus.requestFocus() }
         }
     }
     // #239: like Home widgets: a toolbar, a count, then one card per collection in the page itself (no inner scroll).

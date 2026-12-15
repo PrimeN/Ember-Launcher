@@ -38,7 +38,10 @@ val LocalAccentIndex = androidx.compose.runtime.staticCompositionLocalOf { 0 }
 
 /** Ember, Blue, Green and Rose: the themes whose panels take a touch of their colour (#150). */
 internal val isAccentToned: Boolean
-    @Composable @ReadOnlyComposable get() = app.ember.tv.data.ColorThemes.normalize(LocalAccentIndex.current) in setOf(0, 2, 3, 4)
+    @Composable @ReadOnlyComposable get() = app.ember.tv.data.ColorThemes.normalize(LocalAccentIndex.current) in ACCENT_TONED
+
+/** Read on every panel colour, so not allocated per read. */
+private val ACCENT_TONED = setOf(0, 2, 3, 4)
 
 /**
  * Which look is in use. Modern (the default) uses soft surfaces with full-bleed

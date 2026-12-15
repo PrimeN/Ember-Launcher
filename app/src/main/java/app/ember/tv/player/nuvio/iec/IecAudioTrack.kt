@@ -295,6 +295,8 @@ internal class PlatformIecAudioTrackFactory : IecAudioTrackFactory {
 
         private const val PROBE_DEFER_RETRY_MS = 2_000L
 
+        private const val PROBE_MAX_DEFERS = 15
+
         private const val FULL_SIZE_OPEN_ATTEMPTS = 4
 
         private const val FULL_SIZE_RETRY_MS = 50L
@@ -377,6 +379,7 @@ internal class PlatformIecAudioTrackFactory : IecAudioTrackFactory {
             if (iec61937Usable || iec61937ProbeExhausted) return
             if (!iec61937ProbeRunning.compareAndSet(false, true)) return
             Thread({
+                var deferredOut = false
                 try {
                     val mask = channelMaskFor(8)
                     val min = AudioTrack.getMinBufferSize(
@@ -394,6 +397,7 @@ internal class PlatformIecAudioTrackFactory : IecAudioTrackFactory {
                     }
                     var firstInThisRun = true
                     var attempt = iec61937ProbeRealFailures
+                    var defers = 0
                     while (attempt < PROBE_ATTEMPTS) {
                         when (
                             iecProbeAttemptAction(
@@ -404,6 +408,12 @@ internal class PlatformIecAudioTrackFactory : IecAudioTrackFactory {
                         ) {
                             IecProbeAttemptAction.STOP_USABLE -> return@Thread
                             IecProbeAttemptAction.DEFER -> {
+                                // Bounded: the passthrough-cleared hook starts a fresh probe later.
+                                if (++defers > PROBE_MAX_DEFERS) {
+                                    Log.i(TAG, "IEC61937 probe: still deferred after $PROBE_MAX_DEFERS tries; waiting for passthrough to end")
+                                    deferredOut = true
+                                    return@Thread
+                                }
                                 Log.i(
                                     TAG,
                                     "IEC61937 probe: deferred, passthrough track live " +
@@ -461,6 +471,8 @@ internal class PlatformIecAudioTrackFactory : IecAudioTrackFactory {
                     reportProbeResult(false)
                 } finally {
                     iec61937ProbeRunning.set(false)
+                    // Passthrough may have ended while this run was giving up; its hook then found the probe running.
+                    if (deferredOut && !LiveDirectAudioPlayback.isPassthroughLive()) startIec61937Probe()
                 }
             }, "iec61937-probe").apply { isDaemon = true }.start()
         }

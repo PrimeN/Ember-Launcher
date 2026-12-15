@@ -31,7 +31,7 @@ internal class IecPassthroughAudioSink(
     private val dtsKeepAliveEnabled: Boolean = true,
     private val onIecBecameReady: (() -> Unit)? = null,
     stallMemory: IecOutputStallWatch.Memory = IecOutputStallWatch.LocalMemory(),
-    private val trackRelease: IecTrackRelease = IecTrackRelease()
+    private val trackRelease: IecTrackRelease = IecTrackRelease.shared
 ) : ForwardingAudioSink(sink) {
 
     private val matPacker = TrueHdMatPacker()
@@ -59,6 +59,7 @@ internal class IecPassthroughAudioSink(
     private var discardedAuSinceReset: Int = 0
     private var writtenBytes: Long = 0L
     private var headAnchorFrames: Long = 0L
+    @Volatile
     private var playing: Boolean = false
     private var handledEndOfStream: Boolean = false
     @Volatile private var queueLowMs: Int = QUEUE_NOT_MEASURED
@@ -449,14 +450,16 @@ internal class IecPassthroughAudioSink(
     override fun handleDiscontinuity() {
         if (isIecActive) {
             synchronized(writeLock) {
+                // A burst cut short would leave the receiver misaligned: complete it before dropping the rest.
+                finishPartialFrame()
                 val played = minOf(iecTrack?.playbackHeadFrames() ?: 0L, realEndFrames)
                 headAnchorFrames = fillerLedger.contentFrames(played)
+                clearUncommitted()
+                matPacker.reset()
+                while (pendingFrames.isNotEmpty()) recycleFrame(pendingFrames.removeFirst())
+                clearWrittenHistory()
+                pendingOffset = 0
             }
-            clearUncommitted()
-            matPacker.reset()
-            while (pendingFrames.isNotEmpty()) recycleFrame(pendingFrames.removeFirst())
-            clearWrittenHistory()
-            pendingOffset = 0
             leftover = ByteArray(0)
             startPtsUs = C.TIME_UNSET
             firstBufferPtsUs = C.TIME_UNSET
@@ -651,12 +654,14 @@ internal class IecPassthroughAudioSink(
         return if (isTrueHd(format)) {
             val channels = hbrIecChannelCount(format)
             val preferred = iecSampleRateFor(format)
-            if (isFortyFourOneTrueHd(format)) {
+            if (isFortyFourOne(format)) {
                 trackFactory.canOpen(preferred, channels)
             } else {
                 trackFactory.canOpen(preferred, channels) ||
                     (preferred != IEC_SAMPLE_RATE && trackFactory.canOpen(IEC_SAMPLE_RATE, channels))
             }
+        } else if (isFortyFourOne(format)) {
+            trackFactory.iec61937ReadyAt(IEC_SAMPLE_RATE_44K1)
         } else {
             trackFactory.iec61937Ready()
         }
@@ -666,22 +671,15 @@ internal class IecPassthroughAudioSink(
         outputStall.useRoute(runCatching { outputRouteKey?.invoke() }.getOrNull())
         val preferredRate = iecSampleRateFor(format)
         if (openIecAt(format, preferredRate)) return true
-        if (isFortyFourOneTrueHd(format)) return false
+        if (isFortyFourOne(format)) return false
         return preferredRate != IEC_SAMPLE_RATE && openIecAt(format, IEC_SAMPLE_RATE)
     }
 
-    private fun isFortyFourOneTrueHd(format: Format): Boolean {
-        return isTrueHd(format) && format.sampleRate == 44_100
-    }
+    /** 44.1 kHz streams ride only the 176.4 kHz carrier; a 192 kHz carrier would play them at the wrong rate. */
+    private fun isFortyFourOne(format: Format): Boolean = format.sampleRate == 44_100
 
-    private fun iecSampleRateFor(format: Format): Int {
-        if (format.sampleRate != 44_100) return IEC_SAMPLE_RATE
-        return if (isTrueHd(format) || trackFactory.iec61937ReadyAt(IEC_SAMPLE_RATE_44K1)) {
-            IEC_SAMPLE_RATE_44K1
-        } else {
-            IEC_SAMPLE_RATE
-        }
-    }
+    private fun iecSampleRateFor(format: Format): Int =
+        if (isFortyFourOne(format)) IEC_SAMPLE_RATE_44K1 else IEC_SAMPLE_RATE
 
     private fun clockSampleRateFor(iecRate: Int): Int =
         if (iecRate == IEC_SAMPLE_RATE_44K1) 44_100 else 48_000

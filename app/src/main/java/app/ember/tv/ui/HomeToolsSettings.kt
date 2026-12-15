@@ -85,6 +85,10 @@ internal object AppChoices {
     var chooseStartup by remember {mutableStateOf(false)}
     var startupKind by remember {mutableStateOf("app")}
     var chooseApps by remember {mutableStateOf<String?>(null)}
+    // Access is granted in system settings, so it is read again whenever the page comes back.
+    var resumed by remember {mutableIntStateOf(0)}
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val accessGranted=remember(resumed){PlaybackAccess.granted(context)}
     Column(verticalArrangement=Arrangement.spacedBy(22.dp)) {
         // #190: the two places apps show, each choosing its apps in a dialog instead of a switch per app down the page.
         if(part==HomeToolsPart.APPS)Section(stringResource(R.string.ui_apps_on_home),stringResource(R.string.st_the_apps_widget_on_home_all),id="apps-on-home") {
@@ -148,7 +152,7 @@ internal object AppChoices {
         if(part==HomeToolsPart.EXTRAS)Section(stringResource(R.string.st_now_playing), stringResource(R.string.st_control_supported_apps_from_light_home)) {
             SettingToggle(stringResource(R.string.st_show_now_playing),null,opts.nowPlaying){vm.launcherExtras.update {it.copy(nowPlaying=!it.nowPlaying)}}
             if(opts.nowPlaying) {
-                Text(if(PlaybackAccess.granted(context))"Media control access allowed" else "Media control access needed",color=Mute,fontSize=14.sp)
+                Text(if(accessGranted)"Media control access allowed" else "Media control access needed",color=Mute,fontSize=14.sp)
                 Chip(stringResource(R.string.st_allow_media_controls)){runCatching {context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}.onFailure {vm.showNotice("This TV does not expose notification-listener access.")}}
                 NowPlayingPanel(vm)
             }
@@ -156,8 +160,8 @@ internal object AppChoices {
         if(part==HomeToolsPart.EXTRAS)Section("Notifications","Recent notifications from your apps in quick settings. They are never saved or sent anywhere.",id="notifications") {
             SettingToggle("Show notifications in quick settings",null,opts.notifications){vm.launcherExtras.update {it.copy(notifications=!it.notifications)}}
             if(opts.notifications) {
-                Text(if(PlaybackAccess.granted(context))"Notification access allowed" else "Notification access needed",color=Mute,fontSize=14.sp)
-                if(!PlaybackAccess.granted(context))Chip("Allow notification access"){runCatching {context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}.onFailure {vm.showNotice("This TV does not expose notification access settings. Grant access to \"Ember\" with adb: cmd notification allow_listener app.ember.tv/app.ember.tv.home.PlaybackAccessService")}}
+                Text(if(accessGranted)"Notification access allowed" else "Notification access needed",color=Mute,fontSize=14.sp)
+                if(!accessGranted)Chip("Allow notification access"){runCatching {context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}.onFailure {vm.showNotice("This TV does not expose notification access settings. Grant access to \"Ember\" with adb: cmd notification allow_listener app.ember.tv/app.ember.tv.home.PlaybackAccessService")}}
             }
         }
     }
@@ -260,7 +264,9 @@ internal object AppChoices {
 @Composable internal fun NotificationsPanel(vm:HomeViewModel,onOpened:()->Unit) {
     val context=LocalContext.current
     val enabled=vm.launcherExtras.options.notifications && !vm.profiles.profile.kids
-    val granted=remember(enabled){enabled && PlaybackAccess.granted(context)}
+    var resumed by remember {mutableIntStateOf(0)}
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { resumed++; onPauseOrDispose {} }
+    val granted=remember(enabled,resumed){enabled && PlaybackAccess.granted(context)}
     val revision by NotificationFeed.changes.collectAsState()
     val items=remember(enabled,granted,revision){if(enabled && granted)NotificationFeed.current(context.packageName) else emptyList()}
     if(!enabled)return

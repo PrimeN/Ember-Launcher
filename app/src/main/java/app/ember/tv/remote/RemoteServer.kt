@@ -18,8 +18,9 @@ import kotlin.concurrent.thread
  * #241: the phone remote's web server. Unlike Phone setup it has no time limit: it runs while the
  * remote is switched on. It only answers requests addressed to the TV's own address (no other host
  * name, which stops a web page from reaching it through DNS tricks), only lets in phones that signed
- * in when a password is set, and only accepts changes that carry the page's own header, which other
- * web pages cannot send without the TV agreeing (and it never does).
+ * in when a password is set, only talks to addresses on the home network, and only accepts changes
+ * that carry the page's own header, which other web pages cannot send without the TV agreeing (and
+ * it never does).
  */
 class RemoteServer(
     private val auth: RemoteAuth,
@@ -53,6 +54,8 @@ class RemoteServer(
         thread(name = "ember-remote-accept", isDaemon = true) {
             while (!s.isClosed) {
                 val client = try { s.accept() } catch (_: SocketException) { break } catch (_: Exception) { continue }
+                // Only phones on the home network: a connection from elsewhere is closed unanswered.
+                if (!app.ember.tv.system.LanAddress.isPrivate(client.inetAddress)) { runCatching { client.close() }; continue }
                 synchronized(this@RemoteServer) {
                     if (active !== run || !run.slots.tryAcquire()) runCatching { client.close() }
                     else {
@@ -83,13 +86,13 @@ class RemoteServer(
         run.clients.clear()
     }
 
-    internal class Request(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: String) {
+    internal class Request(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val body: String, val source: String? = null) {
         fun cookie(name: String): String? = headers["cookie"]?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("$name=") }?.substringAfter('=')
     }
 
     private fun serve(c: Socket, run: Run) {
         c.soTimeout = 10_000
-        val request = read(BufferedInputStream(c.getInputStream())) ?: return respond(c, 400, "text/plain", "Bad request")
+        val request = read(BufferedInputStream(c.getInputStream()), c.inetAddress?.hostAddress) ?: return respond(c, 400, "text/plain", "Bad request")
         if (active !== run || Thread.currentThread().isInterrupted) return
         val answer = route(request)
         respond(c, answer.status, answer.type, answer.bytes ?: answer.body.toByteArray(Charsets.UTF_8), answer.headers, text = answer.bytes == null)
@@ -117,9 +120,9 @@ class RemoteServer(
         if (r.method == "POST" && r.headers[HEADER] != "1") return Answer(403, JSON, error("Open the remote page to do that."))
         if (r.path == "/login" && r.method == "POST") {
             if (!auth.hasPassword) return Answer(200, JSON, """{"ok":true}""")
-            if (auth.locked()) return Answer(429, JSON, error("Too many wrong passwords. Wait a minute and try again."))
+            if (auth.locked(r.source)) return Answer(429, JSON, error("Too many wrong passwords. Wait a minute and try again."))
             val password = form(r.body)["password"].orEmpty()
-            if (!auth.check(password)) return Answer(401, JSON, error(if (auth.locked()) "Too many wrong passwords. Wait a minute and try again." else "That password is not right."))
+            if (!auth.check(password, r.source)) return Answer(401, JSON, error(if (auth.locked(r.source)) "Too many wrong passwords. Wait a minute and try again." else "That password is not right."))
             val issued = auth.issue()
             return Answer(200, JSON, """{"ok":true}""", listOf("Set-Cookie: $COOKIE=$issued; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict"))
         }
@@ -143,7 +146,7 @@ class RemoteServer(
         return h == "localhost" || h == "127.0.0.1" || IPV4.matches(h)
     }
 
-    private fun read(input: InputStream): Request? {
+    private fun read(input: InputStream, source: String?): Request? {
         val head = ByteArrayOutputStream()
         var last4 = 0
         while (true) {
@@ -163,7 +166,7 @@ class RemoteServer(
         var at = 0
         while (at < length) { val n = input.read(body, at, length - at); if (n < 0) return null; at += n }
         val target = parts[1]
-        return Request(parts[0], target.substringBefore('?'), form(target.substringAfter('?', "")), headers, String(body, Charsets.UTF_8))
+        return Request(parts[0], target.substringBefore('?'), form(target.substringAfter('?', "")), headers, String(body, Charsets.UTF_8), source)
     }
 
     private fun respond(c: Socket, status: Int, type: String, body: String, extra: List<String> = emptyList()) =

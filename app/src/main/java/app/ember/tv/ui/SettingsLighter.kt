@@ -71,7 +71,8 @@ private fun BackgroundAppsDialog(app: Context, close: () -> Unit) {
     var list by remember { mutableStateOf<List<Lighter.BackgroundApp>?>(null) }
     var message by remember { mutableStateOf<String?>("Reading your apps…") }
     LaunchedEffect(Unit) {
-        list = Lighter.backgroundApps(app)
+        // Listing the apps and their labels is package-manager work: keep it off the main thread.
+        list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Lighter.backgroundApps(app) }
         message = if (list == null) "Connect first." else if (list!!.isEmpty()) "You haven't installed any apps." else null
     }
     MediaDialog("Apps in the background", close, wide = true) {

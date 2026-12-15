@@ -31,6 +31,13 @@ class ContentEnhancementsTest {
         assertEquals(listOf("private fixture URL"), store.load()); assertTrue(legacy)
         assertFalse(store.save(emptyList())); assertTrue(legacy)
     }
+    @Test fun unreadableSavedConfigurationShowsNoAddonsAndIsNotReplaced() {
+        var legacy = true; var writes = 0
+        val sealed = AddonConfiguration({ null }, { writes++; true }, { listOf("https://example.com/manifest.json") }, { legacy }, { legacy = false }, unreadable = { true })
+        assertTrue(sealed.load().isEmpty()); assertEquals(0, writes); assertTrue(legacy)
+        val corrupt = AddonConfiguration({ "not json" }, { writes++; true }, { listOf("https://example.com/manifest.json") }, { legacy }, { legacy = false })
+        assertTrue(corrupt.load().isEmpty()); assertEquals(0, writes)
+    }
     @Test fun sensitiveCatalogArgumentsAreSealedAndResolvedWithoutPlaintextJsonCopies() {
         val source = CollectionSource(addonId = "a", catalogId = "c", type = "movie",
             extraArgs = mapOf("language" to "en", "api_key" to "fixture-private", "password" to "fixture-password"))

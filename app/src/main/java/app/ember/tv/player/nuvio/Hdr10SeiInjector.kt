@@ -206,8 +206,41 @@ internal object Hdr10SeiInjector {
         if (nalSize < 3) return false
         val nalType = (sample[nalOffset].toInt() ushr 1) and 0x3F
         if (nalType != 39) return false
-        val payloadType = sample[nalOffset + 2].toInt() and 0xFF   // single byte at 137/144
-        return payloadType == SEI_TYPE_MDCV || payloadType == SEI_TYPE_CLLI
+        // Walk every sei_message in the NAL (MDCV/CLLI need not be the first), reading the RBSP
+        // through emulation-prevention bytes. Allocation-free; a malformed message ends the walk.
+        val end = nalOffset + nalSize
+        var pos = nalOffset + 2
+        var zeros = 0
+        // At least a type and a size byte left; a lone trailing byte is rbsp_trailing_bits.
+        while (end - pos >= 2) {
+            var payloadType = 0
+            var b: Int
+            do {
+                if (zeros >= 2 && pos < end && sample[pos].toInt() == 0x03) { pos++; zeros = 0 }
+                if (pos >= end) return false
+                b = sample[pos++].toInt() and 0xFF
+                zeros = if (b == 0) zeros + 1 else 0
+                payloadType += b
+            } while (b == 0xFF)
+            if (payloadType == SEI_TYPE_MDCV || payloadType == SEI_TYPE_CLLI) return true
+            var payloadSize = 0
+            do {
+                if (zeros >= 2 && pos < end && sample[pos].toInt() == 0x03) { pos++; zeros = 0 }
+                if (pos >= end) return false
+                b = sample[pos++].toInt() and 0xFF
+                zeros = if (b == 0) zeros + 1 else 0
+                payloadSize += b
+            } while (b == 0xFF)
+            var left = payloadSize
+            while (left > 0) {
+                if (zeros >= 2 && pos < end && sample[pos].toInt() == 0x03) { pos++; zeros = 0 }
+                if (pos >= end) return false
+                b = sample[pos++].toInt() and 0xFF
+                zeros = if (b == 0) zeros + 1 else 0
+                left--
+            }
+        }
+        return false
     }
 
     // ---------------------------------------------------------------------------

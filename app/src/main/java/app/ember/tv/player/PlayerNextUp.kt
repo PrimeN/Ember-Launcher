@@ -177,7 +177,7 @@ internal fun PlayerActivity.playNext() {
         supplementarySubtitles = lifecycleScope.launch {
             val extra = found.subtitles()
             ensureActive()
-            if (playbackVisit == startedVisit && resumeKey == next.id && subsInitialized) subs.addOptions(extra)
+            if (playbackVisit == startedVisit && resumeKey == nextKey && subsInitialized) subs.addOptions(extra)
         }
         findNextServerEpisode()
         view.requestFocus()
@@ -303,10 +303,10 @@ internal fun PlayerActivity.keepShowInProgress() {
     val duration = p.duration.takeIf { it > 0 } ?: return
     val position = p.currentPosition
     val creditsAt = markers.firstOrNull { it.kind == "credits" }?.startMs
-    val done = ended || position >= duration * 0.92 || (creditsAt != null && position >= creditsAt)
+    val done = ended || position >= duration * app.ember.tv.data.FINISHED_AT || (creditsAt != null && position >= creditsAt)
     val next = nextEpisodes.firstOrNull()
     when {
-        done && next != null -> app.ember.tv.data.LocalLibrary.startedEpisode(resumeKey, next.id, next.season, next.episode, next.title, localActivityScope)
+        done && next != null -> app.ember.tv.data.LocalLibrary.startedEpisode(resumeKey, next.serverRef ?: next.id, next.season, next.episode, next.title, localActivityScope)
         // The next episode Up next just started, left in its first moments: it stays listed.
         upNextStarted && !done && position < duration * 0.01 -> app.ember.tv.data.LocalLibrary.playedElsewhere(resumeKey, localActivityScope)
     }

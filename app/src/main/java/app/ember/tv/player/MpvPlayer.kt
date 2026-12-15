@@ -64,6 +64,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private var parameters=initialParameters
     private var gain=1f
     private var boostGain=1.0
+    private var ducked=false
     private var size=VideoSize.UNKNOWN
     private var tracks=Tracks.EMPTY
     private var rendered=false
@@ -103,19 +104,23 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     private val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
         .setOnAudioFocusChangeListener({ change ->
-            if(!closed) { when(change) { AudioManager.AUDIOFOCUS_GAIN -> focusPaused=false; AudioManager.AUDIOFOCUS_LOSS -> {wanted=false;focusPaused=false}; else -> focusPaused=true }
-                setBoolean("pause",!wanted||focusPaused);invalidateState() }
+            if(!closed) { when(change) {
+                    AudioManager.AUDIOFOCUS_GAIN -> {focusPaused=false;ducked=false}
+                    AudioManager.AUDIOFOCUS_LOSS -> {wanted=false;focusPaused=false;ducked=false}
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> ducked=true
+                    else -> focusPaused=true }
+                applyVolume();setBoolean("pause",!wanted||focusPaused);invalidateState() }
         },handler).build()
     private val noisy=object:BroadcastReceiver() {override fun onReceive(c:Context,i:Intent){if(i.action==AudioManager.ACTION_AUDIO_BECOMING_NOISY)playWhenReady=false}}
     private val callback=object:SurfaceHolder.Callback {
         override fun surfaceCreated(h:SurfaceHolder){if(!closed && holder === h)show(h.surface,h.surfaceFrame.width(),h.surfaceFrame.height())}
         override fun surfaceChanged(h:SurfaceHolder,f:Int,w:Int,height:Int){if(!closed && holder === h){setString("android-surface-size","${w}x$height");surfaceSize=androidx.media3.common.util.Size(w,height);invalidateState()}}
-        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed && holder === h)hide()}
+        override fun surfaceDestroyed(h:SurfaceHolder){if(!closed && holder === h)hide(synchronous = true)}
     }
     private val textureCallback=object:TextureView.SurfaceTextureListener {
         override fun onSurfaceTextureAvailable(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){retireOwnedSurface();ownedSurface=Surface(t);show(ownedSurface!!,w,h);surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
         override fun onSurfaceTextureSizeChanged(t:android.graphics.SurfaceTexture,w:Int,h:Int) {if(!closed){setString("android-surface-size","${w}x$h");surfaceSize=androidx.media3.common.util.Size(w,h);invalidateState()}}
-        override fun onSurfaceTextureDestroyed(t:android.graphics.SurfaceTexture):Boolean {if(!closed){hide();retireOwnedSurface()};return true}
+        override fun onSurfaceTextureDestroyed(t:android.graphics.SurfaceTexture):Boolean {if(!closed){hide(synchronous = true);retireOwnedSurface()};return true}
         override fun onSurfaceTextureUpdated(t:android.graphics.SurfaceTexture) {}
     }
     private fun initializeNative() {
@@ -487,11 +492,18 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     }
     private fun done():ListenableFuture<*> = Futures.immediateVoidFuture()
     override fun handlePrepare(): ListenableFuture<*> {
+        if (status != Player.STATE_IDLE) return done()
         error = null
         stopping = false
         loading = true
-        prepareSource(0, initialPosition)
+        val at = position.coerceAtLeast(0)
+        prepareSource(partAt(at), at)
         return done()
+    }
+    private fun partAt(target: Long): Int {
+        var index = 0
+        while (index < source.urls.lastIndex && durations[index] != null && target >= prefix(index) + durations[index]!!) index++
+        return index
     }
     override fun handleSetPlayWhenReady(playWhenReady:Boolean):ListenableFuture<*> {wanted=playWhenReady;if(wanted)focusPaused=audioManager.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         setBoolean("pause",!wanted||focusPaused);return done()}
@@ -501,9 +513,12 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     }
     override fun handleSeek(mediaItemIndex:Int,positionMs:Long,seekCommand:Int):ListenableFuture<*> {
         approximateSeek=navigationSeek
-        val target=positionMs.coerceAtLeast(0);var index=0
-        while(index<source.urls.lastIndex && durations[index]!=null && target>=prefix(index)+durations[index]!!)index++
-        if (pendingLoad != null) {
+        val target=positionMs.coerceAtLeast(0);val index=partAt(target)
+        // Not prepared (or stopped/failed): remember the position for the next prepare, load nothing.
+        if (status == Player.STATE_IDLE && pendingLoad == null) {
+            pendingSeek = target
+            position = target
+        } else if (pendingLoad != null) {
             pendingLoad = index to target
             position = target
         } else if(index!=partIndex)load(index,target) else if (loading) {
@@ -515,7 +530,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     override fun handleSetTrackSelectionParameters(trackSelectionParameters:TrackSelectionParameters):ListenableFuture<*> {parameters=trackSelectionParameters;applyTracks(parameters);refreshTracks();return done()}
     override fun handleSetPlaybackParameters(playbackParameters:PlaybackParameters):ListenableFuture<*> {playback=playbackParameters;setDouble("speed",playback.speed.toDouble());return done()}
     override fun handleSetRepeatMode(repeatMode:Int):ListenableFuture<*> {repeat=repeatMode;return done()}
-    override fun handleSetVolume(volume:Float):ListenableFuture<*> {gain=volume;setDouble("volume",volume*100.0*boostGain);return done()}
+    override fun handleSetVolume(volume:Float):ListenableFuture<*> {gain=volume;applyVolume();return done()}
     override fun handleStop():ListenableFuture<*> {pendingLoad=null;resetPicture();stopping=true;wanted=false;status=Player.STATE_IDLE;busy=false;command(arrayOf("stop"));return done()}
     override fun handleSetVideoOutput(videoOutput:Any):ListenableFuture<*> {
         if (output === videoOutput) return done()
@@ -677,16 +692,18 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         return true
     }
     private fun toast(text:String)=android.widget.Toast.makeText(context,text,android.widget.Toast.LENGTH_SHORT).show()
-    private fun hide() {
+    /** Detaches mpv from the surface; [synchronous] when the surface is gone as soon as the caller returns. */
+    private fun hide(synchronous: Boolean = false) {
         resetPicture()
         if (videoSurface == null) return
         videoSurface = null
         surfaceGeneration++
-        work.execute {
+        val detach = {
             native.setPropertyString("vo", "null")
             native.setPropertyString("force-window", "no")
             native.detachSurface()
         }
+        if (synchronous) work.executeAndWait(SURFACE_DETACH_TIMEOUT_MS, detach) else work.execute(detach)
     }
 
     private fun retireOwnedSurface() {
@@ -709,8 +726,9 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
 
     override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> {
         if (videoOutput == null || videoOutput === output) {
+            // Removing Ember's own SurfaceView destroys its surface, so mpv lets go of it first.
+            hide(synchronous = mpvSurfaceView != null)
             clearViewCallbacks()
-            hide()
             retireOwnedSurface()
         }
         return done()
@@ -718,6 +736,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
 
     override fun handleRelease(): ListenableFuture<*> {
         if (closed) return done()
+        hide(synchronous = mpvSurfaceView != null)
         closed = true
         surfaceGeneration++
         clearViewCallbacks()
@@ -747,7 +766,8 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         setBoolean("keepaspect",zoom!="stretch")
         setString("video-aspect-override",if(ratio>0)ratio.toString() else "no")
     }
-    fun volumeBoost(db:Double){boostGain=Math.pow(10.0,db/20.0);setDouble("volume",gain*100.0*boostGain)}
+    fun volumeBoost(db:Double){boostGain=Math.pow(10.0,db/20.0);applyVolume()}
+    private fun applyVolume(){setDouble("volume",gain*100.0*boostGain*(if(ducked)DUCK_VOLUME else 1.0))}
     fun audioDelay(ms:Long){audioOffset=ms;setDouble("audio-delay",(ms-(if(wholeTitleAudio)prefix(partIndex) else 0L))/1000.0)}
     fun subtitleDelay(ms:Long){subtitleOffset=ms;setDouble("sub-delay",SubtitleTiming.nativeDelay(ms,subtitleRate,if(externalGlobal)prefix(partIndex) else 0L))}
     fun subtitleSpeed(value:Float){subtitleRate=SubtitleTiming.rate(value);setDouble("sub-speed",SubtitleTiming.nativeSpeed(value));subtitleDelay(subtitleOffset)}
@@ -987,3 +1007,8 @@ internal data class MpvLiveStats(
     val audioOut: String?,
     val activeRenderer: String? = null,
 )
+
+/** How long a destroyed surface may wait for mpv to let go of it. */
+private const val SURFACE_DETACH_TIMEOUT_MS = 2_000L
+/** Volume while another app holds focus with ducking (about -14 dB). */
+private const val DUCK_VOLUME = 0.2

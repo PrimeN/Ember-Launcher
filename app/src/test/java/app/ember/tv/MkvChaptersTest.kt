@@ -45,4 +45,14 @@ class MkvChaptersTest {
         assertEquals(2, list.size)
         assertEquals("Act two", list[1].name)
     }
+
+    @Test(timeout = 5_000)
+    fun aChildWithAnImpossibleSizeEndsTheReadInsteadOfLooping() {
+        // A display element whose 8-byte size (0xFFFFFFF0) is far past the data read.
+        val broken = byteArrayOf(0x80.toByte(), 0x01, 0, 0, 0, -1, -1, -1, 0xF0.toByte()) + ByteArray(16)
+        val bad = el(0x1043A770, el(0x45B9, cat(atom(0, "Opening"), el(0xB6, cat(uint(0x91, 5_000_000_000), broken)))))
+        val file = cat(ebmlHeader, byteArrayOf(0x18, 0x53, 0x80.toByte(), 0x67, 0x01, -1, -1, -1, -1, -1, -1, -1), bad, ByteArray(64))
+        val list = MkvChapters.parseFile(file) { _, _ -> null }
+        assertEquals("Opening", list.first().name)
+    }
 }

@@ -374,7 +374,8 @@ Java_app_ember_tv_player_nuvio_DoviBridge_nativeProcessVideoSample(
 //                   out [2] RPUs dropped by this call, [3] flags: 1 = changed,
 //                   2 = step 1 dropped a NAL, [4] converter calls, [5] conversions that
 //                   succeeded; [0], [1] updated when the call completes.
-// Returns >= 0: done, output = outBuffer[0, ret) when flags & 1 (a 0-byte output is valid).
+// Returns >= 0: done, output = outBuffer[0, ret) when flags & 1. A walk that dropped every NAL
+// reports unchanged (the original sample is kept): an empty sample is never handed to the decoder.
 // Returns < 0: outBuffer too small, -ret bytes needed, [0] and [1] untouched; call again with a
 // larger buffer (the core is pure, so the retry yields the same result). Bad arguments, a
 // failed pin or outBuffer == sample: 0 with flags 0 (unchanged).
@@ -431,6 +432,10 @@ Java_app_ember_tv_player_nuvio_DoviBridge_nativeProcessLengthPrefixedSample(
     }
     if (spilled && outLen <= static_cast<size_t>(INT32_MAX)) return -static_cast<jint>(outLen);
     if (spilled) result.changed = false;  // size not representable: keep the sample
+    if (result.changed && outLen == 0) {
+        result.changed = false;  // nothing left: keep the original rather than emit an empty frame
+        result.rpu_stripped = false;
+    }
     io[0] = static_cast<jint>(std::min<uint32_t>(result.state.consecutive, INT32_MAX));
     io[1] = result.state.abandoned ? 1 : 0;
     io[2] = static_cast<jint>(result.rpu_drops);

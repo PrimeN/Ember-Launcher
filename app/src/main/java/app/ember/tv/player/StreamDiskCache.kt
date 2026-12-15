@@ -17,8 +17,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * #593: the optional stream cache on the TV's storage (Settings › Player › Streaming, off by default).
@@ -126,11 +129,21 @@ internal object StreamDiskCache {
 @OptIn(UnstableApi::class)
 internal class StreamPrefetcher(private val scope: CoroutineScope, private val source: CacheDataSource.Factory, private val megabytes: Int) {
     private var job: Job? = null
-    @Volatile private var writer: CacheWriter? = null
+    /** The current download's writer, and whether it has been stopped; each start gets its own. */
+    private class Run {
+        val stopped = AtomicBoolean(false)
+        val writer = AtomicReference<CacheWriter?>(null)
+        fun stop() {
+            stopped.set(true)
+            runCatching { writer.get()?.cancel() }
+        }
+    }
+    private var run: Run? = null
 
     /** Starts (or restarts, after a seek) from [fraction] of the way through [uri]: where the player has read to. */
     fun startAt(uri: Uri, fraction: Float, delayMs: Long = 1_500) {
         stop()
+        val current = Run().also { run = it }
         job = scope.launch(Dispatchers.IO) {
             delay(delayMs)
             val length = StreamDiskCache.contentLength(uri) ?: return@launch
@@ -139,14 +152,16 @@ internal class StreamPrefetcher(private val scope: CoroutineScope, private val s
             val budget = megabytes * 1024L * 1024 * 4 / 5
             val spec = DataSpec.Builder().setUri(uri).setPosition(start).setLength(minOf(length - start, budget).takeIf { it > 0 } ?: return@launch).build()
             val w = CacheWriter(source.createDataSource(), spec, null, null)
-            writer = w
+            current.writer.set(w)
+            // A stop that came while this was being set up did not see the writer.
+            if (current.stopped.get() || !isActive) return@launch
             runCatching { w.cache() }
         }
     }
 
     fun stop() {
-        runCatching { writer?.cancel() }
-        writer = null
+        run?.stop()
+        run = null
         job?.cancel()
         job = null
     }

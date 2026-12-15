@@ -55,13 +55,13 @@ internal fun HomeViewModel.refreshTrackers(force: Boolean = true, only: Set<Stri
         // What they said is also kept on the TV for the next start without network.
         hub.continueWatchingOrNull(only)?.let { list ->
             ensureActive()
-            val retained = continueItems.filter { old -> hub.health.entries[old.id.substringBefore(':') + ":progress"]?.failed == true }
+            val retained = continueItems.filter { old -> trackerFailed(old, "progress") }
             continueItems = mergeTitles(list.map { it.toMeta() }, retained)
             LocalLibrary.saveTrackerProgress(continueItems)
         }
         hub.watchlistOrNull(only)?.let { list ->
             ensureActive()
-            val retained = trackerWatchlist.filter { old -> hub.health.entries[old.id.substringBefore(':') + ":watchlist"]?.failed == true }
+            val retained = trackerWatchlist.filter { old -> trackerFailed(old, "watchlist") }
             trackerWatchlist = mergeTitles(list.map { it.toMeta() }, retained)
             LocalLibrary.saveTrackerWatchlist(trackerWatchlist)
         }
@@ -91,6 +91,16 @@ internal fun HomeViewModel.refreshTrackers(force: Boolean = true, only: Set<Stri
         if (only == null) refreshSmartRows()
         if (only == null) syncTrackers()
     }
+}
+
+/**
+ * Whether a tracker this title came from failed its last [kind] read. Anime open by their Kitsu id
+ * (kitsu:N), which names no tracker, so the trackers are found by the names the title came with too.
+ */
+private fun HomeViewModel.trackerFailed(old: Meta, kind: String): Boolean {
+    val ids = app.ember.tv.tracker.TrackedSources.split(old.progressSource)
+        .mapNotNull { name -> hub.trackers.firstOrNull { it.name == name }?.id } + old.id.substringBefore(':')
+    return ids.any { hub.health.entries["$it:$kind"]?.failed == true }
 }
 
 private fun Meta.syncItem() = app.ember.tv.tracker.SyncItem.of(type == "movie", imdb, tmdbId, anime = type == "anime")

@@ -17,13 +17,16 @@ internal fun ProgrammeSearchDialog(channels: List<Channel>, guide: Map<String,Li
     var query by remember {mutableStateOf("")}
     var result by remember {mutableStateOf(ProgrammeSearch.Results(emptyList(),false))}
     var searching by remember {mutableStateOf(false)}
-    LaunchedEffect(query,channels,guide,now) {
-        result=ProgrammeSearch.Results(emptyList(),false)
+    // The minute tick must not restart the search: that emptied the list and dropped focus from a result.
+    val latestNow by rememberUpdatedState(now)
+    LaunchedEffect(query,channels,guide) {
         searching=query.trim().length>=2
-        if(!searching)return@LaunchedEffect
+        if(!searching) {result=ProgrammeSearch.Results(emptyList(),false);return@LaunchedEffect}
         delay(300)
         val job=currentCoroutineContext()
-        result=withContext(Dispatchers.Default) {ProgrammeSearch.find(query,channels,guide,now,checkCancelled={job.ensureActive()})}
+        val at=latestNow
+        // The previous results stay until the new ones replace them, so a focused row is not removed early.
+        result=withContext(Dispatchers.Default) {ProgrammeSearch.find(query,channels,guide,at,checkCancelled={job.ensureActive()})}
         searching=false
     }
     MediaDialog("Find a programme",close,resizeForKeyboard=true,scrollBody=false) {

@@ -140,73 +140,73 @@ internal fun SearchCanvas(state: SearchCanvasState, actions: SearchCanvasActions
                             modifier = Modifier.testTag("search_count").semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     // A new query/filter starts at the top; arriving providers keep the current viewport.
-                    key(state.query.trim(), filter) {
-                        val grid = rememberLazyGridState()
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                            val columns = LocalRenderOptions.current.columns(maxWidth.value, fontScale)
-                            LazyVerticalGrid(GridCells.Fixed(columns), state = grid, modifier = Modifier.fillMaxSize().testTag("search_grid"),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(8.dp)),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                if (state.query.isBlank() && state.recent.isNotEmpty()) item(key = "recent", span = { GridItemSpan(maxLineSpan) }) {
+                    // One grid for the whole page: re-keying it on every keystroke recomposed every card and reloaded its art.
+                    val grid = rememberLazyGridState()
+                    LaunchedEffect(state.query.trim(), filter) { grid.scrollToItem(0) }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val columns = LocalRenderOptions.current.columns(maxWidth.value, fontScale)
+                        LazyVerticalGrid(GridCells.Fixed(columns), state = grid, modifier = Modifier.fillMaxSize().testTag("search_grid"),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = glowRoom(8.dp)),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            if (state.query.isBlank() && state.recent.isNotEmpty()) item(key = "recent", span = { GridItemSpan(maxLineSpan) }) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(stringResource(R.string.search_recent), fontSize = TvTokens.Type.Label.sp)
+                                        GlassControl(stringResource(R.string.search_clear_recent), Icons.Outlined.Close, iconOnly = true) {
+                                            field.requestFocus(); actions.clearRecent()
+                                        }
+                                    }
+                                    ButtonRow { state.recent.forEach { recent -> Chip(recent, maxLines = 1) { field.requestFocus(); actions.submit(recent) } } }
+                                }
+                            }
+                            if (apps.isNotEmpty()) item(key = "apps", span = { GridItemSpan(maxLineSpan) }) {
+                                SearchApps(apps, actions)
+                            }
+                            if (shortcuts.isNotEmpty()) item(key = "shortcuts", span = { GridItemSpan(maxLineSpan) }) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    shortcuts.groupBy { it.group }.forEach { (group, items) ->
+                                        Text(group, fontSize = TvTokens.Type.Label.sp, fontWeight = FontWeight.SemiBold)
+                                        ButtonRow { items.forEach { shortcut -> Chip(shortcut.title, maxLines = 1, onClick = shortcut.open) } }
+                                    }
+                                }
+                            }
+                            // #439: a description gets an Ask Spark row above the title matches.
+                            val ai = state.ai
+                            if (ai != null && typed && filter == SearchFilter.ALL && app.ember.tv.spark.SparkAsk.describes(state.query, results.size))
+                                item(key = "ask-spark", span = { GridItemSpan(maxLineSpan) }) {
+                                    val q = state.query.trim()
+                                    val answered = ai.question == q
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(stringResource(R.string.search_recent), fontSize = TvTokens.Type.Label.sp)
-                                            GlassControl(stringResource(R.string.search_clear_recent), Icons.Outlined.Close, iconOnly = true) {
-                                                field.requestFocus(); actions.clearRecent()
+                                        if (answered && ai.items.isNotEmpty()) {
+                                            ModernSection("Spark: \u201C$q\u201D", "Checked on TMDB · from ${ai.provider}") {
+                                                MediaRow(ai.items, wide = false, isSaved = actions.isSaved, onOpen = actions.open)
                                             }
-                                        }
-                                        ButtonRow { state.recent.forEach { recent -> Chip(recent, maxLines = 1) { field.requestFocus(); actions.submit(recent) } } }
-                                    }
-                                }
-                                if (apps.isNotEmpty()) item(key = "apps", span = { GridItemSpan(maxLineSpan) }) {
-                                    SearchApps(apps, actions)
-                                }
-                                if (shortcuts.isNotEmpty()) item(key = "shortcuts", span = { GridItemSpan(maxLineSpan) }) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        shortcuts.groupBy { it.group }.forEach { (group, items) ->
-                                            Text(group, fontSize = TvTokens.Type.Label.sp, fontWeight = FontWeight.SemiBold)
-                                            ButtonRow { items.forEach { shortcut -> Chip(shortcut.title, maxLines = 1, onClick = shortcut.open) } }
+                                            ButtonRow { Chip("Save as a Spark row", maxLines = 1, onClick = actions.saveAi) }
+                                        } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Chip(if (answered && ai.asking) "Spark is asking ${ai.provider}…" else "Ask Spark: \u201C${q.take(50)}\u201D", maxLines = 1) { actions.askAi(q) }
+                                            Text((if (answered) ai.error else null) ?: "Sends what you typed to ${ai.provider}; only real titles come back.",
+                                                color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 1)
                                         }
                                     }
                                 }
-                                // #439: a description gets an Ask Spark row above the title matches.
-                                val ai = state.ai
-                                if (ai != null && typed && filter == SearchFilter.ALL && app.ember.tv.spark.SparkAsk.describes(state.query, results.size))
-                                    item(key = "ask-spark", span = { GridItemSpan(maxLineSpan) }) {
-                                        val q = state.query.trim()
-                                        val answered = ai.question == q
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (answered && ai.items.isNotEmpty()) {
-                                                ModernSection("Spark: \u201C$q\u201D", "Checked on TMDB · from ${ai.provider}") {
-                                                    MediaRow(ai.items, wide = false, isSaved = actions.isSaved, onOpen = actions.open)
-                                                }
-                                                ButtonRow { Chip("Save as a Spark row", maxLines = 1, onClick = actions.saveAi) }
-                                            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Chip(if (answered && ai.asking) "Spark is asking ${ai.provider}…" else "Ask Spark: \u201C${q.take(50)}\u201D", maxLines = 1) { actions.askAi(q) }
-                                                Text((if (answered) ai.error else null) ?: "Sends what you typed to ${ai.provider}; only real titles come back.",
-                                                    color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 1)
-                                            }
-                                        }
-                                    }
-                                gridItems(results, key = { it.key }, contentType = { "media" }) { result ->
-                                    SearchMediaCard(result, result.saved || actions.isSaved(result.meta), actions.open)
+                            gridItems(results, key = { it.key }, contentType = { "media" }) { result ->
+                                SearchMediaCard(result, result.saved || actions.isSaved(result.meta), actions.open)
+                            }
+                            if (count == 0 && !state.searching && typed) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                                Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (filter != SearchFilter.ALL) {
+                                        Text(stringResource(R.string.search_no_filtered_matches, filter.label), color = Mute)
+                                        Chip(stringResource(R.string.search_show_all), maxLines = 1) { filters.requestFocus(); filter = SearchFilter.ALL }
+                                    } else if (state.unavailable && !anyMatches) {
+                                        RecoveryPanel(stringResource(R.string.search_unavailable), state.note.orEmpty(),
+                                            stringResource(R.string.search_sources), actions.sources)
+                                        Chip(stringResource(R.string.search_retry), maxLines = 1) { field.requestFocus(); actions.retry() }
+                                    } else Text(state.note ?: stringResource(R.string.search_no_matches), color = Mute)
                                 }
-                                if (count == 0 && !state.searching && typed) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                                    Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        if (filter != SearchFilter.ALL) {
-                                            Text(stringResource(R.string.search_no_filtered_matches, filter.label), color = Mute)
-                                            Chip(stringResource(R.string.search_show_all), maxLines = 1) { filters.requestFocus(); filter = SearchFilter.ALL }
-                                        } else if (state.unavailable && !anyMatches) {
-                                            RecoveryPanel(stringResource(R.string.search_unavailable), state.note.orEmpty(),
-                                                stringResource(R.string.search_sources), actions.sources)
-                                            Chip(stringResource(R.string.search_retry), maxLines = 1) { field.requestFocus(); actions.retry() }
-                                        } else Text(state.note ?: stringResource(R.string.search_no_matches), color = Mute)
-                                    }
-                                }
-                                if (!typed && count == 0) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
-                                    Text(stringResource(R.string.ui_type_at_least_two_letters_or), color = Mute,
-                                        fontSize = TvTokens.Type.Compact.sp, modifier = Modifier.padding(vertical = 12.dp))
-                                }
+                            }
+                            if (!typed && count == 0) item(key = "hint", span = { GridItemSpan(maxLineSpan) }) {
+                                Text(stringResource(R.string.ui_type_at_least_two_letters_or), color = Mute,
+                                    fontSize = TvTokens.Type.Compact.sp, modifier = Modifier.padding(vertical = 12.dp))
                             }
                         }
                     }

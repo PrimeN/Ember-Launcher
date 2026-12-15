@@ -88,6 +88,12 @@ internal object GoogleVoiceLog {
                     if (opened == null) { if (mine == generation) Thread.sleep(30_000); continue }
                     val (input, closeable, viaShell) = opened
                     source = closeable
+                    // Opening can take seconds; a stop or a newer start in the meantime means this one is stale.
+                    if (mine != generation) {
+                        runCatching { closeable.close() }
+                        if (source === closeable) source = null
+                        break
+                    }
                     // logcat writes a line straight away ("beginning of main"); silence means this way doesn't work.
                     val gotLine = java.util.concurrent.atomic.AtomicBoolean(false)
                     if (viaShell) Thread({

@@ -330,11 +330,13 @@ private class NuvioAssTrackOutput(
         val inflater = Inflater()
         return try {
             inflater.setInput(this, offset, length)
-            val output = ByteArrayOutputStream(length * 4)
+            val output = ByteArrayOutputStream(minOf(length.toLong() * 4, INFLATE_INITIAL_MAX.toLong()).toInt())
             val buffer = ByteArray(INFLATE_BUFFER_SIZE)
             while (!inflater.finished()) {
                 val count = inflater.inflate(buffer)
                 if (count > 0) {
+                    // A subtitle line is small; anything past the cap is a zip bomb or corrupt data.
+                    if (output.size() + count > MAX_INFLATED_BYTES) return null
                     output.write(buffer, 0, count)
                 } else if (inflater.needsInput() || inflater.needsDictionary()) {
                     break
@@ -360,6 +362,8 @@ private class NuvioAssTrackOutput(
 
         const val COMMA: Byte = 44
         const val INFLATE_BUFFER_SIZE = 4096
+        const val INFLATE_INITIAL_MAX = 64 * 1024
+        const val MAX_INFLATED_BYTES = 4 * 1024 * 1024
         val EMPTY_BYTE_ARRAY = ByteArray(0)
     }
 }

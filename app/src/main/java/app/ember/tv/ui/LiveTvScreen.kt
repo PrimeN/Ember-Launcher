@@ -614,7 +614,8 @@ private fun ChannelOrderDialog(iptv: IptvController, listId: String, close: () -
         DialogHeading(list?.name ?: "Custom list")
         ToolbarIcon("Close",Icons.Outlined.Close,Modifier.focusRequester(first),onClick=close)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(list?.channelKeys.orEmpty(), key = { it }) { key ->
+            // A list saved with a channel twice must not crash the lazy list on a duplicate key.
+            items(list?.channelKeys.orEmpty().distinct(), key = { it }) { key ->
                 Column {
                     Text(byKey[key]?.name ?: "Temporarily unavailable channel", fontSize = 16.sp)
                     ButtonRow { ToolbarIcon("Move up",Icons.Outlined.ArrowUpward) { iptv.moveListChannel(listId, key, -1) }; ToolbarIcon("Move down",Icons.Outlined.ArrowDownward) { iptv.moveListChannel(listId, key, 1) } }

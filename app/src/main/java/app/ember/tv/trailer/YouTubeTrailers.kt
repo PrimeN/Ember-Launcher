@@ -61,7 +61,7 @@ object YouTubeTrailers {
     /** Hardware decoders on this device, by MIME type, so the stream picked can actually play. */
     private val decoders: Set<String> by lazy {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { !it.isEncoder }
+            .filter { !it.isEncoder && it.isHardwareAccelerated && !it.isSoftwareOnly }
             .flatMap { it.supportedTypes.toList() }
             .map { it.lowercase() }
             .toSet()

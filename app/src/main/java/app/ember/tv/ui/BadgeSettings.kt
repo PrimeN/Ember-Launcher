@@ -93,7 +93,7 @@ internal fun BadgesSection(vm: HomeViewModel) {
                 }
             }
             ButtonRow(spacing = 8.dp) {
-                val current = modes.first { it.first == f.badgeMode }
+                val current = modes.firstOrNull { it.first == f.badgeMode } ?: modes.first()
                 // #399: Detailed opens its advanced settings: categories, their order, and single badges.
                 Chip(if (f.badgeMode == Badges.MODERN) "Advanced badge settings" else stringResource(R.string.st_preview_badges, current.second)) { preview = current.first to current.second }
                 val hidden = app.ember.tv.data.BadgeChoices.count(f.badgeMode, f.badgesOff)

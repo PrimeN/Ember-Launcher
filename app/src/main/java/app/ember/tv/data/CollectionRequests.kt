@@ -128,7 +128,7 @@ internal class CollectionRequests(
             withContext(Dispatchers.IO) {
                 check(response.isSuccessful) { "The collection provider returned HTTP ${response.code}." }
                 // #246: an empty answer (HTTP 204) is no titles, not a broken page.
-                val text = response.body.string()
+                val text = response.body.boundedText(ResponseLimits.ADDON)
                 Reply(if (text.isBlank()) JsonArray(emptyList()) else json.parseToJsonElement(text),
                     response.header("X-Pagination-Page-Count")?.toIntOrNull()?.takeIf { it >= 0 })
             }

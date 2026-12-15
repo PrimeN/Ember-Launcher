@@ -66,6 +66,7 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
     val repo=remember {ExploreRepository(File(context.cacheDir,"person-credits"))}
     val firstTab=remember {FocusRequester()}
     val firstChoice=remember {FocusRequester()}
+    val retryFocus=remember {FocusRequester()}
     var attempt by remember {mutableIntStateOf(0)}
     var loading by remember {mutableStateOf(true)}
     var choices by remember {mutableStateOf<List<ExploreRef>>(emptyList())}
@@ -101,10 +102,12 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
         catch(_:Exception) {message="Could not load their page. Check the connection.";canRetry=true}
         finally {loading=false}
     }
-    LaunchedEffect(page,choices) {
+    // canRetry is a key too: after a failure page and choices stay as they were while loading.
+    LaunchedEffect(page,choices,canRetry) {
         withFrameNanos { }
         when {
             choices.isNotEmpty() -> runCatching {firstChoice.requestFocus()}
+            page==null && canRetry -> runCatching {retryFocus.requestFocus()}
             else -> runCatching {firstTab.requestFocus()}
         }
     }
@@ -134,7 +137,7 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
                                 loading -> PosterGridPlaceholder()
                             }
                             message?.let {Text(it,color=Mute,fontSize=14.sp)}
-                            if(canRetry)Chip("Try again") {attempt++}
+                            if(canRetry)Chip("Try again",modifier=Modifier.focusRequester(retryFocus)) {attempt++}
                         }
                     }
                 }
@@ -250,7 +253,8 @@ private fun PersonTabs(page:ExploreRepository.PersonPage,titles:List<ExploreRepo
     val tabs=remember(page) {PersonTab.entries.filter {
         when(it) {PersonTab.AWARDS->page.wikidata!=null;PersonTab.PHOTOS->page.photos.size>1;else->true}
     }}
-    var tab by rememberSaveable {mutableIntStateOf(0)}
+    // Keyed on the page: another person's page can have fewer tabs (no Awards or Photos).
+    var tab by rememberSaveable(page) {mutableIntStateOf(0)}
     Box(Modifier.focusRequester(firstTab)) {Segments(tabs.map {it.label},tab) {tab=it}}
     when(tabs.getOrNull(tab)) {
         PersonTab.OVERVIEW,null -> PersonOverview(page,titles,open)
