@@ -350,6 +350,7 @@ fun SettingsScreen(vm: HomeViewModel) {
                 item(key="image-cache") {ArtworkCacheSettings()}
                 item(key="provider-diagnostics") {ProviderDiagnosticsSettings()}
                 item(key="mic-diagnostics") {MicDiagnosticsSection()} // #746
+                item(key="scroll-timing") {ScrollTimingSection()}
                 item(key="crashlog") {CrashLogSection()}
             }
             // Privacy policy, open source, services and disclaimer on one page.

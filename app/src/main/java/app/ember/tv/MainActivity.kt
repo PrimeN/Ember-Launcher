@@ -177,8 +177,14 @@ class MainActivity : ComponentActivity() {
         val keys = window.callback
         window.callback = object : android.view.Window.Callback by keys {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (event.action == KeyEvent.ACTION_DOWN && app.ember.tv.ui.ScrollTiming.recording.value)
+                    app.ember.tv.ui.ScrollTiming.event("key ${KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")}" +
+                        (if (event.repeatCount > 0) " (held)" else ""))
                 // #757: held-arrow repeats the screen can't follow are dropped, so focus doesn't jump.
-                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime)) return true
+                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
+                    if (app.ember.tv.ui.ScrollTiming.recording.value) app.ember.tv.ui.ScrollTiming.event("  held key skipped (screen still moving)")
+                    return true
+                }
                 app.ember.tv.ui.RemoteSounds.onKey(this@MainActivity, event)
                 app.ember.tv.ui.Glint.onKey(event) // #759: the side the glint enters from
                 // A key pressed while Home loads keeps your own focus (#100).

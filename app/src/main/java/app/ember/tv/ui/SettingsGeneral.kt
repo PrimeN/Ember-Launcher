@@ -699,6 +699,34 @@ internal fun FeaturesPage(vm: HomeViewModel) {
 }
 
 /** #746: the mic button's test and capture tools, on Storage & diagnostics. */
+/** Slow frames around key presses and Home scrolls, to find what makes scrolling pause. */
+@Composable
+internal fun ScrollTimingSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val recording = ScrollTiming.recording.value
+    Section("Scroll timing", "Records slow frames for a minute while you move around Home, and what took their time.", id = "scroll-timing") {
+        SettingActionRow(if (recording) "Stop recording" else "Record scroll timing",
+            if (recording) "Recording. Go to Home, move around the rows, then come back here." else "Starts a one-minute recording.") {
+            if (recording) ScrollTiming.stop() else generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<android.app.Activity>().firstOrNull()?.let(ScrollTiming::start)
+        }
+        if (ScrollTiming.lines.isNotEmpty()) SettingActionRow("Show scroll timing", "${ScrollTiming.lines.size} lines") { open = true }
+    }
+    if (open) TvDialog({ open = false }, width = 1000.dp, height = 600.dp) {
+        DialogHeading("Scroll timing")
+        val lines = ScrollTiming.lines
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            items(lines.size) { i ->
+                Focusable(onClick = {}, modifier = Modifier.fillMaxWidth(), radius = TvTokens.Shape.Small, focusedScale = TvTokens.Focus.None) {
+                    Text(lines[i], fontSize = 12.sp, lineHeight = 15.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MicDiagnosticsSection() {
     val context = androidx.compose.ui.platform.LocalContext.current
