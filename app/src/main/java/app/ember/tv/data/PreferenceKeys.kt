@@ -20,7 +20,7 @@ internal object PreferenceKeys {
     val ACCENT_FROM_ARTWORK = PreferenceKey<Boolean>("accentFromArtwork", PreferenceType.BOOLEAN, false)
     /** #417: the focus ring and glow take each title's own colour. */
     val TITLE_FOCUS_COLOURS = PreferenceKey<Boolean>("titleFocusColours", PreferenceType.BOOLEAN, false)
-    val APP_FOCUS_GLOW = PreferenceKey<Boolean>("appFocusGlow", PreferenceType.BOOLEAN, true)
+    val APP_FOCUS_GLOW = PreferenceKey<Boolean>("appFocusGlow", PreferenceType.BOOLEAN, false)
     val APP_ICONS = PreferenceKey<String?>("appIcons", PreferenceType.STRING, "circle")
     /** The addon's name after each catalog row's title (#144). */
     val ROW_ADDON_LABELS = PreferenceKey<Boolean>("rowAddonLabels", PreferenceType.BOOLEAN, true)

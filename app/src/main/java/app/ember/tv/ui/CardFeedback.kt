@@ -20,7 +20,7 @@ internal val LocalCardFocusStyle=compositionLocalOf {CardFocusStyle.SUBTLE}
 /** #417: tint card focus with the title's own colour. */
 internal val LocalTitleFocusColours=compositionLocalOf {false}
 /** A focused app tile glows in its own colour. */
-internal val LocalAppFocusGlow=compositionLocalOf {true}
+internal val LocalAppFocusGlow=compositionLocalOf {false}
 
 /** The main colour of an app's artwork for its focus glow, or null when App glow is off. */
 @Composable internal fun rememberAppGlow(bitmap:android.graphics.Bitmap?):androidx.compose.ui.graphics.Color? {
