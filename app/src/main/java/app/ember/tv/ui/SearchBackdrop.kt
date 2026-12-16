@@ -41,24 +41,41 @@ internal fun SearchBackdrop(modifier: Modifier = Modifier) {
             center = Offset(size.width * .62f, size.height * .38f), radius = reach * .42f)
         // Settles into the page colour at the bottom so the last row of results stays calm.
         val floor = Brush.verticalGradient(0f to Color.Transparent, .72f to Color.Transparent, 1f to base.copy(alpha = .50f))
-        // #764 (after NuvioTVLauncher): the four full-screen gradients are painted once into a half-size picture and
-        // that picture is copied each frame, instead of being worked out again behind every focus move and scroll.
-        val w = (size.width / 2f).toInt().coerceAtLeast(1); val h = (size.height / 2f).toInt().coerceAtLeast(1)
-        val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
-        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection,
-            androidx.compose.ui.graphics.Canvas(picture), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
-            // #787: each gradient covers the whole page (in page coordinates), then the half scale fits it to the picture.
-            val full = this@drawWithCache.size
-            scale(.5f, .5f, Offset.Zero) { drawRect(main, size = full); drawRect(far, size = full); drawRect(haze, size = full); drawRect(floor, size = full) }
+        // #764: the four full-screen gradients are painted once into a small picture that is stretched each frame.
+        // The picture is painted by the CPU, so it is tiny (the glows are soft, so stretching it shows nothing) and
+        // shared: a backdrop that comes and goes behind focus moves reuses it instead of painting it again.
+        val full = size
+        val key = listOf(full.width.toInt(), full.height.toInt(), accent, neighbour, glow, base)
+        val picture = SearchGlow.picture(key) {
+            val w = (full.width / SearchGlow.SHRINK).toInt().coerceAtLeast(1); val h = (full.height / SearchGlow.SHRINK).toInt().coerceAtLeast(1)
+            androidx.compose.ui.graphics.ImageBitmap(w, h).also { out ->
+                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection,
+                    androidx.compose.ui.graphics.Canvas(out), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
+                    // #787: each gradient covers the whole page (in page coordinates), then the scale fits it to the picture.
+                    scale(1f / SearchGlow.SHRINK, 1f / SearchGlow.SHRINK, Offset.Zero) {
+                        drawRect(main, size = full); drawRect(far, size = full); drawRect(haze, size = full); drawRect(floor, size = full)
+                    }
+                }
+            }
         }
         onDrawBehind {
             drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
         }
     })
 }
 
 internal object SearchGlow {
+    /** The glow picture is a tenth of the page each way: soft gradients stretch without visible steps. */
+    const val SHRINK = 10f
+    private var cachedKey: Any? = null
+    private var cached: androidx.compose.ui.graphics.ImageBitmap? = null
+
+    fun picture(key: Any, paint: () -> androidx.compose.ui.graphics.ImageBitmap): androidx.compose.ui.graphics.ImageBitmap {
+        cached?.takeIf { key == cachedKey }?.let { return it }
+        return paint().also { cached = it; cachedKey = key }
+    }
+
     /** Day keeps the tint light; OLED stays close to black; Night carries the most colour. */
     fun strength(day: Boolean, oled: Boolean): Float = when { day -> .16f; oled -> .20f; else -> .30f }
 

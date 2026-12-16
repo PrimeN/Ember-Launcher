@@ -206,7 +206,17 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
 
 internal class GlassPainter {
     companion object {
+        // The last answer, so a still frame doesn't read pixels again on every redraw.
+        private var lastImage: Bitmap? = null
+        private var lastKey = 0L
+        private var lastResult = 1f
+
         fun brightness(image:Bitmap,frame:HeroProjection,width:Float,height:Float):Float {
+            // A GPU-held picture can only be read back through the system, which takes far longer than a frame.
+            if (image.config == Bitmap.Config.HARDWARE || image.isRecycled) return 1f
+            val key = (frame.left.toInt().toLong() shl 48) xor (frame.top.toInt().toLong() shl 32) xor
+                (frame.width.toInt().toLong() shl 16) xor frame.height.toInt().toLong() xor (width.toInt().toLong() shl 40) xor height.toInt().toLong()
+            if (image === lastImage && key == lastKey) return lastResult
             var result=0f
             for(y in 0..2)for(x in 0..2) {
                 val px=(((x+.5f)*width/3-frame.left)*image.width/frame.width).toInt().coerceIn(0,image.width-1)
@@ -215,6 +225,7 @@ internal class GlassPainter {
                 val light=((pixel ushr 16 and 255)*54+(pixel ushr 8 and 255)*183+(pixel and 255)*19)/(255f*256f)
                 result=maxOf(result,light)
             }
+            lastImage = image; lastKey = key; lastResult = result
             return result
         }
     }
