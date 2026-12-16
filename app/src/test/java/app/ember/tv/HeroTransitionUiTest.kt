@@ -11,6 +11,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
+import app.ember.tv.ui.EmberTheme
+import app.ember.tv.ui.ModernHero
 import app.ember.tv.data.Meta
 import app.ember.tv.ui.HeroPictureFade
 import app.ember.tv.ui.ReadyArtwork
@@ -64,6 +68,22 @@ class HeroTransitionUiTest {
         compose.mainClock.advanceTimeBy(64)
         compose.onNodeWithTag("preview").assertDoesNotExist()
         compose.onNodeWithTag("sharp").assertExists()
+    }
+
+    @Test fun lateMetadataUpdatesTheHeroTextWithoutAnOutgoingCopy() {
+        val target = mutableStateOf(Meta(id = "A", name = "First name"))
+        compose.setContent {
+            EmberTheme(0) {
+                ModernHero(listOf(target.value), 0, {}, 300.dp,
+                    { false }, {}, {}, {}, false)
+            }
+        }
+        compose.onNodeWithContentDescription("First name").assertExists()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { Snapshot.withMutableSnapshot { target.value = target.value.copy(name = "Updated name") } }
+        compose.mainClock.advanceTimeBy(64)
+        compose.onNodeWithContentDescription("First name").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Updated name").assertExists()
     }
 
     private fun art(id: String, source: String = id): ReadyArtwork =

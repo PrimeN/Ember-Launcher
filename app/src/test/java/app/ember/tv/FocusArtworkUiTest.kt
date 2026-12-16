@@ -171,6 +171,28 @@ class FocusArtworkUiTest {
     private fun paletteKey(source: String) =
         PaletteKey("test", app.ember.tv.data.ArtworkCaches.revision.value, source)
 
+    @Test fun homePanelHoldsThePreviousTitleUntilTheNewArtworkOrFallbackIsReady() {
+        val release = CompletableDeferred<Unit>()
+        load = { url ->
+            if (url.endsWith("second")) release.await()
+            image(android.graphics.Color.BLUE)
+        }
+        val first = HomePanelSubject.Title(app.ember.tv.data.Meta(id = "first", background = "fixture://first"))
+        val second = HomePanelSubject.Title(app.ember.tv.data.Meta(id = "second", background = "fixture://second"))
+        val panel = HomePanelBackdrop().apply { subject = first }
+        compose.setContent {
+            EmberTheme(0) { HomePanelArt(panel, Modifier.size(400.dp, 210.dp)) }
+        }
+        compose.waitUntil(5_000) { compose.waitForIdle(); panel.shownSubject == first }
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { panel.subject = second } }
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle { assertEquals(first, panel.shownSubject) }
+        compose.mainClock.advanceTimeBy(530)
+        compose.runOnIdle { assertEquals(second, panel.shownSubject) }
+        release.complete(Unit)
+    }
+
     @Test fun failedServerBackdropFallsBackToPosterAndKeepsDayColoursVibrant() {
         val poster=image(android.graphics.Color.BLUE)
         val attempts=java.util.Collections.synchronizedList(mutableListOf<String>())

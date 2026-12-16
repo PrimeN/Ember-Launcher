@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalConfiguration
 import app.ember.tv.data.Meta
+import app.ember.tv.data.PosterConfig
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -22,6 +23,7 @@ import app.ember.tv.data.mediaKey
 import app.ember.tv.data.ApiKeys
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlin.math.roundToInt
 
 data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null, val requestSize: Pair<Int, Int>? = null, val loadElapsedMs: Long = 0)
 
@@ -218,39 +220,63 @@ fun PrefetchHeroArtwork(items: List<Meta>, index: Int, enabled: Boolean = true,
     }
 }
 
-/** Only the next one/two images of an attached visible row; economy mode performs no prefetch. */
+/** Warm only the leading edge of a visible, settled row. */
 @Composable
-fun PrefetchRowArtwork(items:List<Meta>,state:androidx.compose.foundation.lazy.LazyListState,wide:Boolean,width:androidx.compose.ui.unit.Dp) {
-    val context=LocalContext.current
-    val identity=LocalNavigationFocus.current
-    val options=LocalRenderOptions.current
-    val count=options.prefetchCount
-    val active=LocalSceneInteractive.current && !RuntimeBudgets.pressured
-    val last by remember(state) {derivedStateOf {state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1}}
-    val scrolling by remember(state) {derivedStateOf {state.isScrollInProgress}}
-    val uhd=Art.uhd && !options.lowPower
-    val software=tileNeedsSoftwarePixels()
-    val size=rowArtworkSize(with(androidx.compose.ui.platform.LocalDensity.current){width.roundToPx()},wide)
-    val posters=app.ember.tv.data.Posters.config
-    val keyRevision=app.ember.tv.data.Posters.keyRev
-    DisposableEffect(identity,items,last,count,active,scrolling,wide,uhd,software,size,posters,keyRevision) {
-        val requests=if(!active || scrolling || last<0 || count==0)emptyList() else items.drop(last+1).take(count).mapNotNull {meta ->
-            val backdrop = meta.background?.takeIf { it.isNotBlank() }
-            val useWide = wide && backdrop != null
-            val enhanced=if(wide) {
-                app.ember.tv.data.Posters.landscapeUrl(meta,posters) ?: if(!useWide)app.ember.tv.data.Posters.url(meta,posters) else null
-            } else app.ember.tv.data.Posters.url(meta,posters)
-            val url=enhanced ?: (if(useWide)backdrop else meta.poster)?.let {cardArt(it,useWide,uhd)}
-            url?.let {
-                context.imageLoader.enqueue(ImageRequest.Builder(context).data(it)
-                    .size(size.first,size.second).scale(coil.size.Scale.FILL).precision(coil.size.Precision.INEXACT)
-                    .allowHardware(!software).build())
-            }
+fun PrefetchRowArtwork(items: List<Meta>, state: androidx.compose.foundation.lazy.LazyListState, wide: Boolean,
+    width: androidx.compose.ui.unit.Dp, visible: Boolean = true) {
+    val context = LocalContext.current
+    val identity = LocalNavigationFocus.current
+    val options = LocalRenderOptions.current
+    val count = options.prefetchCount
+    val active = visible && LocalSceneInteractive.current && !RuntimeBudgets.pressured
+    val candidates by remember(state, items.size, count, active) {
+        derivedStateOf {
+            val layout = state.layoutInfo
+            val shown = layout.visibleItemsInfo
+            if (!active || state.isScrollInProgress || shown.isEmpty()) IntRange.EMPTY
+            else rowLookahead(shown.first().index, shown.last().index, items.size, count, state.lastScrolledBackward)
         }
-        onDispose {requests.forEach {it.dispose()}}
+    }
+    val uhd = Art.uhd && !options.lowPower
+    val software = tileNeedsSoftwarePixels()
+    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
+    val posters = app.ember.tv.data.Posters.config
+    val keyRevision = app.ember.tv.data.Posters.keyRev
+    DisposableEffect(identity, items, candidates, wide, uhd, software, widthPx, posters, keyRevision) {
+        val requests = candidates.mapNotNull { index ->
+            val meta = items[index]
+            val url = rowArtworkUrl(meta, wide, uhd, posters) ?: return@mapNotNull null
+            val size = rowArtworkSize(widthPx, wide, meta)
+            context.imageLoader.enqueue(ImageRequest.Builder(context).data(url)
+                .size(size.first, size.second).scale(coil.size.Scale.FILL).precision(coil.size.Precision.INEXACT)
+                .allowHardware(!software).build())
+        }
+        onDispose { requests.forEach { it.dispose() } }
     }
 }
 
+internal fun rowLookahead(first: Int, last: Int, size: Int, count: Int, backward: Boolean): IntProgression {
+    if (first < 0 || last < first || size <= 0 || count <= 0) return IntRange.EMPTY
+    return if (backward) (first - 1).coerceAtMost(size - 1) downTo (first - count).coerceAtLeast(0)
+    else (last + 1)..minOf(last + count, size - 1)
+}
+
+internal fun baseTileArtwork(meta: Meta, wide: Boolean, uhd: Boolean): String? =
+    (if (wide) meta.background?.takeIf(String::isNotBlank) else meta.poster)?.let { cardArt(it, wide, uhd) }
+
+internal fun rowArtworkUrl(meta: Meta, wide: Boolean, uhd: Boolean, config: PosterConfig): String? {
+    if (wide) {
+        val landscape = app.ember.tv.data.Posters.landscapeUrl(meta, config) ?: baseTileArtwork(meta, true, uhd)
+        if (landscape != null) return landscape
+    }
+    val posters = app.ember.tv.data.Posters
+    if (app.ember.tv.mediaserver.ServerRef.of(meta) != null)
+        return app.ember.tv.mediaserver.ServerImagePolicy.posters(meta, app.ember.tv.data.HeroArtwork(), posters.url(meta, config)).firstOrNull()
+    val cachedId = if (config.provider == PosterConfig.BETTER)
+        app.ember.tv.data.PosterIds.key(meta)?.let(app.ember.tv.data.PosterIds::cached)?.takeIf(String::isNotBlank) else null
+    val withIds = if (cachedId == null) meta else meta.copy(imdbId = cachedId)
+    return posters.url(withIds, config) ?: baseTileArtwork(meta, false, uhd)
+}
 
 /** A failed sharp request must not cancel a still-useful preview. Sharp success wins. */
 internal suspend fun <T : Any> loadHeroArtwork(preview: suspend () -> T?, sharp: suspend () -> T?, publishPreview: (T) -> Unit): T? = coroutineScope {
@@ -261,8 +287,9 @@ internal suspend fun <T : Any> loadHeroArtwork(preview: suspend () -> T?, sharp:
     full
 }
 
-/** Use the visible card's actual pixel bounds rather than a fixed phone-size prefetch. */
-internal fun rowArtworkSize(width:Int,wide:Boolean):Pair<Int,Int> {
-    val w=width.coerceAtLeast(1)
-    return w to kotlin.math.ceil(w.toDouble()*(if(wide)9.0/16.0 else 1.5)).toInt().coerceAtLeast(1)
+/** Match the dp dimensions the wide or shaped poster card uses, before rounding either axis. */
+internal fun rowArtworkSize(widthPx: Float, wide: Boolean, meta: Meta? = null): Pair<Int, Int> {
+    val width = widthPx * (if (wide) 1f else meta?.cardWidthScale ?: 1f)
+    val height = width * (if (wide) 9f / 16f else meta?.cardRatio ?: 1.5f)
+    return width.roundToInt().coerceAtLeast(1) to height.roundToInt().coerceAtLeast(1)
 }

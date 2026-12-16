@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +29,21 @@ internal fun HeroPictureFade(
     onPresented: ((ReadyArtwork) -> Unit)? = null,
     content: @Composable (ReadyArtwork) -> Unit,
 ) {
+    ReadyPictureFade(target, crossfade, { it }, { it.transitionKey() }, onPresented = onPresented, content = content)
+}
+
+@Composable
+internal fun <T : Any> ReadyPictureFade(
+    target: T,
+    crossfade: Boolean,
+    artwork: (T) -> ReadyArtwork,
+    identity: (T) -> Any?,
+    onPresented: ((T) -> Unit)? = null,
+    presentDominantLayer: Boolean = false,
+    content: @Composable (T) -> Unit,
+) {
     val options = LocalRenderOptions.current
-    if (target.drawable == null || !crossfade || options.lowPower || LocalReduceMotion.current || !options.animationsEnabled) {
+    if (artwork(target).drawable == null || !crossfade || options.lowPower || LocalReduceMotion.current || !options.animationsEnabled) {
         if (onPresented != null) SideEffect { onPresented(target) }
         content(target)
         return
@@ -38,38 +52,40 @@ internal fun HeroPictureFade(
     val profile = LocalFocusProfile.current
     val cacheRevision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
     var base by remember(profile, cacheRevision) { mutableStateOf(target) }
-    var incoming by remember(profile, cacheRevision) { mutableStateOf<ReadyArtwork?>(null) }
+    var incoming by remember(profile, cacheRevision) { mutableStateOf<T?>(null) }
     val blend = remember(profile, cacheRevision) { Animatable(1f) }
     val latest by rememberUpdatedState(target)
-    val title = target.transitionKey()
+    val title = identity(target)
+    val dominant by remember(blend) { derivedStateOf { blend.value >= .5f } }
+    val showIncoming = !presentDominantLayer || dominant
 
     SideEffect {
         // A newer decode of the same title replaces its pixels at the current opacity.
-        if (base.transitionKey() == title && base != target) base = target
-        if (incoming?.transitionKey() == title && incoming != target) incoming = target
-        onPresented?.invoke(incoming ?: base)
+        if (identity(base) == title && base != target) base = target
+        if (incoming?.let(identity) == title && incoming != target) incoming = target
+        onPresented?.invoke(if (showIncoming) incoming ?: base else base)
     }
     LaunchedEffect(profile, cacheRevision, title) {
         val previousIncoming = incoming
         if (previousIncoming != null) {
             // Finish quickly to free a layer, or fade back to the base when focus reverses.
-            val returnsToBase = base.transitionKey() == title
+            val returnsToBase = identity(base) == title
             blend.animateTo(if (returnsToBase) 0f else 1f, tween(HeroFadeTiming.INTERRUPTED_MS))
             if (!returnsToBase) base = incoming ?: previousIncoming
             incoming = null
         }
-        if (base.transitionKey() == title) return@LaunchedEffect
+        if (identity(base) == title) return@LaunchedEffect
 
         blend.snapTo(0f)
         incoming = latest
-        blend.animateTo(1f, tween(HeroFadeTiming.duration(latest.loadElapsedMs), easing = HeroFadeTiming.Easing))
+        blend.animateTo(1f, tween(HeroFadeTiming.duration(artwork(latest).loadElapsedMs), easing = HeroFadeTiming.Easing))
         base = incoming ?: latest
         incoming = null
     }
 
     Box(Modifier.fillMaxSize()) {
         val overlay = incoming
-        for (picture in listOfNotNull(base, overlay)) key(picture.transitionKey()) {
+        for (picture in listOfNotNull(base, overlay)) key(identity(picture)) {
             Box(Modifier.fillMaxSize().graphicsLayer {
                 compositingStrategy = CompositingStrategy.ModulateAlpha
                 this.alpha = if (picture === overlay) blend.value else 1f

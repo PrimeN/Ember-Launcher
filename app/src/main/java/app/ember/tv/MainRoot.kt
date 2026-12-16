@@ -542,6 +542,8 @@ private fun RootContent(
                 navigation.page(page).takeIf { !light })
             targets.firstOrNull { runCatching { it.requestFocus() }.getOrDefault(false) }
         }
+        val artworkRevision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+        val homePanel = remember(vm.profiles.profileId, artworkRevision) { app.ember.tv.ui.HomePanelBackdrop() }
         val pageBackdrop = remember(current, vm.profiles.profileId) { app.ember.tv.ui.PageBackdropState() }
         Box(Modifier.fillMaxSize().onFocusChanged { contentHasFocus = it.hasFocus }.initialNavigationFocus(navigation,
             app.ember.tv.ui.navigationTabForPage(current,tabs),
@@ -561,10 +563,9 @@ private fun RootContent(
                 // #703: with Home's details panel on, the rows sit on the plain page instead of a second copy of the artwork.
                 val shown = if (atTop) heroMeta ?: ambient else if (vm.look.homeDetailsPanel) null else ambient
                 // #708: Home's details panel artwork, from the top of the screen (under the menu) to the panel's bottom.
-                val panelArt: app.ember.tv.ui.HomePanelSubject? = if (atTop) null else app.ember.tv.ui.HomePanelBackdrop.subject
-                if (panelArt != null) key(vm.profiles.profileId, app.ember.tv.data.ArtworkCaches.revision.collectAsState().value) {
-                    app.ember.tv.ui.HomePanelArt(panelArt, Modifier.fillMaxWidth()
-                        .height(with(androidx.compose.ui.platform.LocalDensity.current) { app.ember.tv.ui.HomePanelBackdrop.bottomPx.toDp() }))
+                if (!atTop && homePanel.subject != null) key(homePanel) {
+                    app.ember.tv.ui.HomePanelArt(homePanel, Modifier.fillMaxWidth()
+                        .height(with(androidx.compose.ui.platform.LocalDensity.current) { homePanel.bottomPx.toDp() }))
                 }
                 else if (app.ember.tv.ui.LocalFocusBackdrop.current?.tile == null &&
                     app.ember.tv.data.FocusBackground.idleArtwork(atTop && vm.heroOn, vm.look.mediaFocusBackground))
@@ -585,7 +586,7 @@ private fun RootContent(
                             onList = { onTab(it) },
                             onSeeAll = { r -> if (vm.seeAll(r)) onTab(NavTabs.DISCOVER) },
                             interactive = options == null && moving == null,
-                            presentedHero = presentedHero,
+                            presentedHero = presentedHero, panelBackdrop = homePanel,
                         )
                     }
                     NavTabs.WATCHLIST, NavTabs.PROGRESS, NavTabs.RECENT -> app.ember.tv.ui.ListScreen(vm, current, onOpen = vm::openDetails)

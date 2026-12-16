@@ -275,7 +275,7 @@ fun SwitchChip(label: String, on: Boolean, modifier: Modifier = Modifier, locked
 @Composable
 fun LandscapeImage(meta: Meta, modifier: Modifier = Modifier, onImage: (Drawable, String) -> Unit = { _, _ -> }) {
     val c = app.ember.tv.data.Posters.config
-    val own = meta.background?.takeIf { it.isNotBlank() }?.let { cardArt(it, wide = true, uhd = Art.uhd && !LocalRenderOptions.current.lowPower) }
+    val own = baseTileArtwork(meta, wide = true, uhd = Art.uhd && !LocalRenderOptions.current.lowPower)
     val rated = app.ember.tv.data.Posters.landscapeUrl(meta, c)
     var ratedFailed by remember(rated) { mutableStateOf(false) }
     // Media servers now always offer a backdrop URL (parent/series fallback); one that does not
@@ -543,7 +543,7 @@ fun PosterImage(meta: Meta, modifier: Modifier = Modifier, config: app.ember.tv.
     var attempt by remember(enhanced) { mutableIntStateOf(0) }
     var waiting by remember(enhanced) { mutableStateOf(false) }
     if (waiting) LaunchedEffect(enhanced, attempt) { kotlinx.coroutines.delay(2_000L * attempt); waiting = false }
-    val model = if (enhanced != null && !failed && !waiting) enhanced else meta.poster?.let { cardArt(it, wide = false, uhd = Art.uhd && !LocalRenderOptions.current.lowPower) }
+    val model = if (enhanced != null && !failed && !waiting) enhanced else baseTileArtwork(meta, wide = false, uhd = Art.uhd && !LocalRenderOptions.current.lowPower)
     androidx.compose.runtime.key(attempt) {
         ArtworkImage(
             model = model,

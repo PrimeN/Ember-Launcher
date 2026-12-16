@@ -250,7 +250,7 @@ internal object HeroFade {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun ModernHome(
+internal fun ModernHome(
     vm: HomeViewModel,
     state: LazyListState,
     heroIndex: Int,
@@ -263,6 +263,7 @@ fun ModernHome(
     onSeeAll: (CatalogRow) -> Unit = {},
     interactive: Boolean = true,
     presentedHero: Meta? = null,
+    panelBackdrop: HomePanelBackdrop,
 ) {
     val hero = vm.heroItems
     // #699: what the details panel shows; set by focusing a title or a collection folder.
@@ -270,9 +271,6 @@ fun ModernHome(
     // #700: rows that aren't titles (apps, inputs, channels, banners) clear it, so the panel steps aside there.
     val focusTitle: (Meta?) -> Unit = { m -> panelSubject = m?.let(HomePanelSubject::Title); onAmbient(m) }
     val wide = vm.look.modernCards != "poster"
-    val row: @Composable (List<Meta>, Boolean) -> Unit = { items, saved ->
-        MediaRow(items, wide, isSaved = { saved || vm.isSaved(it) }, onFocus = focusTitle, onOpen = onOpenTitle)
-    }
     val blocks = vm.homeBlocks
     // Widgets showing things on this TV: other apps' Continue watching is read only while one is on Home.
     var appsRefresh by remember { mutableIntStateOf(0) }
@@ -310,7 +308,12 @@ fun ModernHome(
     val panelDecoration = rememberHeroDecoration(panelTitle)
     val decoratedSubject = panelTitle?.let { HomePanelSubject.Title(panelDecoration.applyTo(it)) } ?: presentedSubject
     var homeTop by remember { mutableStateOf(0f) }
-    DisposableEffect(Unit) { onDispose { HomePanelBackdrop.subject = null } }
+    DisposableEffect(panelBackdrop) {
+        onDispose {
+            panelBackdrop.subject = null
+            panelBackdrop.shownSubject = null
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { homeTop = it.positionInWindow().y }) {
         val panelHeight = maxHeight * .48f
         val density = androidx.compose.ui.platform.LocalDensity.current
@@ -322,8 +325,8 @@ fun ModernHome(
             }
         }
         androidx.compose.runtime.SideEffect {
-            HomePanelBackdrop.subject = if (panelShown) decoratedSubject else null
-            HomePanelBackdrop.bottomPx = homeTop + panelPx
+            panelBackdrop.subject = if (panelShown) decoratedSubject else null
+            panelBackdrop.bottomPx = homeTop + panelPx
         }
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
         androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
@@ -369,10 +372,19 @@ fun ModernHome(
                     } else androidx.compose.runtime.CompositionLocalProvider(LocalDimWatched provides (vm.look.watchedOnHome == "dim" && (b.key.startsWith("addon:") || b.widget != null))) { ModernSection(b.row.displayTitle, b.row.addonName.takeIf { it.isNotBlank() && vm.look.rowAddonLabels }) {
                         // #161: one of your widgets draws in its own style and card shape.
                         val look = WidgetLook.of(b.widget, wide, b.shape)
+                        val rowOnScreen by remember(state, b.key) {
+                            derivedStateOf {
+                                val layout = state.layoutInfo
+                                !state.isScrollInProgress && layout.visibleItemsInfo.any {
+                                    it.key == b.key && it.offset < layout.viewportEndOffset &&
+                                        it.offset + it.size > layout.viewportStartOffset
+                                }
+                            }
+                        }
                         MediaRow(
                             b.row.items, look.wide, isSaved = { b.saved || vm.isSaved(it) }, onFocus = focusTitle, onOpen = onOpenTitle,
                             onSeeAll = if (vm.canSeeAll(b.row)) ({ onSeeAll(b.row) }) else null,
-                            numbered = look.numbered,
+                            numbered = look.numbered, prefetchVisible = rowOnScreen,
                         )
                     } } }
                     is HomeViewModel.HomeBlock.Collection -> CollectionRow(b.collection, animations = vm.collections.heroPreviews && !vm.profiles.profile.kids,
@@ -440,7 +452,7 @@ fun ModernHome(
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(panelDuration)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(panelDuration)),
         ) {
-            decoratedSubject?.let { HomeDetailsPanel(it, Modifier.fillMaxWidth().height(panelHeight)) }
+            panelBackdrop.shownSubject?.let { HomeDetailsPanel(it, Modifier.fillMaxWidth().height(panelHeight)) }
         }
         }
     }
@@ -509,7 +521,10 @@ internal fun ModernHero(
         Column(Modifier.align(Alignment.BottomStart)
             .fillMaxWidth(HeroLayout.textFraction(androidx.compose.ui.platform.LocalDensity.current.fontScale))
             .padding(start = 4.dp, top = 24.dp, bottom = 44.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Crossfade(targetState = meta, animationSpec = tween(PolishMotion.duration(TvTokens.Motion.Text,render,reduceMotion)), label = "heroText") { title ->
+            val latestMeta by androidx.compose.runtime.rememberUpdatedState(meta)
+            Crossfade(targetState = meta.mediaKey(), animationSpec = tween(PolishMotion.duration(TvTokens.Motion.Text,render,reduceMotion)), label = "heroText") { key ->
+                val original = remember(key) { meta }
+                val title = latestMeta.takeIf { it.mediaKey() == key } ?: original
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HeroTitle(title, expanded = !render.lowPower)
                     Text(TitleInfoLine.text(title.type, title.releaseInfo, title.genres, title.runtime),
@@ -564,7 +579,7 @@ internal fun ModernHero(
 @Composable
 fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFocus: (Meta?) -> Unit = {}, onSeeAll: (() -> Unit)? = null,
     /** A Numbered row widget (#161): a rank on each card. */
-    numbered: Boolean = false, onOpen: (Meta) -> Unit) {
+    numbered: Boolean = false, prefetchVisible: Boolean = true, onOpen: (Meta) -> Unit) {
     // Six landscape cards or eight posters across the row (CardSizes), whatever the screen.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = if (wide) 16.dp else 14.dp
@@ -572,7 +587,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val baseWidth = CardSizes.width(maxWidth, if(isEmberX && !wide)EmberXLayout.posterCount(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale) else LocalRenderOptions.current.count(wide), gap, 4.dp)
         val rowState=androidx.compose.foundation.lazy.rememberLazyListState()
         val w = baseWidth
-        PrefetchRowArtwork(uniqueItems, rowState, wide, w)
+        PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible)
         // Remove from Continue Watching (or marking it watched) hands focus to the next card (#130).
         val keeper = rememberFocusKeeper(remember(uniqueItems) { uniqueItems.map { it.mediaKey() } })
         LazyRow(

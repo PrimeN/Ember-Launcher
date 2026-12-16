@@ -1,6 +1,5 @@
 package app.ember.tv.ui
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -11,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +29,11 @@ import app.ember.tv.data.mediaKey
 import coil.compose.AsyncImage
 import coil.request.SuccessResult
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.DisposableEffect
 import androidx.tv.material3.Text
 
 /** #699: what the details panel above the Home rows shows. */
@@ -40,18 +43,14 @@ internal sealed interface HomePanelSubject {
     data class Folder(val folder: CollectionFolder, val collection: MediaCollection) : HomePanelSubject { override val key get() = "f:" + collection.id + ":" + folder.id }
 }
 
-/**
- * #699: the top half of Home once past the banner, as NuvioTV's Modern home: the focused title's artwork
- * on the right fading into the page, and its logo, details and story on the left.
- */
-/**
- * #708: the panel's artwork is drawn by the page behind everything (MainRoot), from the top of the screen down to
- * the panel's bottom edge, so it runs up under the menu instead of stopping at a dark band below it.
- */
-internal object HomePanelBackdrop {
-    var subject by androidx.compose.runtime.mutableStateOf<HomePanelSubject?>(null)
+/** The artwork runs under the menu while the text belongs to the Home content. */
+internal class HomePanelBackdrop {
+    var subject by mutableStateOf<HomePanelSubject?>(null)
+    var shownSubject by mutableStateOf<HomePanelSubject?>(null)
     var bottomPx by androidx.compose.runtime.mutableFloatStateOf(0f)
 }
+
+private data class HomePanelFrame(val subject: HomePanelSubject, val artwork: ReadyArtwork = ReadyArtwork(null, null))
 
 private fun panelArtworkUrl(subject: HomePanelSubject): String? = when (subject) {
     is HomePanelSubject.Title -> subject.meta.background ?: subject.meta.poster
@@ -59,37 +58,53 @@ private fun panelArtworkUrl(subject: HomePanelSubject): String? = when (subject)
 }
 
 @Composable
-internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifier) {
+internal fun HomePanelArt(backdrop: HomePanelBackdrop, modifier: Modifier = Modifier) {
+    val subject = backdrop.subject ?: return
+    val latestSubject by rememberUpdatedState(subject)
     val page = Ink
-    val url = panelArtworkUrl(subject)
+    val url = panelArtworkUrl(subject)?.takeIf(String::isNotBlank)
     val options = LocalRenderOptions.current
     val context = LocalContext.current
+    DisposableEffect(backdrop) { onDispose { backdrop.shownSubject = null } }
     BoxWithConstraints(modifier.background(page)) {
         val size = with(LocalDensity.current) { options.heroSize((maxWidth * .64f).roundToPx(), maxHeight.roundToPx()) }
-        var art by remember { mutableStateOf(ReadyArtwork(null, null)) }
-        LaunchedEffect(context, url, size, options) {
+        var ready by remember(backdrop) { mutableStateOf<HomePanelFrame?>(null) }
+        LaunchedEffect(backdrop, context, subject.key, url, size, options) {
             if (url == null) {
-                art = ReadyArtwork(null, null)
+                ready = HomePanelFrame(latestSubject)
                 return@LaunchedEffect
             }
             val startedAt = android.os.SystemClock.elapsedRealtime()
-            val result = HeroImages.loader(context).execute(heroRequest(context, url, size, options)) as? SuccessResult
-            ensureActive()
-            if (result != null) {
-                art = ReadyArtwork(null, result.drawable, source = url,
-                    loadElapsedMs = android.os.SystemClock.elapsedRealtime() - startedAt)
-            } else if (art.source != url) {
-                // A failed request must not leave another title's picture behind the new details.
-                if (art.drawable != null) kotlinx.coroutines.delay(500)
-                art = ReadyArtwork(null, null)
+            coroutineScope {
+                val revealText = launch {
+                    delay(500)
+                    // Keep a usable image on a same-title refresh. On a new title, clear old art.
+                    if (ready?.subject?.key != subject.key) ready = HomePanelFrame(latestSubject)
+                }
+                val result = HeroImages.loader(context).execute(heroRequest(context, url, size, options)) as? SuccessResult
+                revealText.cancelAndJoin()
+                ensureActive()
+                if (result != null) {
+                    ready = HomePanelFrame(latestSubject, ReadyArtwork(null, result.drawable, source = url,
+                        loadElapsedMs = android.os.SystemClock.elapsedRealtime() - startedAt))
+                } else if (ready?.subject?.key != subject.key) {
+                    ready = HomePanelFrame(latestSubject)
+                }
             }
         }
-        HeroPictureFade(art, crossfade = PolishMotion.duration(TvTokens.Motion.Hero,
-            options, LocalReduceMotion.current) > 0) { picture ->
-            Box(Modifier.fillMaxSize()) {
-                picture.drawable?.let {
-                    DecodedHeroImage(it, Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight(),
-                        ContentScale.Crop, Alignment.TopCenter)
+        ready?.let { frame ->
+            val target = if (frame.subject.key == subject.key) frame.copy(subject = subject) else frame
+            ReadyPictureFade(target,
+                crossfade = PolishMotion.duration(TvTokens.Motion.Hero, options, LocalReduceMotion.current) > 0,
+                artwork = { it.artwork }, identity = { it.subject.key },
+                onPresented = { backdrop.shownSubject = it.subject },
+                presentDominantLayer = true,
+            ) { picture ->
+                Box(Modifier.fillMaxSize()) {
+                    picture.artwork.drawable?.let {
+                        DecodedHeroImage(it, Modifier.align(Alignment.TopEnd).fillMaxWidth(.64f).fillMaxHeight(),
+                            ContentScale.Crop, Alignment.TopCenter)
+                    }
                 }
             }
         }
@@ -102,50 +117,43 @@ internal fun HomePanelArt(subject: HomePanelSubject, modifier: Modifier = Modifi
 /** #699: the panel's words; its artwork is [HomePanelArt], behind the page. */
 @Composable
 internal fun HomeDetailsPanel(subject: HomePanelSubject, modifier: Modifier = Modifier) {
-    Box(modifier) {
-        val current by rememberUpdatedState(subject)
-        Crossfade(subject.key, animationSpec = tween(PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)), label = "home-panel") { key ->
-            val original = remember(key) { subject }
-            val s = current.takeIf { it.key == key } ?: original
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.46f).padding(start = TvTokens.Space.Page.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    when (s) {
-                        is HomePanelSubject.Title -> {
-                            val m = s.meta
-                            HeroTitle(m, Modifier.fillMaxWidth(.85f), logoHeight = 80.dp, top = true)
-                            // #703: Continue watching says which episode and how long is left.
-                            resumeLine(m)?.let { Text(it, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            val line = TitleInfoLine.parts(m.type, m.releaseInfo, m.genres, m.runtime)
-                            if (line.isNotEmpty()) Text(line.joinToString("  •  "), color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val rating = m.ageRating?.trim()?.takeIf { it.isNotEmpty() }
-                            val imdb = m.imdbRating?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
-                            if (rating != null || imdb != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                rating?.let { Text(it, color = Fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.border(1.dp, Fg, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) }
-                                imdb?.let { Text("IMDb $it", color = Fg, fontSize = 14.sp) }
-                            }
-                            m.description?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, color = Fg.copy(alpha = .86f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        is HomePanelSubject.Folder -> {
-                            if (s.folder.titleLogoUrl != null) AsyncImage(s.folder.titleLogoUrl, s.folder.title, contentScale = ContentScale.Fit,
-                                alignment = Alignment.TopStart, modifier = Modifier.height(80.dp).fillMaxWidth(.85f))
-                            else Text(s.folder.title.ifBlank { s.collection.title }, color = Fg, fontSize = 32.sp, fontWeight = FontWeight.SemiBold,
-                                maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            // #716: what the folder is made of, and its description when a collection pack brought one.
-                            val sources = s.folder.allSources
-                            Text(listOfNotNull("Collection  •  " + s.collection.title,
-                                sources.size.takeIf { it > 0 }?.let { if (it == 1) "1 source" else "$it sources" }).joinToString("  •  "),
-                                color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            folderSourceNames(s.folder).takeIf { it.isNotEmpty() }?.let {
-                                Text("From " + it.joinToString(", "), color = Mute, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            folderDescription(s.folder)?.let {
-                                Text(it, color = Fg.copy(alpha = .86f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+    Box(modifier.sceneEnter(subject.key, panel = true)) {
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.46f).padding(start = TvTokens.Space.Page.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (val s = subject) {
+                is HomePanelSubject.Title -> {
+                    val m = s.meta
+                    HeroTitle(m, Modifier.fillMaxWidth(.85f), logoHeight = 80.dp, top = true)
+                    // #703: Continue watching says which episode and how long is left.
+                    resumeLine(m)?.let { Text(it, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    val line = TitleInfoLine.parts(m.type, m.releaseInfo, m.genres, m.runtime)
+                    if (line.isNotEmpty()) Text(line.joinToString("  •  "), color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val rating = m.ageRating?.trim()?.takeIf { it.isNotEmpty() }
+                    val imdb = m.imdbRating?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+                    if (rating != null || imdb != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        rating?.let { Text(it, color = Fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.border(1.dp, Fg, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) }
+                        imdb?.let { Text("IMDb $it", color = Fg, fontSize = 14.sp) }
+                    }
+                    m.description?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = Fg.copy(alpha = .86f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                is HomePanelSubject.Folder -> {
+                    if (s.folder.titleLogoUrl != null) AsyncImage(s.folder.titleLogoUrl, s.folder.title, contentScale = ContentScale.Fit,
+                        alignment = Alignment.TopStart, modifier = Modifier.height(80.dp).fillMaxWidth(.85f))
+                    else Text(s.folder.title.ifBlank { s.collection.title }, color = Fg, fontSize = 32.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    // #716: what the folder is made of, and its description when a collection pack brought one.
+                    val sources = s.folder.allSources
+                    Text(listOfNotNull("Collection  •  " + s.collection.title,
+                        sources.size.takeIf { it > 0 }?.let { if (it == 1) "1 source" else "$it sources" }).joinToString("  •  "),
+                        color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    folderSourceNames(s.folder).takeIf { it.isNotEmpty() }?.let {
+                        Text("From " + it.joinToString(", "), color = Mute, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    folderDescription(s.folder)?.let {
+                        Text(it, color = Fg.copy(alpha = .86f), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
