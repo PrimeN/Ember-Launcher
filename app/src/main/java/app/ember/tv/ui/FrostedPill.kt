@@ -136,7 +136,9 @@ internal object FrostCache {
             if (!valid() || !current()) return@withContext
             try {
                 val encoded = java.io.ByteArrayOutputStream()
-                if (prepared.bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, encoded) && valid() && current()) {
+                if (Build.VERSION.SDK_INT >= 30 &&
+                    prepared.bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, encoded) && valid() && current()
+                ) {
                     store.write(diskKey, encoded.toByteArray(), ticket)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
