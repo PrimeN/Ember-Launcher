@@ -21,7 +21,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import app.ember.tv.data.Meta
 import app.ember.tv.ui.*
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -89,6 +88,61 @@ class HomeHeroScrollTest {
         }
     }
 
+    @Test fun homeMediaRowAlignsTapsAndReversalsToTheLeadingEdge() =
+        checkHorizontalScrolling(androidx.compose.ui.unit.LayoutDirection.Ltr)
+
+    @Test fun homeMediaRowAlignsToTheRightEdgeInRtl() =
+        checkHorizontalScrolling(androidx.compose.ui.unit.LayoutDirection.Rtl)
+
+    @Test fun homeRowRepeatGateBoundsHeldMovesAndAcceptsReversal() {
+        val gate = HomeRowRepeatGate()
+        assertFalse(gate.drop(direction = 1, repeated = false, waitingForCard = true))
+        assertTrue(gate.drop(direction = 1, repeated = true, waitingForCard = true))
+        assertFalse(gate.drop(direction = -1, repeated = true, waitingForCard = true))
+        assertTrue(gate.drop(direction = -1, repeated = true, waitingForCard = true))
+        assertFalse(gate.drop(direction = -1, repeated = true, waitingForCard = false))
+        assertFalse(gate.drop(direction = -1, repeated = false, waitingForCard = true))
+    }
+
+    private fun checkHorizontalScrolling(direction: androidx.compose.ui.unit.LayoutDirection) {
+        val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight
+        val back = if (rtl) Key.DirectionRight else Key.DirectionLeft
+        lateinit var state: LazyListState
+        compose.setContent {
+            state = rememberLazyListState()
+            val bring = remember(state, direction) { HomeMediaRowBringIntoViewSpec(state, direction) }
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides direction,
+                LocalBringIntoViewSpec provides bring,
+            ) {
+                LazyRow(
+                    modifier = Modifier.width(320.dp),
+                    state = state,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(12) { index ->
+                        Box(Modifier.size(80.dp).testTag("poster-$index").focusable())
+                    }
+                }
+            }
+        }
+
+        fun poster(index: Int) = compose.onNodeWithTag("poster-$index")
+        fun assertAligned(index: Int) = compose.runOnIdle {
+            assertEquals(index, state.firstVisibleItemIndex)
+            assertTrue(state.firstVisibleItemScrollOffset <= 1)
+        }
+        poster(0).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        for (index in 0..5) poster(index).performKeyInput { pressKey(forward) }
+        poster(6).assertIsFocused()
+        assertAligned(6)
+        poster(6).performKeyInput { pressKey(back) }
+        poster(5).assertIsFocused()
+        assertAligned(5)
+    }
+
     private fun checkScrolling(leading: Boolean=false, height: Int=400, tv: Boolean=false) {
         val app: Application = RuntimeEnvironment.getApplication()
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK,tv)
@@ -100,8 +154,6 @@ class HomeHeroScrollTest {
             ReleaseHiddenHeroFocus(state,focused)
             val normal=LocalBringIntoViewSpec.current
             val bring=remember {HomeBringIntoViewSpec(state,normal,{focused},{height<=500},if(leading)1 else 0)}
-            val scope=rememberCoroutineScope()
-            val entered: ()->Unit = {if(height<=500)scope.launch {state.animateScrollToItem(if(leading)1 else 0)}}
             EmberTheme(0) {
                 CompositionLocalProvider(LocalBringIntoViewSpec provides bring) {
                     LazyColumn(state=state,modifier=Modifier.size(800.dp,500.dp).clipToBounds().testTag("home"),
@@ -110,7 +162,7 @@ class HomeHeroScrollTest {
                         item(key="hero") {
                             CompositionLocalProvider(LocalBringIntoViewSpec provides normal) {
                                 val titles=listOf(Meta(id="featured",type="movie",name="Featured title"))
-                                ModernHero(titles,0,{},height.dp,{false},{},{},entered,false,onFocusState={focused=it})
+                                ModernHero(titles,0,{},height.dp,{false},{},{},{},false,onFocusState={focused=it})
                             }
                         }
                         item(key="cards") {

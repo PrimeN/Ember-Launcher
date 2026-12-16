@@ -279,7 +279,7 @@ private fun WidgetPosition(index: Int, count: Int, color: Color) {
  */
 @Composable
 internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: (Meta) -> Boolean, onOpen: (Meta) -> Unit, rotating: Boolean, onFocus: () -> Unit,
-    title: String = "", bleed: Dp = 0.dp) {
+    title: String = "", bleed: Dp = 0.dp, onFocusState: (Boolean) -> Unit = {}) {
     if (items.isEmpty()) return
     val reduceMotion = LocalReduceMotion.current
     var index by remember(items.map { it.mediaKey() }) { androidx.compose.runtime.mutableIntStateOf(WidgetPlace.index(id, items)) }
@@ -300,7 +300,11 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
             // #201: out past the page margins on both sides, and the height of Home.
             modifier = Modifier.bleed(bleed).fillMaxWidth().height(height).testTag("widget_carousel").restoreFocus(id)
                 .mediaSemantics(meta, isSaved(meta))
-                .onFocusChanged { focused = it.isFocused || it.hasFocus; if (focused) onFocus() }
+                .onFocusChanged {
+                    focused = it.hasFocus
+                    onFocusState(focused)
+                    if (focused) onFocus()
+                }
                 .onPreviewKeyEvent { event ->
                     val forward = when (event.key) { heroEdgeKey(previous = false, rtl = rtl) -> true; heroEdgeKey(previous = true, rtl = rtl) -> false; else -> return@onPreviewKeyEvent false }
                     if (!forward && sideNav) return@onPreviewKeyEvent false

@@ -220,20 +220,20 @@ fun PrefetchHeroArtwork(items: List<Meta>, index: Int, enabled: Boolean = true,
     }
 }
 
-/** Warm only the leading edge of a visible, settled row. */
+/** Warm the leading edge of a visible row, including during horizontal movement while focused. */
 @Composable
 fun PrefetchRowArtwork(items: List<Meta>, state: androidx.compose.foundation.lazy.LazyListState, wide: Boolean,
-    width: androidx.compose.ui.unit.Dp, visible: Boolean = true) {
+    width: androidx.compose.ui.unit.Dp, visible: Boolean = true, whileScrolling: Boolean = false) {
     val context = LocalContext.current
     val identity = LocalNavigationFocus.current
     val options = LocalRenderOptions.current
     val count = options.prefetchCount
     val active = visible && LocalSceneInteractive.current && !RuntimeBudgets.pressured
-    val candidates by remember(state, items.size, count, active) {
+    val candidates by remember(state, items.size, count, active, whileScrolling) {
         derivedStateOf {
             val layout = state.layoutInfo
             val shown = layout.visibleItemsInfo
-            if (!active || state.isScrollInProgress || shown.isEmpty()) IntRange.EMPTY
+            if (!active || (!whileScrolling && state.isScrollInProgress) || shown.isEmpty()) IntRange.EMPTY
             else rowLookahead(shown.first().index, shown.last().index, items.size, count, state.lastScrolledBackward)
         }
     }
@@ -242,16 +242,18 @@ fun PrefetchRowArtwork(items: List<Meta>, state: androidx.compose.foundation.laz
     val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
     val posters = app.ember.tv.data.Posters.config
     val keyRevision = app.ember.tv.data.Posters.keyRev
-    DisposableEffect(identity, items, candidates, wide, uhd, software, widthPx, posters, keyRevision) {
-        val requests = candidates.mapNotNull { index ->
-            val meta = items[index]
-            val url = rowArtworkUrl(meta, wide, uhd, posters) ?: return@mapNotNull null
-            val size = rowArtworkSize(widthPx, wide, meta)
-            context.imageLoader.enqueue(ImageRequest.Builder(context).data(url)
-                .size(size.first, size.second).scale(coil.size.Scale.FILL).precision(coil.size.Precision.INEXACT)
-                .allowHardware(!software).build())
+    for (index in candidates) {
+        val meta = items[index]
+        val url = rowArtworkUrl(meta, wide, uhd, posters) ?: continue
+        val size = rowArtworkSize(widthPx, wide, meta)
+        androidx.compose.runtime.key(meta.mediaKey()) {
+            DisposableEffect(context, identity, url, size, software, keyRevision) {
+                val request = context.imageLoader.enqueue(ImageRequest.Builder(context).data(url)
+                    .size(size.first, size.second).scale(coil.size.Scale.FILL).precision(coil.size.Precision.INEXACT)
+                    .allowHardware(!software).build())
+                onDispose { request.dispose() }
+            }
         }
-        onDispose { requests.forEach { it.dispose() } }
     }
 }
 

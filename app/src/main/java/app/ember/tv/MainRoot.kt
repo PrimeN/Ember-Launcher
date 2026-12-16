@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.height
@@ -107,6 +108,7 @@ import app.ember.tv.ui.WatchlistScreen
 import androidx.lifecycle.compose.currentStateAsState
 import app.ember.tv.ui.sceneContent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import app.ember.tv.ui.AppMove
 import app.ember.tv.ui.AppMoveSession
 
@@ -500,8 +502,11 @@ private fun RootContent(
             delay(600)
             if (vm.isContinueItem(m)) vm.warmSources(m)
         }
-        LaunchedEffect(pendingAmbient) {
-            if (pendingAmbient != null) delay(180)
+        LaunchedEffect(pendingAmbient, homeState) {
+            if (pendingAmbient != null) {
+                delay(180)
+                snapshotFlow { homeState.isScrollInProgress }.first { !it }
+            }
             ambient = pendingAmbient
         }
         val light = app.ember.tv.ui.Ui.light

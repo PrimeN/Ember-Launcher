@@ -190,12 +190,9 @@ class WatchedPresentationTest {
         assertTrue(CardFocusStyle.outline(false,"glow",false,true))
         assertFalse(CardFocusStyle.outline(false,"glow",false,false))
     }
-    @Test fun heroGeometryStaysFixedWhenFocusCyclesBetweenContentAndNavigation() {
+    @Test fun heroGeometryScalesWithTextAndViewport() {
         val height=HeroLayout.height(400f,1f)
         assertTrue(height>=300f)
-        assertEquals(0f,HeroLayout.focusScroll(true,96f),0f)
-        assertEquals(96f,HeroLayout.focusScroll(false,96f),0f)
-        assertEquals(96f,HeroLayout.focusScroll(true,96f,fitsViewport=false),0f)
         assertTrue(HeroLayout.height(400f,1.5f)>height)
         assertTrue(HeroLayout.height(800f,1f)>height)
     }

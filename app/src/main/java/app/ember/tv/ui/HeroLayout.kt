@@ -4,7 +4,6 @@ package app.ember.tv.ui
 object HeroLayout {
     fun textFraction(fontScale:Float)=if(fontScale>1.25f).80f else .56f
     fun height(viewport:Float,fontScale:Float)=maxOf(viewport.coerceAtLeast(0f)*app.ember.tv.data.HeroBanner.HEIGHT_FRACTION,340f*fontScale.coerceAtLeast(1f))
-    fun focusScroll(heroFocused:Boolean,normal:Float,fitsViewport:Boolean=true)=if(heroFocused && fitsViewport)0f else normal
     fun index(keys: List<String>): Int = keys.indexOf("hero").let {
         if (it < 0) -1 else it + if (keys.firstOrNull() == "hero") 0 else 1
     }

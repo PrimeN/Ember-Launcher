@@ -105,7 +105,6 @@ import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.runtime.DisposableEffect
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
@@ -283,7 +282,7 @@ internal fun ModernHome(
             HeroLayout.visibleFraction(it.offset, it.size, state.layoutInfo.viewportStartOffset, state.layoutInfo.viewportEndOffset) >= 0.75f
         } == true
     } }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var focusedCarousel by remember { mutableStateOf<String?>(null) }
     var heroHasFocus by remember {mutableStateOf(false)}
     ReleaseHiddenHeroFocus(state,heroHasFocus)
     val heroFits=remember {mutableStateOf(true)}
@@ -320,7 +319,7 @@ internal fun ModernHome(
         val panelPx = with(density) { panelHeight.toPx() }
         val panelInsetPx = with(density) { (panelHeight + 36.dp).toPx() }
         val bring = remember(state, defaultBring, heroPosition, panelInsetPx) {
-            HomeBringIntoViewSpec(state, defaultBring, { heroHasFocus }, { heroFits.value }, heroPosition) {
+            HomeBringIntoViewSpec(state, defaultBring, { heroHasFocus }, { heroFits.value }, heroPosition, { focusedCarousel }) {
                 if (vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null) panelInsetPx else 0f
             }
         }
@@ -349,8 +348,6 @@ internal fun ModernHome(
                 when (b) {
                     is HomeViewModel.HomeBlock.Hero -> ModernHero(hero, heroIndex, onHeroIndex, heroHeight, vm::isSaved, vm::toggleWatchlist, onOpenTitle, presented = presentedHero, rotating = interactive && LocalSceneInteractive.current && heroVisible && !state.isScrollInProgress, onFocus = {
                         onAmbient(null)
-                        // The banner's buttons: show the whole banner, title included.
-                        if (heroHeight<=maxHeight && heroPosition >= 0 && (state.firstVisibleItemIndex != heroPosition || state.firstVisibleItemScrollOffset > 0)) scope.launch { state.animateScrollToItem(heroPosition) }
                     },onFocusState={heroHasFocus=it})
                     is HomeViewModel.HomeBlock.Apps -> ModernSection(stringResource(R.string.ui_your_apps)) {
                         HomeFolderLinks(vm)
@@ -363,11 +360,16 @@ internal fun ModernHome(
                             rotating = interactive && LocalSceneInteractive.current, onFocus = { focusTitle(null) })
                     } else if (b.widget?.style == app.ember.tv.data.HomeWidgets.CAROUSEL) {
                         // #167, #201: the whole page, edge to edge, a title at a time; its name sits on the picture.
-                        val at = blocks.indexOf(b) + if (blocks.firstOrNull() !is HomeViewModel.HomeBlock.Hero) 1 else 0
+                        DisposableEffect(b.key) {
+                            onDispose { if (focusedCarousel == b.key) focusedCarousel = null }
+                        }
                         WidgetCarousel(b.key, b.row.items, maxHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp, vm::isSaved, onOpenTitle,
                             rotating = interactive && LocalSceneInteractive.current,
-                            // Focusing it brings all of it on screen, as the banner does.
-                            onFocus = { focusTitle(null); scope.launch { state.animateScrollToItem(at) } },
+                            onFocus = { focusTitle(null) },
+                            onFocusState = { focused ->
+                                if (focused) focusedCarousel = b.key
+                                else if (focusedCarousel == b.key) focusedCarousel = null
+                            },
                             title = b.row.displayTitle, bleed = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp)
                     } else androidx.compose.runtime.CompositionLocalProvider(LocalDimWatched provides (vm.look.watchedOnHome == "dim" && (b.key.startsWith("addon:") || b.widget != null))) { ModernSection(b.row.displayTitle, b.row.addonName.takeIf { it.isNotBlank() && vm.look.rowAddonLabels }) {
                         // #161: one of your widgets draws in its own style and card shape.
@@ -384,7 +386,7 @@ internal fun ModernHome(
                         MediaRow(
                             b.row.items, look.wide, isSaved = { b.saved || vm.isSaved(it) }, onFocus = focusTitle, onOpen = onOpenTitle,
                             onSeeAll = if (vm.canSeeAll(b.row)) ({ onSeeAll(b.row) }) else null,
-                            numbered = look.numbered, prefetchVisible = rowOnScreen,
+                            numbered = look.numbered, prefetchVisible = rowOnScreen, homeScroll = true,
                         )
                     } } }
                     is HomeViewModel.HomeBlock.Collection -> CollectionRow(b.collection, animations = vm.collections.heroPreviews && !vm.profiles.profile.kids,
@@ -576,12 +578,13 @@ internal fun ModernHero(
 // ---------------------------------------------------------------- Cards
 
 /** A row of wide 16:9 cards, or of posters when Settings > Appearance says so. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFocus: (Meta?) -> Unit = {}, onSeeAll: (() -> Unit)? = null,
     /** A Numbered row widget (#161): a rank on each card. */
     numbered: Boolean = false, prefetchVisible: Boolean = true,
     /** A stable id for this row among its page's rows, so its cards keep their own return focus. */
-    rowKey: String? = null, onOpen: (Meta) -> Unit) {
+    rowKey: String? = null, homeScroll: Boolean = false, onOpen: (Meta) -> Unit) {
     // Six landscape cards or eight posters across the row (CardSizes), whatever the screen.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = if (wide) 16.dp else 14.dp
@@ -589,13 +592,22 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val baseWidth = CardSizes.width(maxWidth, if(isEmberX && !wide)EmberXLayout.posterCount(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale) else LocalRenderOptions.current.count(wide), gap, 4.dp)
         val rowState=androidx.compose.foundation.lazy.rememberLazyListState()
         val w = baseWidth
-        PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible)
+        var rowFocused by remember { mutableStateOf(false) }
+        PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible, whileScrolling = homeScroll && rowFocused)
         // Remove from Continue Watching (or marking it watched) hands focus to the next card (#130).
         val keeper = rememberFocusKeeper(remember(uniqueItems) { uniqueItems.map { it.mediaKey() } })
-        CompositionLocalProvider(LocalCardRow provides (rowKey ?: LocalCardRow.current)) {
+        val defaultBring = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
+        val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val bring = if (homeScroll) remember(rowState, direction) { HomeMediaRowBringIntoViewSpec(rowState, direction) } else defaultBring
+        val repeatGate = if (homeScroll) remember { HomeRowRepeatGate() }.modifier(rowState) { keeper.key } else Modifier
+        CompositionLocalProvider(
+            LocalCardRow provides (rowKey ?: LocalCardRow.current),
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
+        ) {
         LazyRow(
             state=rowState,
-            modifier = Modifier.screenBleed().focusKeeperList(keeper),
+            modifier = Modifier.screenBleed().then(repeatGate).focusKeeperList(keeper)
+                .then(if (homeScroll) Modifier.onFocusChanged { rowFocused = it.hasFocus } else Modifier),
             horizontalArrangement = Arrangement.spacedBy(gap),
             contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
         ) {
