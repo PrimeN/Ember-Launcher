@@ -131,7 +131,7 @@ object Backup {
             file["data"]?.jsonObject ?: throw BackupException("The backup file is empty.")
         }
 
-        BackupFormat.plan(payload)
+        BackupFormat.plan(payload,restoring=true)
         val tokens = payload["tokens"]?.jsonObject ?: JsonObject(emptyMap())
         val privateAddons = tokens["addons.config"]?.jsonPrimitive?.contentOrNull?.let { runCatching { json.parseToJsonElement(it).jsonArray.size }.getOrNull() }
         val addons = privateAddons ?: payload["prefs.ember"]?.jsonObject?.get("addons")?.jsonObject?.get("v")

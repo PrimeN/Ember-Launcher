@@ -89,7 +89,8 @@ internal object BackupFormat {
         }
     }
 
-    fun plan(payload:JsonObject):BackupPlan {
+    /** [restoring]: a file without the PIN restores with its PIN locks off; what is saved must have the PIN. */
+    fun plan(payload:JsonObject,restoring:Boolean=false):BackupPlan {
         if(payload["prefs.ember"] !is JsonObject || payload["tokens"] !is JsonObject || payload["files"] !is JsonObject)invalid("configuration sections")
         if(payload.keys.any {it.startsWith("prefs.") && it.removePrefix("prefs.") !in preferenceFiles})invalid("unsupported preference section")
         val prefs=preferenceFiles.associateWith {name->
@@ -98,7 +99,7 @@ internal object BackupFormat {
         }
         // A backup without the PIN (an unencrypted one) restores without the locks that need it;
         // they come back once a PIN is set again.
-        val core=withoutPinLocks(prefs.getValue("ember"))
+        val core=prefs.getValue("ember").let {if(restoring)withoutPinLocks(it) else it}
         val profiles=(core["profiles"] as? String)?.let {json.decodeFromString<List<Profile>>(it)}.orEmpty()
         try {
             (core["personalHomes"] as? String)?.let {raw->
@@ -196,7 +197,7 @@ internal class BackupPersistence(
     }
 
     fun restore(payload:JsonObject) {
-        val plan=BackupAssets.remap(context, BackupFormat.plan(payload))
+        val plan=BackupAssets.remap(context, BackupFormat.plan(payload,restoring=true))
         WatchedStore.drain()
         val oldTokens=secrets.read()
         if((plan.tokens.isNotEmpty() || oldTokens.isNotEmpty()) && !secrets.encrypted)throw Backup.BackupException("Encrypted storage is unavailable. Restore was not applied.")
