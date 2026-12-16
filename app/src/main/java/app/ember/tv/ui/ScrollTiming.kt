@@ -75,6 +75,42 @@ internal object ScrollTiming {
         return parts.takeIf { it.isNotEmpty() }?.joinToString(" < ")
     }
 
+    fun start(activity: Activity) {
+        stop()
+        lines.clear()
+        startedAt = SystemClock.elapsedRealtime()
+        active = true
+        recording.value = true
+        val w = activity.window
+        val l = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> frame(metrics) }
+        runCatching { w.addOnFrameMetricsAvailableListener(l, Handler(thread.looper)) }
+        window = w; listener = l
+        frames = 0; renderSum = 0; gpuSum = 0; mainSum = 0
+        android.os.Looper.getMainLooper().setMessageLogging(printer)
+        watchdog.post(sampler)
+        add("Recording for ${RECORD_MS / 1000} s. Frames slower than ${SLOW_NS / 1_000_000} ms are listed.")
+    }
+
+    fun stop() {
+        val w = window; val l = listener
+        if (w != null && l != null) runCatching { w.removeOnFrameMetricsAvailableListener(l) }
+        window = null; listener = null
+        android.os.Looper.getMainLooper().setMessageLogging(null)
+        watchdog.removeCallbacks(sampler)
+        if (active && frames > 0) add("Summary: $frames frames. Average per frame: main thread ${mainSum / frames} ms, " +
+            "render ${renderSum / frames} ms, graphics chip ${gpuSum / frames} ms. Below 16 ms each keeps 60 fps.")
+        if (active) add("Stopped.")
+        active = false
+        recording.value = false
+    }
+
+    /** A key press or scroll, so slow frames can be read against what caused them. */
+    fun event(text: String) {
+        if (!active) return
+        if (SystemClock.elapsedRealtime() - startedAt > RECORD_MS) { stopOnMain(); return }
+        add(text)
+    }
+
     private fun frame(m: FrameMetrics) {
         if (!active) return
         if (SystemClock.elapsedRealtime() - startedAt > RECORD_MS) { stopOnMain(); return }
