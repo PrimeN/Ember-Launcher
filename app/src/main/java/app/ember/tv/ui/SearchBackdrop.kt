@@ -61,6 +61,8 @@ internal fun SearchBackdrop(modifier: Modifier = Modifier) {
         onDrawBehind {
             drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+            // #845: the stretched picture is smooth but 8-bit; fine noise keeps dark fades from showing stripes.
+            drawRect(GradientDither.brush)
         }
     })
 }
