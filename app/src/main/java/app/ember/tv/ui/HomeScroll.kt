@@ -1,13 +1,15 @@
 package app.ember.tv.ui
 
 import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.TargetBasedAnimation
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.ModifierNodeElement
@@ -16,7 +18,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.LayoutDirection
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -55,6 +59,25 @@ private data class HomeFocusScrollElement(
 }
 
 private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifier.Node(), BringIntoViewModifierNode {
+    private data class RowAnchor(val key: Any, val offset: Float)
+
+    private class Scroll(
+        val state: LazyListState,
+        var anchor: RowAnchor?,
+        var target: Float,
+    ) {
+        var position = 0f
+    }
+
+    private var activeScroll: Scroll? = null
+    private var scrollJob: Job? = null
+
+    override fun onDetach() {
+        activeScroll = null
+        scrollJob?.cancel()
+        scrollJob = null
+    }
+
     override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
         // Focus requests relocation before observers have reported which row or hero owns focus.
         yield()
@@ -70,6 +93,7 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         val distance = alignment.calculateScrollDistance(offset, size, viewport.toFloat())
         val delta = if (!vertical && direction == LayoutDirection.Rtl) -distance else distance
         val motion = if (!vertical && RepeatThrottle.fastSideways) HomeScrollMotion.FAST_HORIZONTAL_MS else HomeScrollMotion.DURATION_MS
+        val anchor = if (vertical) rowAnchor(state, offset) else null
 
         coroutineScope {
             // The parent can align the same card on its own axis while this list is moving.
@@ -80,12 +104,89 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
                     current.translate(layout.localBoundingBoxOf(childCoordinates, clipBounds = false).topLeft)
                 }
             }
-            // ScrollableState gives the latest move ownership and cancels the previous one. Measure
-            // once so layout and panel updates do not pull the target around mid-animation.
-            if (abs(delta) >= 0.5f || state.isScrollInProgress) launch {
-                if (reducedMotion || abs(delta) < 0.5f) state.scrollBy(delta)
-                else state.animateScrollBy(delta, tween(motion, easing = HomeScrollMotion.easing))
+            if (reducedMotion) {
+                scrollJob?.cancel()
+                activeScroll = null
+                if (abs(delta) >= 0.5f) state.scrollBy(delta)
+            } else updateScroll(state, anchor, delta, motion)?.join()
+        }
+    }
+
+    private fun rowAnchor(state: LazyListState, offset: Float): RowAnchor? {
+        val layout = state.layoutInfo
+        val position = offset + layout.viewportStartOffset
+        val row = layout.visibleItemsInfo.firstOrNull { position >= it.offset && position < it.offset + it.size }
+        return row?.let { RowAnchor(it.key, position - it.offset) }
+    }
+
+    private fun updateScroll(
+        state: LazyListState,
+        anchor: RowAnchor?,
+        delta: Float,
+        duration: Int,
+    ): Job? {
+        val current = activeScroll
+        if (current != null && current.state === state) {
+            val previous = current.anchor
+            // Lazy lists forward child bounds in viewport coordinates. The row key and the
+            // focused card's offset within it stay stable as that viewport moves.
+            if (anchor == null || previous?.key != anchor.key || abs(previous.offset - anchor.offset) >= 0.5f) {
+                current.anchor = anchor
+                val target = current.position + delta
+                if (abs(target - current.target) >= 0.5f) current.target = target
             }
+            return scrollJob
+        }
+        scrollJob?.cancel()
+        activeScroll = null
+        if (abs(delta) < 0.5f) return null
+
+        val scroll = Scroll(state, anchor, delta)
+        activeScroll = scroll
+        scrollJob = coroutineScope.launch {
+            try {
+                state.scroll {
+                    val durationScale = coroutineContext[MotionDurationScale]
+                    var animation = scrollAnimation(scroll.position, scroll.target, duration, HomeScrollMotion.easing)
+                    var frame = withFrameNanos { it }
+                    var playTime = 0L
+                    while (true) {
+                        val nextFrame = withFrameNanos { it }
+                        if (animation.targetValue != scroll.target) {
+                            val distance = scroll.target - scroll.position
+                            if (abs(distance) < 0.5f) break
+                            val velocity = animation.getVelocityVectorFromNanos(playTime).value
+                            animation = scrollAnimation(scroll.position, scroll.target, duration,
+                                retargetEasing(distance, velocity, duration))
+                            playTime = 0L
+                        }
+                        val scale = durationScale?.scaleFactor ?: 1f
+                        playTime = if (scale > 0f) playTime + ((nextFrame - frame) / scale).toLong()
+                            else animation.durationNanos
+                        frame = nextFrame
+                        val step = animation.getValueFromNanos(playTime) - scroll.position
+                        scroll.position += scrollBy(step)
+                        if (animation.isFinishedFromNanos(playTime) ||
+                            (step > 0f && !state.canScrollForward) || (step < 0f && !state.canScrollBackward)) break
+                    }
+                }
+            } finally {
+                if (activeScroll === scroll) activeScroll = null
+            }
+        }
+        return scrollJob
+    }
+
+    private fun scrollAnimation(from: Float, to: Float, duration: Int, easing: Easing) =
+        TargetBasedAnimation(tween(duration, easing = easing), Float.VectorConverter, from, to)
+
+    private fun retargetEasing(distance: Float, velocity: Float, duration: Int): Easing {
+        // Match the outgoing velocity when continuing in the same direction. Bound the
+        // starting slope for a short correction, and ease into a reversal without overshoot.
+        val slope = (velocity * (duration / 1000f) / distance).coerceIn(0f, 3f)
+        return Easing { fraction ->
+            val remaining = 1f - fraction
+            fraction * fraction * (3f - 2f * fraction) + slope * fraction * remaining * remaining
         }
     }
 }

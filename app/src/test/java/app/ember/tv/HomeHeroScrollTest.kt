@@ -140,6 +140,30 @@ class HomeHeroScrollTest {
         poster(0).assertIsFocused()
         compose.mainClock.advanceTimeBy(600)
         assertAligned(0)
+
+        poster(0).performKeyInput { pressKey(forward) }
+        compose.mainClock.advanceTimeBy(240)
+        var beforeNextTap = 0
+        var stride = 0
+        compose.runOnIdle {
+            stride = state.layoutInfo.visibleItemsInfo.first().size + state.layoutInfo.mainAxisItemSpacing
+            beforeNextTap = state.firstVisibleItemIndex * stride + state.firstVisibleItemScrollOffset
+        }
+        poster(1).performKeyInput { pressKey(forward) }
+        poster(2).assertIsFocused()
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            val position = state.firstVisibleItemIndex * stride + state.firstVisibleItemScrollOffset
+            assertTrue("Retargeting should continue the scroll without a burst of speed",
+                position - beforeNextTap in 1 until stride / 6)
+        }
+        compose.mainClock.advanceTimeBy(600)
+        assertAligned(2)
+        poster(2).performKeyInput { pressKey(back) }
+        poster(1).performKeyInput { pressKey(back) }
+        compose.mainClock.advanceTimeBy(600)
+        assertAligned(0)
+
         compose.mainClock.autoAdvance = true
         for (index in 0..5) poster(index).performKeyInput { pressKey(forward) }
         poster(6).assertIsFocused()
@@ -147,6 +171,45 @@ class HomeHeroScrollTest {
         poster(6).performKeyInput { pressKey(back) }
         poster(5).assertIsFocused()
         assertAligned(5)
+    }
+
+    @Test fun movingAcrossMediaCardsDoesNotRetargetTheirColumn() {
+        lateinit var column: LazyListState
+        var inset = 40f
+        compose.setContent {
+            column = rememberLazyListState()
+            val normal = LocalBringIntoViewSpec.current
+            val vertical = remember { HomeBringIntoViewSpec(column, normal, { false }, { true }, -1, panelInset = { inset }) }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides HomeFocusScrollHandled) {
+                LazyColumn(Modifier.height(300.dp).homeFocusScroll(column, vertical, vertical = true, reducedMotion = false), column) {
+                    items(6) { row ->
+                        val state = rememberLazyListState()
+                        val horizontal = remember(state) { HomeMediaRowBringIntoViewSpec(state, androidx.compose.ui.unit.LayoutDirection.Ltr) }
+                        LazyRow(Modifier.width(320.dp).homeFocusScroll(state, horizontal, vertical = false, reducedMotion = false), state) {
+                            items(8) { card ->
+                                Box(Modifier.size(100.dp).testTag("row-$row-card-$card").focusable())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val first = compose.onNodeWithTag("row-0-card-0")
+        first.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.mainClock.autoAdvance = false
+        first.performKeyInput { pressKey(Key.DirectionDown) }
+        compose.mainClock.advanceTimeBy(96)
+        compose.runOnIdle {
+            assertTrue(column.isScrollInProgress)
+            inset = 85f
+        }
+        compose.onNodeWithTag("row-1-card-0").performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onNodeWithTag("row-1-card-1").assertIsFocused()
+        compose.mainClock.advanceTimeBy(600)
+        compose.runOnIdle {
+            assertEquals(40f, column.layoutInfo.visibleItemsInfo.first { it.index == 1 }.offset.toFloat(), 1f)
+        }
     }
 
     @Test fun verticalFocusScrollKeepsItsDestinationDuringLayoutChanges() {
