@@ -263,7 +263,7 @@ class PlaybackAndColourThemeTest {
         for(index in Accents.indices)for(day in listOf(false,true))for(oled in listOf(false,true))for(strong in listOf(false,true)) {
             val l=ThemeLadders.of(index,day,oled)
             if(oled && !day)assertEquals(Color.Black,l.page)
-            assertTrue("${Accents[index].first} day=$day strong=$strong focus contrast",contrast(l.onFocus(strong),l.focus(strong))>=if(strong)3.0 else 4.5)
+            assertTrue("${Accents[index].first} day=$day strong=$strong focus contrast",contrast(l.onFocus(strong),l.focus(strong))>=4.5)
             assertTrue("${Accents[index].first} day=$day secondary contrast",contrast(l.secondary,l.raised)>=4.5)
         }
         assertTrue(PreferenceKeys.STRONG_COLOURS in PreferenceKeys.all)
