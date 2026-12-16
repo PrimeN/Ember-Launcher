@@ -54,6 +54,21 @@ object FocusMemory {
         set(value) { if (value == null) state.clear() else state.open(value) }
 }
 
+/**
+ * The card being returned to, read so that only the reader whose answer changes is rebuilt when a
+ * return starts or ends. [row]: only a return to that row (null row: none); [anyRow]: any row.
+ */
+@Composable
+internal fun rememberReturning(row: String?, anyRow: Boolean = false): CardOrigin? {
+    val profile = LocalFocusProfile.current
+    val scene = LocalFocusScene.current
+    return remember(profile, scene, row, anyRow) {
+        derivedStateOf {
+            FocusMemory.state.returningTo(profile, scene)?.takeIf { anyRow || (row != null && it.row == row) }
+        }
+    }.value
+}
+
 /** The slot includes the keyed row/card, and stays stable across details visits. */
 @Composable
 fun Modifier.restoreFocus(id: String, row: String? = LocalCardRow.current): Modifier {
@@ -64,7 +79,9 @@ fun Modifier.restoreFocus(id: String, row: String? = LocalCardRow.current): Modi
     var focused by remember { mutableStateOf(false) }
     val interactive = LocalSceneInteractive.current
     SideEffect { if (focused && interactive) FocusMemory.state.focused = origin }
-    val canReturn = interactive && FocusMemory.state.returning && FocusMemory.state.matches(origin)
+    val canReturn by remember(origin, interactive) {
+        derivedStateOf { interactive && FocusMemory.state.returning && FocusMemory.state.matches(origin) }
+    }
     LaunchedEffect(origin, placed, canReturn) {
         if (!placed || !canReturn) return@LaunchedEffect
         repeat(2) {

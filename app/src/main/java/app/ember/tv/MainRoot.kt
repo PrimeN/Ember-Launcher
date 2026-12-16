@@ -500,10 +500,11 @@ private fun RootContent(
         // banner's list changes order, the same title (and its loaded picture) stays on screen.
         val returnFocus = app.ember.tv.ui.FocusMemory.state
         val profileId = vm.profiles.profileId
-        val returnOrigin = returnFocus.returningTo(profileId, current)
+        val returnOrigin by remember(profileId, current) { androidx.compose.runtime.derivedStateOf { returnFocus.returningTo(profileId, current) } }
         var heroKey by androidx.compose.runtime.saveable.rememberSaveable(profileId) { mutableStateOf<String?>(null) }
         LaunchedEffect(returnOrigin) {
-            if (returnOrigin?.row == "hero") heroKey = returnOrigin.item
+            val origin = returnOrigin
+            if (origin?.row == "hero") heroKey = origin.item
         }
         val heroIndex = vm.heroItems.indexOfFirst { it.mediaKey() == heroKey }.coerceAtLeast(0)
         var ambient by remember(vm.profiles.profile) { mutableStateOf<Meta?>(null) }

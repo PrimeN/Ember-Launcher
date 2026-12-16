@@ -380,8 +380,11 @@ fun DetailsScreen(
                                         panelNeedsFocus = true
                                     } else {
                                         listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails, heroPage))
-                                        withFrameNanos { }
-                                        runCatching { sourcesFocus.requestFocus() }
+                                        // The heading can join the list a few frames after the scroll ends.
+                                        repeat(10) {
+                                            withFrameNanos { }
+                                            if (runCatching { sourcesFocus.requestFocus() }.getOrDefault(false)) return@launch
+                                        }
                                     }
                                 }
                             }}

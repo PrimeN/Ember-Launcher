@@ -287,8 +287,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     if (items.isEmpty()) return
     val duration = PolishMotion.duration(TvTokens.Motion.Hero, LocalRenderOptions.current, LocalReduceMotion.current)
     val titleKeys = remember(items) { items.map { it.mediaKey() } }
-    val returning = FocusMemory.state.returningTo(LocalFocusProfile.current, LocalFocusScene.current)
-        ?.takeIf { it.row == id }
+    val returning = rememberReturning(id)
     var index by remember(titleKeys) {
         val restored = titleKeys.indexOf(returning?.item).takeIf { it >= 0 }
         androidx.compose.runtime.mutableIntStateOf(restored ?: WidgetPlace.index(id, items))
@@ -302,7 +301,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     val requested = items[safe]
     val revision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
     val profile = LocalFocusProfile.current
-    val fallback = WidgetCarouselFrame(safe, requested, ReadyArtwork(requested, null))
+    val fallback = remember(safe, requested) { WidgetCarouselFrame(safe, requested, ReadyArtwork(requested, null)) }
     var target by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
     var presented by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
     val currentRequest by rememberUpdatedState(requested.mediaKey())
@@ -315,6 +314,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     }
     val meta = presented.title
     val actions = LocalTitleActions.current
+    val sideNav = LocalSideNavigation.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val inFront = rememberInFront() // #766
     LaunchedEffect(items, focused, safe, rotating, duration, inFront) {
@@ -334,6 +334,8 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
                 }
                 .onPreviewKeyEvent { event ->
                     val forward = when (event.key) { heroEdgeKey(previous = false, rtl = rtl) -> true; heroEdgeKey(previous = true, rtl = rtl) -> false; else -> return@onPreviewKeyEvent false }
+                    // With the side menu, the edge toward it always opens it, as the banner does.
+                    if (!forward && sideNav) return@onPreviewKeyEvent false
                     val target = WidgetLook.carouselStep(safe, items.size, forward) ?: return@onPreviewKeyEvent false
                     if (event.type == KeyEventType.KeyDown) index = target
                     true

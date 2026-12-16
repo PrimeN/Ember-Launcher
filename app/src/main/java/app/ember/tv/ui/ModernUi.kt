@@ -277,7 +277,7 @@ internal fun ModernHome(
     TvInputsLoader(vm)
     val listingsPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { appsRefresh++ }
     val heroPosition = remember(blocks) { HeroLayout.index(blocks.map { it.key }) }
-    val returning = FocusMemory.state.returningTo(LocalFocusProfile.current, LocalFocusScene.current)
+    val returning = rememberReturning(null, anyRow = true)
     val returnRow = returning?.row?.let { key -> blocks.indexOfFirst { it.key == key } }
         ?.takeIf { it >= 0 }?.plus(if (blocks.firstOrNull() is HomeViewModel.HomeBlock.Hero) 0 else 1)
     LaunchedEffect(state, returning, returnRow) {
@@ -615,7 +615,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val bring = if (homeScroll) remember(rowState, direction) { HomeMediaRowBringIntoViewSpec(rowState, direction) } else defaultBring
         val row = rowKey ?: LocalCardRow.current
         val profile = LocalFocusProfile.current
-        val returning = FocusMemory.state.returningTo(profile, LocalFocusScene.current)?.takeIf { it.row == row && row != null }
+        val returning = rememberReturning(row)
         val returnIndex = if (returning == null) -1 else uniqueItems.indexOfFirst { it.mediaKey() == returning.item }
         LaunchedEffect(rowState, returning, returnIndex) {
             if (returnIndex >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == returnIndex }) {

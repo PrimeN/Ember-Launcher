@@ -496,8 +496,7 @@ fun TitleGrid(
     val columns = (LocalRenderOptions.current.columns(maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale) + densityDelta).coerceIn(3, 12)
     val unique = remember(items) { items.distinctBy { it.mediaKey() } }
     val row = focusScope ?: LocalCardRow.current
-    val returning = FocusMemory.state.returningTo(LocalFocusProfile.current, LocalFocusScene.current)
-        ?.takeIf { row != null && it.row == row }
+    val returning = rememberReturning(row)
     val index = if (returning == null) -1 else unique.indexOfFirst { it.mediaKey() == returning.item }
     LaunchedEffect(state, returning, index) {
         if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem(index)
