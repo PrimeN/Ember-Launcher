@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -226,6 +227,13 @@ private fun PlayerPart(vm: HomeViewModel, key: String, advancedCount: Int = 0, a
             SettingDefinitions.resume.options,
             c.resume,
         ) { v -> vm.playerSettings.updatePlaybackConfig { it.copy(resume = v) } }
+        var keep by remember { mutableStateOf(vm.prefs.resumeKeepDays.toString()) }
+        val ctx = LocalContext.current.applicationContext
+        val scope = rememberCoroutineScope()
+        Choice(app.ember.tv.player.PositionStore.KEEP_OPTIONS, keep, "Keep resume points for") { v ->
+            keep = v; vm.prefs.resumeKeepDays = v.toInt()
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) { app.ember.tv.player.PositionStore.prune(ctx, v.toInt()) }
+        }
     }
         "leaving" -> Section(stringResource(R.string.st_leaving_the_player), stringResource(R.string.st_what_back_and_home_do_while), id = "leaving",
             info = paragraphs(stringResource(R.string.st_ask_first_shows_stop_watching_with), stringResource(R.string.st_android_does_not_let_apps_stop),

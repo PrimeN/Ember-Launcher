@@ -157,6 +157,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let { st -> st.getString(STATE_EXTERNAL_KEY)?.let { externalPlayKey = it to st.getString(STATE_EXTERNAL_PROFILE) } }
+        // Resume positions older than Settings › Player › Resume allows are let go of.
+        val ctx = applicationContext
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(15_000)
+            runCatching { app.ember.tv.player.PositionStore.prune(ctx, app.ember.tv.data.Prefs(ctx).resumeKeepDays) }
+        }
         // #442: after three failed starts in a row, the recovery page opens instead of Home.
         if (app.ember.tv.data.StartupGuard.needsRecovery(this)) {
             recovering = true

@@ -328,6 +328,10 @@ class Prefs(context: Context) {
     internal var pinLockout: Pair<Int, Long>
         get() = application.getSharedPreferences("pinLockout", Context.MODE_PRIVATE).let { it.getInt("fails", 0) to it.getLong("until", 0L) }
         set(v) = application.getSharedPreferences("pinLockout", Context.MODE_PRIVATE).edit { putInt("fails", v.first); putLong("until", v.second) }
+    var resumeKeepDays: Int
+        get() = sp.read(PreferenceKeys.RESUME_KEEP_DAYS)
+        set(v) = sp.edit { putInt(PreferenceKeys.RESUME_KEEP_DAYS.name, v) }
+
     var pinGrace: Int
         get() = sp.read(PreferenceKeys.PIN_GRACE)
         set(v) = sp.edit { putInt(PreferenceKeys.PIN_GRACE.name, v) }

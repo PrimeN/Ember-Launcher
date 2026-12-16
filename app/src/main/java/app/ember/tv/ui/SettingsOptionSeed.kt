@@ -146,6 +146,7 @@ internal object SettingsOptionSeed {
         E(SettingsTab.PLAYER, "player-choice", "Player", "Player"),
         E(SettingsTab.PLAYER, "player_look", "Player interface", "Player interface"),
         E(SettingsTab.PLAYER, "resume", "Resume", "Resume"),
+        E(SettingsTab.PLAYER, "resume", "Resume", "Keep resume points for"),
         E(SettingsTab.PLAYER, "seek-mode", "Seeking", "Seeking"),
         E(SettingsTab.PLAYER, "seek-mode", "Seeking", "Precise"),
         E(SettingsTab.PLAYER, "seek-mode", "Seeking", "Fast / nearby keyframe"),
