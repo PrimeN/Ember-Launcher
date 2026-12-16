@@ -63,9 +63,10 @@ internal val LocalTileLabelsOff=compositionLocalOf {emptySet<String>()}
 @Composable
 internal fun PulseOutline(color: Color, radiusPx: Float, modifier: Modifier) {
     val pulse = rememberInfiniteTransition(label = "cardPulse").animateFloat(
-        initialValue = .12f,
-        targetValue = .85f,
-        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        // Google TV's timing: focus lands at full brightness, fades to a tenth over 1.6 s, and comes back.
+        initialValue = 1f,
+        targetValue = .10f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "focusOutline",
     )
     Box(modifier.drawWithCache {

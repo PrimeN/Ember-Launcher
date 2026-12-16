@@ -31,23 +31,22 @@ internal val HomeFocusScrollHandled = object : BringIntoViewSpec {
 }
 
 internal object HomeScrollMotion {
-    // Measured on Google TV's Home: rows glide for about 380 ms, cards along a row for about 260 ms.
-    const val VERTICAL_MS = 380
-    const val HORIZONTAL_MS = 260
-    const val FAST_HORIZONTAL_MS = 200
+    // Google TV's Home: a fifth-power ease-out whose length grows with the distance, (distance / screen + 1) x base,
+    // capped at two seconds. The bases are set to the glide measured on its Home: about 450 ms for one row.
+    const val VERTICAL_BASE_MS = 340
+    const val HORIZONTAL_BASE_MS = 250
+    const val FAST_HORIZONTAL_BASE_MS = 180
+    const val MAX_MS = 2_000
     /** A late frame moves the scroll on by at most this much time: a busy moment delays the glide, never skips it. */
     const val MAX_FRAME_NANOS = 20_000_000L
     const val FRAME_NANOS = 16_666_667L
     /** A follow-up request for the row that just arrived, this soon and this small, is a re-measure, not a move. */
     const val SETTLE_MS = 400L
     const val SETTLE_PX = 64f
-    private const val DECAY = 3.2f
-    private val END = 1f - kotlin.math.exp(-DECAY)
-    /**
-     * Full speed on the first frame, then each frame about 15% slower, ending at a few pixels a frame instead of
-     * creeping in sub-pixel steps (rows sit on whole pixels, so a long crawl shows as uneven steps).
-     */
-    val easing = Easing { fraction -> (1f - kotlin.math.exp(-DECAY * fraction)) / END }
+    val easing = Easing { fraction -> val r = fraction - 1f; r * r * r * r * r + 1f }
+
+    fun duration(distance: Float, viewport: Int, base: Int): Int =
+        ((kotlin.math.abs(distance) / viewport.coerceAtLeast(1) + 1f) * base).toInt().coerceAtMost(MAX_MS)
 }
 
 internal fun Modifier.homeFocusScroll(
@@ -105,11 +104,11 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         if (viewport <= 0) return
         val distance = alignment.calculateScrollDistance(offset, size, viewport.toFloat())
         val delta = if (!vertical && direction == LayoutDirection.Rtl) -distance else distance
-        val motion = when {
-            vertical -> HomeScrollMotion.VERTICAL_MS
-            RepeatThrottle.fastSideways -> HomeScrollMotion.FAST_HORIZONTAL_MS
-            else -> HomeScrollMotion.HORIZONTAL_MS
-        }
+        val motion = HomeScrollMotion.duration(delta, viewport, when {
+            vertical -> HomeScrollMotion.VERTICAL_BASE_MS
+            RepeatThrottle.fastSideways -> HomeScrollMotion.FAST_HORIZONTAL_BASE_MS
+            else -> HomeScrollMotion.HORIZONTAL_BASE_MS
+        })
         val anchor = if (vertical) rowAnchor(state, offset) else null
         val now = android.os.SystemClock.uptimeMillis()
         if (activeScroll == null && anchor != null && anchor.key == settledKey && now - settledAt < HomeScrollMotion.SETTLE_MS &&
