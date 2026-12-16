@@ -101,12 +101,12 @@ internal val ROW_BLEED=16.dp
  */
 @Composable internal fun Modifier.screenBleed():Modifier {
     val bleed=LocalRowBleed.current
-    if(bleed==0.dp)return this
+    if(bleed==0.dp)return this.trailingEdgeFade()
     return this.layout {measurable,constraints->
         val extra=(bleed.roundToPx()*2)
         val placeable=measurable.measure(if(constraints.hasBoundedWidth)constraints.copy(minWidth=constraints.minWidth+extra,maxWidth=constraints.maxWidth+extra) else constraints)
         layout((placeable.width-extra).coerceAtLeast(0),placeable.height) {placeable.place(-bleed.roundToPx(),0)}
-    }
+    }.trailingEdgeFade()
 }
 
 /** A bleeding row's padding: its own, plus the margin it reaches into. */
