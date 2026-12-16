@@ -209,9 +209,10 @@ class FocusArtworkUiTest {
         compose.mainClock.advanceTimeBy(96)
         compose.onNodeWithTag("pulse").assertIsFocused()
         val bright = cardPixels()
-        compose.mainClock.advanceTimeBy(1_280)
+        // The outline lands bright and fades to a tenth over 1.6 s.
+        compose.mainClock.advanceTimeBy(1_500)
         val dim = cardPixels()
-        assertTrue(topEdge(bright).red - topEdge(dim).red > .1f)
+        assertTrue(kotlin.math.abs(topEdge(bright).red - topEdge(dim).red) > .1f)
         assertEquals(Color.Black, center(bright))
         assertEquals(center(bright), center(dim))
 

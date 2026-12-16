@@ -9,9 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,56 +31,38 @@ internal fun SearchBackdrop(modifier: Modifier = Modifier) {
     val accent = when { shadow -> SearchGlow.shadowMain(Ui.isDay); google -> SearchGlow.GoogleNavy; else -> MaterialTheme.colorScheme.primary }
     val glow = if (shadow) SearchGlow.shadowStrength(Ui.isDay, Ui.isOled) else SearchGlow.strength(Ui.isDay, Ui.isOled)
     val neighbour = remember(accent, shadow, google) { when { shadow -> SearchGlow.shadowFar(Ui.isDay); google -> SearchGlow.GoogleBlue; else -> SearchGlow.neighbour(accent) } }
-    var size by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-    val key = listOf(size.width, size.height, accent, neighbour, glow, base)
-    // Google TV works its backdrop gradient out away from the main thread and then draws it with one paint;
-    // the glow picture does the same, so a backdrop that appears behind a focus move never holds the remote.
-    val picture by androidx.compose.runtime.produceState(SearchGlow.cachedFor(key), key) {
-        if (size.width <= 0 || size.height <= 0) return@produceState
-        SearchGlow.cachedFor(key)?.let { value = it; return@produceState }
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            SearchGlow.picture(key) { paintGlow(size, density, direction, accent, neighbour, glow, base) }
-        }
-    }
-    Box(modifier.fillMaxSize().testTag("search_backdrop").background(base)
-        .then(androidx.compose.ui.Modifier.onSizeChanged { size = it })
-        .drawWithCache {
-            onDrawBehind {
-                picture?.let {
-                    drawImage(it, dstSize = androidx.compose.ui.unit.IntSize(this.size.width.toInt(), this.size.height.toInt()),
-                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+    Box(modifier.fillMaxSize().testTag("search_backdrop").background(base).drawWithCache {
+        val reach = maxOf(size.width, size.height)
+        val main = Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent),
+            center = Offset(size.width * .14f, size.height * .02f), radius = reach * .62f)
+        val far = Brush.radialGradient(listOf(neighbour.copy(alpha = glow * .72f), Color.Transparent),
+            center = Offset(size.width * .94f, size.height * .98f), radius = reach * .56f)
+        val haze = Brush.radialGradient(listOf(accent.copy(alpha = glow * .30f), Color.Transparent),
+            center = Offset(size.width * .62f, size.height * .38f), radius = reach * .42f)
+        // Settles into the page colour at the bottom so the last row of results stays calm.
+        val floor = Brush.verticalGradient(0f to Color.Transparent, .72f to Color.Transparent, 1f to base.copy(alpha = .50f))
+        // #764: the four full-screen gradients are painted once into a small picture that is stretched each frame.
+        // The picture is painted by the CPU, so it is tiny (the glows are soft, so stretching it shows nothing) and
+        // shared: a backdrop that comes and goes behind focus moves reuses it instead of painting it again.
+        val full = size
+        val key = listOf(full.width.toInt(), full.height.toInt(), accent, neighbour, glow, base)
+        val picture = SearchGlow.picture(key) {
+            val w = (full.width / SearchGlow.SHRINK).toInt().coerceAtLeast(1); val h = (full.height / SearchGlow.SHRINK).toInt().coerceAtLeast(1)
+            androidx.compose.ui.graphics.ImageBitmap(w, h).also { out ->
+                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection,
+                    androidx.compose.ui.graphics.Canvas(out), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
+                    // #787: each gradient covers the whole page (in page coordinates), then the scale fits it to the picture.
+                    scale(1f / SearchGlow.SHRINK, 1f / SearchGlow.SHRINK, Offset.Zero) {
+                        drawRect(main, size = full); drawRect(far, size = full); drawRect(haze, size = full); drawRect(floor, size = full)
+                    }
                 }
             }
-        })
-}
-
-/** The four full-screen glows, painted once into a small picture (see [SearchGlow.SHRINK]); safe off the main thread. */
-private fun paintGlow(page: androidx.compose.ui.unit.IntSize, density: androidx.compose.ui.unit.Density,
-    direction: androidx.compose.ui.unit.LayoutDirection, accent: Color, neighbour: Color, glow: Float, base: Color,
-): androidx.compose.ui.graphics.ImageBitmap {
-    val full = androidx.compose.ui.geometry.Size(page.width.toFloat(), page.height.toFloat())
-    val reach = maxOf(full.width, full.height)
-    val main = Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent),
-        center = Offset(full.width * .14f, full.height * .02f), radius = reach * .62f)
-    val far = Brush.radialGradient(listOf(neighbour.copy(alpha = glow * .72f), Color.Transparent),
-        center = Offset(full.width * .94f, full.height * .98f), radius = reach * .56f)
-    val haze = Brush.radialGradient(listOf(accent.copy(alpha = glow * .30f), Color.Transparent),
-        center = Offset(full.width * .62f, full.height * .38f), radius = reach * .42f)
-    // Settles into the page colour at the bottom so the last row of results stays calm.
-    val floor = Brush.verticalGradient(0f to Color.Transparent, .72f to Color.Transparent, 1f to base.copy(alpha = .50f),
-        startY = 0f, endY = full.height)
-    val w = (full.width / SearchGlow.SHRINK).toInt().coerceAtLeast(1); val h = (full.height / SearchGlow.SHRINK).toInt().coerceAtLeast(1)
-    return androidx.compose.ui.graphics.ImageBitmap(w, h).also { out ->
-        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(density, direction,
-            androidx.compose.ui.graphics.Canvas(out), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
-            // #787: each gradient covers the whole page (in page coordinates), then the scale fits it to the picture.
-            scale(1f / SearchGlow.SHRINK, 1f / SearchGlow.SHRINK, Offset.Zero) {
-                drawRect(main, size = full); drawRect(far, size = full); drawRect(haze, size = full); drawRect(floor, size = full)
-            }
         }
-    }
+        onDrawBehind {
+            drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+        }
+    })
 }
 
 internal object SearchGlow {
@@ -92,14 +71,9 @@ internal object SearchGlow {
     private var cachedKey: Any? = null
     private var cached: androidx.compose.ui.graphics.ImageBitmap? = null
 
-    @Synchronized
-    fun cachedFor(key: Any): androidx.compose.ui.graphics.ImageBitmap? = cached?.takeIf { key == cachedKey }
-
     fun picture(key: Any, paint: () -> androidx.compose.ui.graphics.ImageBitmap): androidx.compose.ui.graphics.ImageBitmap {
-        cachedFor(key)?.let { return it }
-        val made = paint()
-        synchronized(this) { cached = made; cachedKey = key }
-        return made
+        cached?.takeIf { key == cachedKey }?.let { return it }
+        return paint().also { cached = it; cachedKey = key }
     }
 
     /** Day keeps the tint light; OLED stays close to black; Night carries the most colour. */

@@ -129,7 +129,7 @@ class HomeHeroScrollTest {
         compose.mainClock.autoAdvance = false
         poster(0).performKeyInput { pressKey(forward) }
         poster(1).assertIsFocused()
-        compose.mainClock.advanceTimeBy(32)
+        compose.mainClock.advanceTimeBy(16)
         compose.runOnIdle {
             val stride = state.layoutInfo.visibleItemsInfo.first().size + state.layoutInfo.mainAxisItemSpacing
             assertEquals(0, state.firstVisibleItemIndex)
