@@ -154,8 +154,9 @@ class HomeHeroScrollTest {
         compose.mainClock.advanceTimeBy(32)
         compose.runOnIdle {
             val position = state.firstVisibleItemIndex * stride + state.firstVisibleItemScrollOffset
-            assertTrue("Retargeting should continue the scroll without a burst of speed",
-                position - beforeNextTap in 1 until stride / 6)
+            // Mid-glide the row already moves about a tenth of a card a frame; a burst would be far more.
+            assertTrue("Retargeting should continue the scroll without a burst of speed, moved ${position - beforeNextTap} of $stride",
+                position - beforeNextTap in 1 until stride / 4)
         }
         compose.mainClock.advanceTimeBy(600)
         assertAligned(2)
