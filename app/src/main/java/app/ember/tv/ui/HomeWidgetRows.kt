@@ -177,7 +177,7 @@ internal fun WidgetHero(id: String, items: List<Meta>, height: Dp, isSaved: (Met
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 2.dp).onFocusChanged { focused = it.hasFocus; if (it.hasFocus) onFocus() }) {
                 DetailsActionButton("Watch now", Icons.Outlined.PlayArrow, text = "Watch now", width = 148.dp,
-                    modifier = Modifier.focusRequester(watchFocus).focusProperties { if (rtl) left = saveFocus else right = saveFocus }.restoreFocus(id).onPreviewKeyEvent { event ->
+                    modifier = Modifier.focusRequester(watchFocus).focusProperties { if (rtl) left = saveFocus else right = saveFocus }.restoreFocus(meta.mediaKey(), row = id).onPreviewKeyEvent { event ->
                         if (event.key != heroEdgeKey(previous = true, rtl = rtl) || items.size <= 1 || sideNav) false else {
                             if (HeroBanner.pageOnPress(event.type == KeyEventType.KeyDown, event.nativeKeyEvent.repeatCount, items.size)) index = HeroBanner.previous(safe, items.size)
                             true
@@ -287,7 +287,16 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     if (items.isEmpty()) return
     val duration = PolishMotion.duration(TvTokens.Motion.Hero, LocalRenderOptions.current, LocalReduceMotion.current)
     val titleKeys = remember(items) { items.map { it.mediaKey() } }
-    var index by remember(titleKeys) { androidx.compose.runtime.mutableIntStateOf(WidgetPlace.index(id, items)) }
+    val returning = FocusMemory.state.returningTo(LocalFocusProfile.current, LocalFocusScene.current)
+        ?.takeIf { it.row == id }
+    var index by remember(titleKeys) {
+        val restored = titleKeys.indexOf(returning?.item).takeIf { it >= 0 }
+        androidx.compose.runtime.mutableIntStateOf(restored ?: WidgetPlace.index(id, items))
+    }
+    LaunchedEffect(returning) {
+        val restored = titleKeys.indexOf(returning?.item)
+        if (restored >= 0) index = restored
+    }
     var focused by remember { mutableStateOf(false) }
     val safe = HeroBanner.index(index, items.size)
     val requested = items[safe]
@@ -306,7 +315,6 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     }
     val meta = presented.title
     val actions = LocalTitleActions.current
-    val sideNav = LocalSideNavigation.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val inFront = rememberInFront() // #766
     LaunchedEffect(items, focused, safe, rotating, duration, inFront) {
@@ -317,7 +325,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
             onClick = { WidgetPlace.keep(id, meta); onOpen(meta) },
             onLongClick = actions?.let { action -> { action(meta) } },
             // #201: out past the page margins on both sides, and the height of Home.
-            modifier = Modifier.bleed(bleed).fillMaxWidth().height(height).testTag("widget_carousel").restoreFocus(id)
+            modifier = Modifier.bleed(bleed).fillMaxWidth().height(height).testTag("widget_carousel").restoreFocus(meta.mediaKey(), row = id)
                 .mediaSemantics(meta, isSaved(meta))
                 .onFocusChanged {
                     focused = it.hasFocus
@@ -326,7 +334,6 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
                 }
                 .onPreviewKeyEvent { event ->
                     val forward = when (event.key) { heroEdgeKey(previous = false, rtl = rtl) -> true; heroEdgeKey(previous = true, rtl = rtl) -> false; else -> return@onPreviewKeyEvent false }
-                    if (!forward && sideNav) return@onPreviewKeyEvent false
                     val target = WidgetLook.carouselStep(safe, items.size, forward) ?: return@onPreviewKeyEvent false
                     if (event.type == KeyEventType.KeyDown) index = target
                     true

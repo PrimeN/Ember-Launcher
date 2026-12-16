@@ -498,7 +498,13 @@ private fun RootContent(
         // down the page it follows the focused card, dimmed.
         // The banner remembers which title it shows, not a position: when the rows refresh and the
         // banner's list changes order, the same title (and its loaded picture) stays on screen.
-        var heroKey by remember { mutableStateOf<String?>(null) }
+        val returnFocus = app.ember.tv.ui.FocusMemory.state
+        val profileId = vm.profiles.profileId
+        val returnOrigin = returnFocus.returningTo(profileId, current)
+        var heroKey by androidx.compose.runtime.saveable.rememberSaveable(profileId) { mutableStateOf<String?>(null) }
+        LaunchedEffect(returnOrigin) {
+            if (returnOrigin?.row == "hero") heroKey = returnOrigin.item
+        }
         val heroIndex = vm.heroItems.indexOfFirst { it.mediaKey() == heroKey }.coerceAtLeast(0)
         var ambient by remember(vm.profiles.profile) { mutableStateOf<Meta?>(null) }
         var presentedHero by remember(vm.profiles.profile) { mutableStateOf<Meta?>(null) }
@@ -539,8 +545,8 @@ private fun RootContent(
         // nearer took focus back: rows, grids and settings sections try first, within two frames.
         val presence = app.ember.tv.ui.LocalFocusPresence.current
         val anythingFocused = presence?.any ?: contentHasFocus
-        LaunchedEffect(windowFocused, anythingFocused) {
-            if (!windowFocused || anythingFocused) return@LaunchedEffect
+        LaunchedEffect(windowFocused, anythingFocused, returnOrigin) {
+            if (!windowFocused || anythingFocused || returnOrigin != null) return@LaunchedEffect
             repeat(3) { androidx.compose.runtime.withFrameNanos { } }
             if (contentHasFocus || presence?.any == true) return@LaunchedEffect
             if (!rootView.hasFocus()) rootView.requestFocus()
@@ -557,7 +563,14 @@ private fun RootContent(
         val artworkRevision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
         val homePanel = remember(vm.profiles.profileId, artworkRevision) { app.ember.tv.ui.HomePanelBackdrop() }
         val pageBackdrop = remember(current, vm.profiles.profileId) { app.ember.tv.ui.PageBackdropState() }
-        Box(Modifier.fillMaxSize().onFocusChanged { contentHasFocus = it.hasFocus }.initialNavigationFocus(navigation,
+        Box(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent
+            if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0 &&
+                key.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                returnFocus.clear()
+            }
+            false
+        }.onFocusChanged { contentHasFocus = it.hasFocus }.initialNavigationFocus(navigation,
             app.ember.tv.ui.navigationTabForPage(current,tabs),
             enabled=discoveryInteractive,available=!light && current!=NavTabs.SETTINGS)) {
           app.ember.tv.ui.PageBackdropHost(pageBackdrop) {
@@ -619,10 +632,13 @@ private fun RootContent(
           }
         }
       }
-        // The note of which card to return to expires if that card is no longer on screen.
-        LaunchedEffect(Unit) {
-            delay(1500)
-            app.ember.tv.ui.FocusMemory.pending = null
+        // Let both lists place the originating card before the page recovery target takes over.
+        val focusReturn = app.ember.tv.ui.FocusMemory.state
+        LaunchedEffect(focusReturn.returning, focusReturn.item, focusReturn.target) {
+            if (focusReturn.returning) {
+                delay(1500)
+                focusReturn.clear()
+            }
         }
     }
 

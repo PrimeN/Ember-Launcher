@@ -22,6 +22,24 @@ class LauncherNavigationAndNetworkFilesTest {
         assertTrue(state.matches(origin))
         state.clear();assertFalse(state.matches(origin))
     }
+    @Test fun stableReturnAddressSurvivesLayoutChangesAndRequiresARealOrigin() {
+        val state = FocusReturnState()
+        val origin = CardOrigin("adult", "home", 42, "movie:1", row = "continue")
+        state.focused = origin
+        state.open(origin.item)
+        assertNull(state.returningTo("adult", "home"))
+        state.beginReturn()
+        assertEquals(origin, state.returningTo("adult", "home"))
+        assertTrue(state.matches(origin.copy(slot = 88)))
+        assertFalse(state.matches(origin.copy(row = "recommendations")))
+        assertNull(state.returningTo("kids", "home"))
+
+        state.open("movie:2")
+        state.beginReturn()
+        assertNull(state.returningTo("adult", "home"))
+        assertFalse(state.matches(origin.copy(item = "movie:2")))
+    }
+
     @Test fun listenerAdapterCanActuallyBeFoundAndRemovedAndForwardsCallbacks() {
         var playing=false
         val listener=object:Player.Listener {override fun onIsPlayingChanged(value:Boolean){playing=value}}

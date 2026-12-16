@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import app.ember.tv.ui.RepeatThrottle
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Test
 
 /** #757: held arrows move one step per gate; single presses always go through. */
@@ -12,6 +13,8 @@ class RepeatThrottleTest {
     private val right = KeyEvent.KEYCODE_DPAD_RIGHT
 
     @org.junit.Before fun clean() { RepeatThrottle.reset(); RepeatThrottle.fastSideways = false }
+
+    @After fun release() { RepeatThrottle.reset(); RepeatThrottle.fastSideways = false }
 
     @Test fun aSinglePressIsNeverDropped() {
         assertFalse(RepeatThrottle.drop(right, down, 0, 1_000))
@@ -22,7 +25,7 @@ class RepeatThrottleTest {
         assertFalse(RepeatThrottle.drop(right, down, 1, 10_000))
         assertTrue(RepeatThrottle.drop(right, down, 2, 10_040))
         assertFalse(RepeatThrottle.drop(right, down, 3, 10_081))
-        assertTrue(RepeatThrottle.drop(KeyEvent.KEYCODE_DPAD_DOWN, down, 1, 10_150))
+        assertFalse(RepeatThrottle.drop(KeyEvent.KEYCODE_DPAD_DOWN, down, 1, 10_150))
     }
 
     @Test fun fastSidewaysHasAShorterGate() {
@@ -30,5 +33,30 @@ class RepeatThrottleTest {
         assertFalse(RepeatThrottle.drop(right, down, 1, 20_000))
         assertFalse(RepeatThrottle.drop(right, down, 2, 20_050))
         RepeatThrottle.fastSideways = false
+    }
+
+    @Test fun aRowBlockedRepeatDoesNotSpendTheNextAvailableMove() {
+        var waiting = true
+        val owner = Any()
+        RepeatThrottle.focusedRow(owner) { waiting }
+        assertFalse(RepeatThrottle.drop(right, down, 0, 1_000))
+        assertTrue(RepeatThrottle.drop(right, down, 1, 1_100))
+        waiting = false
+        assertFalse(RepeatThrottle.drop(right, down, 2, 1_101))
+        assertTrue(RepeatThrottle.drop(right, down, 3, 1_140))
+    }
+
+    @Test fun reversalAndReleaseDoNotInheritTheBlockedDirection() {
+        val owner = Any()
+        val left = KeyEvent.KEYCODE_DPAD_LEFT
+        RepeatThrottle.focusedRow(owner) { true }
+        assertFalse(RepeatThrottle.drop(right, down, 0, 1_000))
+        assertTrue(RepeatThrottle.drop(right, down, 1, 1_100))
+        assertFalse(RepeatThrottle.drop(left, down, 0, 1_101))
+        assertTrue(RepeatThrottle.drop(left, down, 1, 1_190))
+        assertFalse(RepeatThrottle.drop(left, KeyEvent.ACTION_UP, 0, 1_191))
+        RepeatThrottle.clearRow(owner)
+        assertFalse(RepeatThrottle.drop(left, down, 0, 1_192))
+        assertFalse(RepeatThrottle.drop(left, down, 1, 1_280))
     }
 }

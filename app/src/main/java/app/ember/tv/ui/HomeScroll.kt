@@ -3,8 +3,6 @@ package app.ember.tv.ui
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.LayoutDirection
 
@@ -66,29 +64,11 @@ internal class HomeMediaRowBringIntoViewSpec(
     }
 }
 
-/** Let taps and reversals through. Hold same-direction repeats while the focused card is still arriving. */
-internal class HomeRowRepeatGate {
-    private var lastDirection = 0
-
-    internal fun drop(direction: Int, repeated: Boolean, waitingForCard: Boolean): Boolean {
-        val drop = repeated && waitingForCard && lastDirection == direction
-        if (!drop) lastDirection = direction
-        return drop
-    }
-
-    fun modifier(state: LazyListState, focusedKey: () -> Any?): Modifier = Modifier.onPreviewKeyEvent { event ->
-        val key = event.nativeKeyEvent
-        if (key.action != android.view.KeyEvent.ACTION_DOWN ||
-            (key.keyCode != android.view.KeyEvent.KEYCODE_DPAD_LEFT && key.keyCode != android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
-        ) return@onPreviewKeyEvent false
-
-        val selected = focusedKey()
-        val waitingForCard = state.isScrollInProgress && selected != null && state.layoutInfo.let { layout ->
-            layout.visibleItemsInfo.none {
-                it.key == selected && it.offset >= layout.viewportStartOffset &&
-                    it.offset + it.size <= layout.viewportEndOffset
-            }
+/** A held arrow waits until the selection it just moved to is on screen. */
+internal fun LazyListState.waitingForFocusedCard(key: Any?): Boolean =
+    key != null && isScrollInProgress && layoutInfo.let { layout ->
+        layout.visibleItemsInfo.none {
+            it.key == key && it.offset >= layout.viewportStartOffset &&
+                it.offset + it.size <= layout.viewportEndOffset
         }
-        drop(key.keyCode, key.repeatCount > 0, waitingForCard)
     }
-}

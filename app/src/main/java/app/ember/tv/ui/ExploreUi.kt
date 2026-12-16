@@ -165,6 +165,7 @@ fun DiscoverScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
                     if (state.results.isNotEmpty()) TitleGrid(
                         vm.unfinished(state.results.mapIndexed { i, title -> title.meta.copy(badge = "#${i + 1} · ${title.meta.badge ?: "TMDB"}") }),
                         isSaved = { vm.isSaved(it) }, onOpen = { state.pause(); onOpen(it) }, modifier = Modifier.fillMaxWidth().weight(1f), state = grid,
+                        focusScope = "explore",
                         footer = if (state.complete || state.loading) null else ({ Chip("Keep finding matches") { state.more() } }),
                     ) else if (!state.loading && !state.complete && state.error == null) {
                         Text(stringResource(R.string.tx_no_matches_in_the_candidates_checked), color = Mute, fontSize = TvTokens.Type.Compact.sp)

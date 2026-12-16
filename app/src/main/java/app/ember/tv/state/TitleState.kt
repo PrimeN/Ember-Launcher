@@ -484,6 +484,7 @@ class TitleState(
     fun moreServerEpisodes() { val d = details ?: return; if (!d.loadingEpisodes) d.season?.let { loadNativeSeason(it, true) } }
 
     fun close() {
+        if (details != null) FocusMemory.state.beginReturn()
         visit.cancel()
         detailsJob?.cancel()
         streamsJob?.cancel()

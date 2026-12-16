@@ -20,6 +20,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import app.ember.tv.data.FocusBackground
+import app.ember.tv.data.mediaKey
 import app.ember.tv.ui.*
 import coil.Coil
 import coil.ImageLoader
@@ -224,6 +225,102 @@ class FocusArtworkUiTest {
         compose.runOnIdle { next.requestFocus() }
         compose.mainClock.advanceTimeBy(96)
         assertEquals(Color.Black, topEdge(cardPixels()))
+    }
+
+    @Test fun homeRowPlacesAnOffscreenReturnCardBeforeRequestingFocus() {
+        val items = (1..20).map {
+            app.ember.tv.data.Meta(id = "return-$it", type = "movie", name = "Return card $it")
+        }
+        val exact = items.last()
+        val origin = CardOrigin("profile", "home", 0, exact.mediaKey(), row = "return-row")
+        FocusMemory.state.focused = origin
+        FocusMemory.state.open(origin.item)
+        FocusMemory.state.beginReturn()
+
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalFocusProfile provides "profile", LocalFocusScene provides "home") {
+                    EmberTheme(0) {
+                        MediaRow(items, wide = false, isSaved = { false }, rowKey = "return-row", homeScroll = true) {}
+                    }
+                }
+            }
+            compose.onNodeWithContentDescription("Return card 20", substring = true).assertIsFocused()
+            assertNull(FocusMemory.pending)
+        } finally {
+            FocusMemory.state.clear()
+            FocusMemory.state.focused = null
+        }
+    }
+
+    @Test fun homeRestoresTheLastSelectionWhenReenteringMixedRows() {
+        fun titles(row: String) = (1..4).map {
+            app.ember.tv.data.Meta(id = "$row-$it", type = "movie", name = "$row card $it")
+        }
+        val posters = titles("Poster")
+        val landscapes = titles("Landscape")
+        compose.setContent {
+            EmberTheme(0) {
+                Column {
+                    MediaRow(posters, wide = false, isSaved = { false }, onSeeAll = {}, rowKey = "posters", homeScroll = true) {}
+                    MediaRow(landscapes, wide = true, isSaved = { false }, rowKey = "landscapes", homeScroll = true) {}
+                }
+            }
+        }
+
+        val seeAll = compose.onNodeWithText(context.getString(R.string.tx_see_all))
+        val landscape = compose.onNodeWithContentDescription("Landscape card 1", substring = true)
+        seeAll.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        seeAll.performKeyInput { pressKey(Key.DirectionDown) }
+        landscape.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        landscape.assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        seeAll.assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        landscape.assertIsFocused()
+    }
+
+    @Test fun cinematicCarouselUsesPreviousBeforeTheSidebarInLtr() = carouselReturnsAtLeadingEdge(false)
+
+    @Test fun cinematicCarouselUsesPreviousBeforeTheSidebarInRtl() = carouselReturnsAtLeadingEdge(true)
+
+    private fun carouselReturnsAtLeadingEdge(rtl: Boolean) {
+        val titles = listOf(
+            app.ember.tv.data.Meta(id = "edge-first", type = "movie", name = "Start title"),
+            app.ember.tv.data.Meta(id = "edge-second", type = "movie", name = "Next title"),
+        )
+        val opened = AtomicReference<String>()
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalSideNavigation provides true,
+                androidx.compose.ui.platform.LocalLayoutDirection provides
+                    (if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr),
+            ) {
+                EmberTheme(0) {
+                    Row(Modifier.width(600.dp)) {
+                        Box(Modifier.size(60.dp).testTag("sidebar").focusable())
+                        Box(Modifier.weight(1f)) {
+                            WidgetCarousel("edge-test", titles, 200.dp, { false }, { opened.set(it.id) },
+                                rotating = false, onFocus = {})
+                        }
+                    }
+                }
+            }
+        }
+        val widget = compose.onNodeWithTag("widget_carousel")
+        widget.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.mainClock.autoAdvance = false
+        val previous = if (rtl) Key.DirectionRight else Key.DirectionLeft
+        val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight
+        widget.performKeyInput { pressKey(forward) }
+        compose.mainClock.advanceTimeBy(650)
+        widget.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        assertEquals("edge-second", opened.get())
+
+        widget.performKeyInput { pressKey(previous) }
+        compose.mainClock.advanceTimeBy(650)
+        widget.assertIsFocused().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        assertEquals("edge-first", opened.get())
+        widget.performKeyInput { pressKey(previous) }
+        compose.onNodeWithTag("sidebar").assertIsFocused()
     }
 
     @Test fun cinematicCarouselOpensTheVisibleTitleWhileNewArtworkIsPending() {

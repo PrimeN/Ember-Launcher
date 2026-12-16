@@ -94,16 +94,6 @@ class HomeHeroScrollTest {
     @Test fun homeMediaRowAlignsToTheRightEdgeInRtl() =
         checkHorizontalScrolling(androidx.compose.ui.unit.LayoutDirection.Rtl)
 
-    @Test fun homeRowRepeatGateBoundsHeldMovesAndAcceptsReversal() {
-        val gate = HomeRowRepeatGate()
-        assertFalse(gate.drop(direction = 1, repeated = false, waitingForCard = true))
-        assertTrue(gate.drop(direction = 1, repeated = true, waitingForCard = true))
-        assertFalse(gate.drop(direction = -1, repeated = true, waitingForCard = true))
-        assertTrue(gate.drop(direction = -1, repeated = true, waitingForCard = true))
-        assertFalse(gate.drop(direction = -1, repeated = true, waitingForCard = false))
-        assertFalse(gate.drop(direction = -1, repeated = false, waitingForCard = true))
-    }
-
     private fun checkHorizontalScrolling(direction: androidx.compose.ui.unit.LayoutDirection) {
         val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
         val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight

@@ -277,6 +277,14 @@ internal fun ModernHome(
     TvInputsLoader(vm)
     val listingsPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { appsRefresh++ }
     val heroPosition = remember(blocks) { HeroLayout.index(blocks.map { it.key }) }
+    val returning = FocusMemory.state.returningTo(LocalFocusProfile.current, LocalFocusScene.current)
+    val returnRow = returning?.row?.let { key -> blocks.indexOfFirst { it.key == key } }
+        ?.takeIf { it >= 0 }?.plus(if (blocks.firstOrNull() is HomeViewModel.HomeBlock.Hero) 0 else 1)
+    LaunchedEffect(state, returning, returnRow) {
+        if (returnRow != null && state.layoutInfo.visibleItemsInfo.none { it.index == returnRow }) {
+            state.scrollToItem(returnRow)
+        }
+    }
     val heroVisible by remember(state) { derivedStateOf {
         state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let {
             HeroLayout.visibleFraction(it.offset, it.size, state.layoutInfo.viewportStartOffset, state.layoutInfo.viewportEndOffset) >= 0.75f
@@ -595,24 +603,67 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         var rowFocused by remember { mutableStateOf(false) }
         PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible, whileScrolling = homeScroll && rowFocused)
         // Remove from Continue Watching (or marking it watched) hands focus to the next card (#130).
-        val keeper = rememberFocusKeeper(remember(uniqueItems) { uniqueItems.map { it.mediaKey() } })
+        val seeAllKey = "seeall"
+        val rememberSeeAll = homeScroll && onSeeAll != null
+        val keys = remember(uniqueItems, rememberSeeAll) {
+            val mediaKeys = uniqueItems.map { it.mediaKey() }
+            if (rememberSeeAll) mediaKeys + seeAllKey else mediaKeys
+        }
+        val keeper = rememberFocusKeeper(keys)
         val defaultBring = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
         val bring = if (homeScroll) remember(rowState, direction) { HomeMediaRowBringIntoViewSpec(rowState, direction) } else defaultBring
-        val repeatGate = if (homeScroll) remember { HomeRowRepeatGate() }.modifier(rowState) { keeper.key } else Modifier
+        val row = rowKey ?: LocalCardRow.current
+        val profile = LocalFocusProfile.current
+        val returning = FocusMemory.state.returningTo(profile, LocalFocusScene.current)?.takeIf { it.row == row && row != null }
+        val returnIndex = if (returning == null) -1 else uniqueItems.indexOfFirst { it.mediaKey() == returning.item }
+        LaunchedEffect(rowState, returning, returnIndex) {
+            if (returnIndex >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == returnIndex }) {
+                rowState.scrollToItem(returnIndex)
+            }
+        }
+        var selected by androidx.compose.runtime.saveable.rememberSaveable(profile, row) { mutableStateOf<String?>(null) }
+        val repeatOwner = remember { Any() }
+        val interactive = LocalSceneInteractive.current
+        if (homeScroll && interactive && rowFocused) {
+            DisposableEffect(repeatOwner, rowState, keeper) {
+                RepeatThrottle.focusedRow(repeatOwner) { rowState.waitingForFocusedCard(keeper.key) }
+                onDispose { RepeatThrottle.clearRow(repeatOwner) }
+            }
+        }
+        if (homeScroll && interactive && returning != null && returnIndex < 0) {
+            LaunchedEffect(rowState, returning, returnIndex) {
+                delay(900)
+                if (!FocusMemory.state.returning || FocusMemory.state.target != returning) return@LaunchedEffect
+                val nearest = rowState.layoutInfo.visibleItemsInfo.firstOrNull { it.key in keeper.requesters }
+                if (nearest != null && runCatching { keeper.requesters[nearest.key]?.requestFocus() == true }.getOrDefault(false)) {
+                    FocusMemory.state.clear()
+                }
+            }
+        }
+        val rowFocus = if (homeScroll) Modifier.onFocusChanged { rowFocused = it.hasFocus }.focusProperties {
+            onEnter = {
+                if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up ||
+                    requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down) {
+                    val key = selected
+                    if (key != null && rowState.layoutInfo.visibleItemsInfo.any { it.key == key }) {
+                        runCatching { keeper.requesters[key]?.requestFocus() }
+                    }
+                }
+            }
+        } else Modifier
         CompositionLocalProvider(
-            LocalCardRow provides (rowKey ?: LocalCardRow.current),
+            LocalCardRow provides row,
             androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
         ) {
         LazyRow(
             state=rowState,
-            modifier = Modifier.screenBleed().then(repeatGate).focusKeeperList(keeper)
-                .then(if (homeScroll) Modifier.onFocusChanged { rowFocused = it.hasFocus } else Modifier),
+            modifier = Modifier.screenBleed().then(rowFocus).focusKeeperList(keeper),
             horizontalArrangement = Arrangement.spacedBy(gap),
             contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
         ) {
             itemsIndexed(uniqueItems, key = { _, m -> m.mediaKey() }) { index, m ->
-                Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) {
+                Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index) { if (homeScroll) selected = m.mediaKey() }) {
                     if (wide) {
                         WideCard(m, isSaved(m), width = w, onFocus = { onFocus(m) }) { onOpen(m) }
                     } else {
@@ -622,7 +673,12 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
                     if (numbered) RankCorner(index + 1, w, if (wide) w * 9f / 16f else w * m.cardRatio)
                 }
             }
-            if (onSeeAll != null) item(key = "seeall") { SeeAllCard(w, if (wide) w * 9f / 16f else w * 1.5f, onSeeAll) }
+            if (onSeeAll != null) item(key = seeAllKey) {
+                val focus = if (rememberSeeAll) {
+                    Modifier.focusKeeperItem(keeper, seeAllKey, uniqueItems.size) { selected = seeAllKey }
+                } else Modifier
+                Box(focus) { SeeAllCard(w, if (wide) w * 9f / 16f else w * 1.5f, onSeeAll) }
+            }
         }
         }
     }

@@ -490,10 +490,18 @@ fun TitleGrid(
     /** Hold OK on a card (e.g. options to remove it from a list). */
     onLongPress: ((Meta) -> Unit)? = null,
     state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+    focusScope: String? = null,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val columns = (LocalRenderOptions.current.columns(maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale) + densityDelta).coerceIn(3, 12)
     val unique = remember(items) { items.distinctBy { it.mediaKey() } }
+    val row = focusScope ?: LocalCardRow.current
+    val returning = FocusMemory.state.returningTo(LocalFocusProfile.current, LocalFocusScene.current)
+        ?.takeIf { row != null && it.row == row }
+    val index = if (returning == null) -1 else unique.indexOfFirst { it.mediaKey() == returning.item }
+    LaunchedEffect(state, returning, index) {
+        if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem(index)
+    }
     // A title removed from the grid (hold OK › Remove) hands focus to the one in its place (#130).
     val keeper = rememberFocusKeeper(remember(unique) { unique.map { it.mediaKey() } })
     LazyVerticalGrid(
@@ -506,7 +514,11 @@ fun TitleGrid(
         contentPadding = PaddingValues(vertical = glowRoom(10.dp), horizontal = 6.dp),
     ) {
         gridItemsIndexed(unique, key = { _, m -> m.mediaKey() }) { index, m ->
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) { TitleCard(m, isSaved(m), width = maxWidth, onLongClick = onLongPress?.let { f -> { f(m) } }) { onOpen(m) } }
+            androidx.compose.runtime.CompositionLocalProvider(LocalCardRow provides row) {
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) {
+                    TitleCard(m, isSaved(m), width = maxWidth, onLongClick = onLongPress?.let { f -> { f(m) } }) { onOpen(m) }
+                }
+            }
         }
         if (footer != null) {
             item(key = "footer", span = { GridItemSpan(maxLineSpan) }) { footer() }

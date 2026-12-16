@@ -8,14 +8,42 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onPlaced
 
 /** A title can occur in several rows: identity alone is not a return address. */
-internal data class CardOrigin(val profile: String, val scene: String?, val slot: Int, val item: String)
+internal data class CardOrigin(
+    val profile: String,
+    val scene: String?,
+    val slot: Int,
+    val item: String,
+    val row: String? = null,
+) {
+    fun sameCard(other: CardOrigin): Boolean =
+        profile == other.profile && scene == other.scene && item == other.item &&
+            if (row == null) other.row == null && slot == other.slot else row == other.row
+}
 internal class FocusReturnState {
     var focused: CardOrigin? = null
-    var target: CardOrigin? = null; private set
-    var item: String? = null; private set
-    fun open(id: String) { item = id; target = focused?.takeIf { it.item == id } }
-    fun matches(origin: CardOrigin) = item == origin.item && (target == null || target == origin)
-    fun clear() { item = null; target = null }
+    var target by mutableStateOf<CardOrigin?>(null)
+        private set
+    var item by mutableStateOf<String?>(null)
+        private set
+    var returning by mutableStateOf(false)
+        private set
+
+    fun open(id: String) {
+        returning = false
+        item = id
+        target = focused?.takeIf { it.item == id }
+    }
+
+    fun beginReturn() { returning = item != null }
+    fun matches(origin: CardOrigin) = target?.sameCard(origin) == true
+    fun returningTo(profile: String, scene: String?): CardOrigin? =
+        target?.takeIf { returning && it.profile == profile && it.scene == scene }
+
+    fun clear() {
+        returning = false
+        item = null
+        target = null
+    }
 }
 
 val LocalFocusProfile = staticCompositionLocalOf { "default" }
@@ -28,16 +56,20 @@ object FocusMemory {
 
 /** The slot includes the keyed row/card, and stays stable across details visits. */
 @Composable
-fun Modifier.restoreFocus(id: String): Modifier {
+fun Modifier.restoreFocus(id: String, row: String? = LocalCardRow.current): Modifier {
     val requester = remember { FocusRequester() }
     @Suppress("DEPRECATION")
-    val origin = CardOrigin(LocalFocusProfile.current, LocalFocusScene.current, currentCompositeKeyHash, id)
-    var placed by remember(origin) { mutableStateOf(false) }
-    LaunchedEffect(origin, placed) {
-        if (!placed || !FocusMemory.state.matches(origin)) return@LaunchedEffect
+    val origin = CardOrigin(LocalFocusProfile.current, LocalFocusScene.current, currentCompositeKeyHash, id, row)
+    var placed by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val interactive = LocalSceneInteractive.current
+    SideEffect { if (focused && interactive) FocusMemory.state.focused = origin }
+    val canReturn = interactive && FocusMemory.state.returning && FocusMemory.state.matches(origin)
+    LaunchedEffect(origin, placed, canReturn) {
+        if (!placed || !canReturn) return@LaunchedEffect
         repeat(2) {
             withFrameNanos { }
-            if (!FocusMemory.state.matches(origin)) return@LaunchedEffect
+            if (!FocusMemory.state.returning || !FocusMemory.state.matches(origin)) return@LaunchedEffect
             if (runCatching { requester.requestFocus() }.getOrDefault(false)) {
                 FocusMemory.pending = null
                 return@LaunchedEffect
@@ -45,5 +77,8 @@ fun Modifier.restoreFocus(id: String): Modifier {
         }
     }
     return focusRequester(requester).onPlaced { placed = true }
-        .onFocusChanged { if (it.isFocused) FocusMemory.state.focused = origin }
+        .onFocusChanged {
+            focused = it.isFocused
+            if (focused && interactive) FocusMemory.state.focused = origin
+        }
 }

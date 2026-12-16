@@ -54,7 +54,7 @@ internal fun Modifier.focusKeeperList(keeper: FocusKeeper): Modifier = onFocusCh
 }
 
 @Composable
-internal fun Modifier.focusKeeperItem(keeper: FocusKeeper, key: Any, index: Int): Modifier {
+internal fun Modifier.focusKeeperItem(keeper: FocusKeeper, key: Any, index: Int, onFocused: () -> Unit = {}): Modifier {
     val requester = remember(key) { FocusRequester() }
     DisposableEffect(keeper, key) {
         keeper.requesters[key] = requester
@@ -62,7 +62,11 @@ internal fun Modifier.focusKeeperItem(keeper: FocusKeeper, key: Any, index: Int)
     }
     val currentIndex by rememberUpdatedState(index)
     return focusRequester(requester).onFocusChanged {
-        if (it.hasFocus) { keeper.key = key; keeper.index = currentIndex }
+        if (it.hasFocus) {
+            keeper.key = key
+            keeper.index = currentIndex
+            onFocused()
+        }
     }
 }
 

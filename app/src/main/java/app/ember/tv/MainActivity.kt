@@ -190,7 +190,6 @@ class MainActivity : ComponentActivity() {
                 }
                 if(event.action==KeyEvent.ACTION_DOWN)when(event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (vm.details == null) app.ember.tv.ui.FocusMemory.pending = null
                         vm.startupPresentation.revealForInput()
                     }
                 }

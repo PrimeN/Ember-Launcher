@@ -184,6 +184,7 @@ internal fun AddonDiscoverScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
                 onOpen = onOpen,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 state = discoverGrid,
+                focusScope = "catalog:${vm.discover.discoverCatalog?.key}",
                 footer = if (vm.discover.discoverEnd) null else {
                     { PageFooter(auto, vm.discover.discoverLoading, failed = false) { vm.discover.loadMoreDiscover() } }
                 },
