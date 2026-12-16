@@ -259,7 +259,7 @@ class PlaybackAndColourThemeTest {
         assertEquals(Color(0xFFFF7A2F),ember.focus(true));assertEquals(Color(0xFF2A0E00),ember.onFocus(true))
         val tv=ThemeLadders.of(ColorThemes.MODERN_EMBER,day=false,oled=false)
         assertEquals(AndroidTvDashboardColors.Text,tv.text);assertEquals(AndroidTvDashboardColors.Muted,tv.secondary)
-        assertEquals(Color(0xFF5286EC),tv.focus(true));assertEquals(Color.White,tv.onFocus(true))
+        assertEquals(Color(0xFF1B6EF3),tv.focus(true));assertEquals(Color.White,tv.onFocus(true))
         for(index in Accents.indices)for(day in listOf(false,true))for(oled in listOf(false,true))for(strong in listOf(false,true)) {
             val l=ThemeLadders.of(index,day,oled)
             if(oled && !day)assertEquals(Color.Black,l.page)
