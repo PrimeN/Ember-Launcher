@@ -33,6 +33,8 @@ import java.util.concurrent.TimeUnit
 class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     private val json = Json { ignoreUnknownKeys = true }
     private val manifests = AsyncCache<String, AddonInfo>(CacheKind.METADATA)
+    /** Addon replies go through Ember's own response cache, never OkHttp's. Built once, not per request. */
+    private val uncached by lazy { http.newBuilder().cache(null).build() }
 
     fun baseOf(url: String): String {
         val parsed = url.trim().replace("stremio://", "https://").toHttpUrlOrNull() ?: error("Enter a valid HTTP or HTTPS addon URL.")
@@ -119,11 +121,15 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
 
     /** One page of a catalog, optionally filtered by genre or a search term. */
     suspend fun browse(def: CatalogDef, genre: String? = null, skip: Int = 0, search: String? = null,
-        extras: Map<String, String> = emptyMap(), refresh: Boolean = false): List<Meta> =
-        entries(def, genre, skip, search, extras, refresh).mapNotNull { value ->
-            // One malformed entry is left out; the rest of the row still shows.
-            runCatching { json.decodeFromJsonElement<Meta>(value).copy(ageRating = addonAgeRating(value)) }.getOrNull()
+        extras: Map<String, String> = emptyMap(), refresh: Boolean = false): List<Meta> {
+        val values = entries(def, genre, skip, search, extras, refresh)
+        return withContext(Dispatchers.Default) {
+            values.mapNotNull { value ->
+                // One malformed entry is left out; the rest of the row still shows.
+                runCatching { json.decodeFromJsonElement<Meta>(value).copy(ageRating = addonAgeRating(value)) }.getOrNull()
+            }
         }.also { AddonMetadata.listed(def.addon.url, it) }
+    }
 
     /** #459: a catalog page as the addon sent it, for entries Ember reads more of than a title (collections). */
     suspend fun entries(def: CatalogDef, genre: String? = null, skip: Int = 0, search: String? = null,
@@ -161,7 +167,7 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     suspend fun meta(addon: AddonInfo, type: String, id: String): Pair<JsonElement?, List<Episode>> {
         AddonAccess.requireAvailable(addon.url)
         val meta = getJson(endpoint(addon.base, "meta/${seg(type)}/${seg(id)}.json"), addon.url, CacheKind.METADATA).obj("meta")
-        val episodes = meta.arr("videos").list().mapNotNull { v ->
+        val episodes = withContext(Dispatchers.Default) { meta.arr("videos").list().mapNotNull { v ->
             val season = v.int("season") ?: return@mapNotNull null
             val number = v.int("episode") ?: v.int("number") ?: return@mapNotNull null
             Episode(
@@ -173,7 +179,7 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
                 thumbnail = v.str("thumbnail"),
                 overview = (v.str("overview") ?: v.str("description"))?.takeIf { it.isNotBlank() },
             )
-        }.sortedWith(compareBy({ it.season }, { it.episode }))
+        }.sortedWith(compareBy({ it.season }, { it.episode })) }
         return meta to episodes
     }
 
@@ -184,13 +190,13 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     suspend fun sources(addon: AddonInfo, type: String, id: String): Pair<List<StreamOption>, List<app.ember.tv.streaming.Offer>> {
         AddonAccess.requireAvailable(addon.url)
         val all = getJson(endpoint(addon.base, "stream/${seg(type)}/${seg(id)}.json"), addon.url).arr("streams").list()
-        return all.mapNotNull { StreamParser.parse(addon.name, it) } to all.mapNotNull { StreamParser.link(addon.name, it) }
+        return withContext(Dispatchers.Default) { all.mapNotNull { StreamParser.parse(addon.name, it) } to all.mapNotNull { StreamParser.link(addon.name, it) } }
     }
 
     suspend fun subtitles(addon: AddonInfo, type: String, id: String): List<SubtitleOption> {
         AddonAccess.requireAvailable(addon.url)
-        return getJson(endpoint(addon.base, "subtitles/${seg(type)}/${seg(id)}.json"), addon.url).arr("subtitles").list()
-            .mapNotNull { StreamParser.subtitle(addon.name, it) }
+        val all = getJson(endpoint(addon.base, "subtitles/${seg(type)}/${seg(id)}.json"), addon.url).arr("subtitles").list()
+        return withContext(Dispatchers.Default) { all.mapNotNull { StreamParser.subtitle(addon.name, it) } }
     }
 
     // ---- http ----
@@ -204,7 +210,7 @@ class AddonClient(private val http: OkHttpClient = Net.client(10, 30)) {
     /** Cancellable: when an addon runs past the time limit, its request is dropped at once. */
     private suspend fun getText(url: String, owner: String): String {
         val request = Request.Builder().url(url).header("Cache-Control","no-cache, no-store").build()
-        val call = http.newBuilder().cache(null).build().newCall(request)
+        val call = uncached.newCall(request)
         val key = AddonAccess.key(owner)
         synchronized(calls) { AddonAccess.requireAvailable(owner); calls.getOrPut(key) { mutableSetOf() }.add(call) }
         try {

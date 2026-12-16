@@ -3,6 +3,7 @@ package app.ember.tv.data
 import android.content.Context
 import android.content.SharedPreferences
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
 import java.io.File
 
@@ -95,7 +96,9 @@ internal object BackupFormat {
             val value=payload["prefs.$name"] ?: JsonObject(emptyMap())
             decodePreferences(name,value as? JsonObject ?: invalid("preference section $name"))
         }
-        val core=prefs.getValue("ember")
+        // A backup without the PIN (an unencrypted one) restores without the locks that need it;
+        // they come back once a PIN is set again.
+        val core=withoutPinLocks(prefs.getValue("ember"))
         val profiles=(core["profiles"] as? String)?.let {json.decodeFromString<List<Profile>>(it)}.orEmpty()
         try {
             (core["personalHomes"] as? String)?.let {raw->
@@ -125,7 +128,27 @@ internal object BackupFormat {
             } catch(_:Exception) {invalid("saved file $name")}
             text
         }
-        return BackupPlan(prefs,tokens,files,BackupAssets.decode(payload["assets"]))
+        return BackupPlan(prefs+("ember" to core),tokens,files,BackupAssets.decode(payload["assets"]))
+    }
+
+    /** The PIN's hash and salt, which an unencrypted backup leaves out. */
+    val PIN_KEYS=setOf(PreferenceKeys.PIN_HASH.name,PreferenceKeys.PIN_SALT.name)
+
+    private fun withoutPinLocks(core:Map<String,Any>):Map<String,Any> {
+        if(!(core[PreferenceKeys.PIN_HASH.name] as? String).isNullOrBlank())return core
+        val out=core.toMutableMap()
+        try {
+            (core["profiles"] as? String)?.let {raw->
+                val profiles=json.decodeFromString<List<Profile>>(raw)
+                if(profiles.any(KidsContentPolicy::restricted))
+                    out["profiles"]=json.encodeToString(profiles.map {if(KidsContentPolicy.restricted(it))it.copy(lockedGenre=null,maxTvRating=null) else it})
+            }
+            (core["launcherExtras"] as? String)?.let {raw->
+                val extras=json.decodeFromString<app.ember.tv.home.LauncherExtras>(raw)
+                if(extras.lockedApps.isNotEmpty())out["launcherExtras"]=json.encodeToString(extras.copy(lockedApps=emptySet()))
+            }
+        } catch(_:Exception) {return core}
+        return out
     }
 }
 

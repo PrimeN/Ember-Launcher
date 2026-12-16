@@ -113,7 +113,7 @@ internal fun HomeViewModel.addServer(kind: String, url: String, user: String, pa
                 invalidateServerLibraries()
                 enableTab(NavTabs.LIBRARY)
                 syncServers(initial=true,only=a.key)
-                "${a.name} added."
+                "${a.name} added." + (app.ember.tv.data.PlainHttp.warning(url)?.let { " $it" } ?: "")
             },
             onFailure = { "Could not sign in. Check the address, username and password. ${it.message.orEmpty()}" },
         )

@@ -1,5 +1,7 @@
 package app.ember.tv.data
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -23,9 +25,14 @@ object CalendarFeed {
     /** The feed, at most an hour old; null without a connected source. */
     suspend fun current(now: Long = System.currentTimeMillis()): String? {
         cached?.takeIf { now - it.first in 0 until CACHE_MS }?.let { return it.second }
-        val entries = runCatching { source?.invoke() }.getOrNull() ?: return null
-        return ics(entries, now).also { cached = now to it }
+        // Calendars asking at the same moment share one read from the source.
+        return loading.withLock {
+            cached?.takeIf { now - it.first in 0 until CACHE_MS }?.let { return@withLock it.second }
+            val entries = runCatching { source?.invoke() }.getOrNull() ?: return@withLock null
+            ics(entries, now).also { cached = now to it }
+        }
     }
+    private val loading = Mutex()
 
     fun forget() { cached = null }
 

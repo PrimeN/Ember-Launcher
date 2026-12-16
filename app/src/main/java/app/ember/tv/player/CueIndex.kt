@@ -16,5 +16,8 @@ internal class CueIndex<T>(values: List<T>, start: (T)->Long, end: (T)->Long) {
         }
     }
     private val root=Node(values.mapIndexed { i,v->Entry(v,start(v),end(v),i) }.sortedBy { it.start })
-    fun at(time:Long):List<T> {val out=mutableListOf<Entry<T>>();root.find(time,out);return out.sortedBy { it.order }.map { it.value }}
+    fun at(time:Long):List<T> {
+        val out=ArrayList<Entry<T>>(2);root.find(time,out)
+        return when(out.size) {0->emptyList();1->listOf(out[0].value);else->out.sortedBy { it.order }.map { it.value }}
+    }
 }

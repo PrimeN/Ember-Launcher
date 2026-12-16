@@ -71,7 +71,8 @@ object Backup {
             put("created", now)
             if (passphrase.isEmpty()) {
                 put("encrypted", false)
-                put("data", payload)
+                // Anyone holding a plain file could try every PIN against its hash: it stays on the TV.
+                put("data", withoutPin(payload))
             } else {
                 put("encrypted", true)
                 val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -91,6 +92,11 @@ object Backup {
     }
 
     /** Checks the file and decrypts it, without changing anything yet. */
+    internal fun withoutPin(payload: JsonObject): JsonObject {
+        val core = payload["prefs.ember"] as? JsonObject ?: return payload
+        return JsonObject(payload + ("prefs.ember" to JsonObject(core - BackupFormat.PIN_KEYS)))
+    }
+
     fun read(bytes: ByteArray, passphrase: String): Pair<JsonObject, Summary> {
         if(bytes.isEmpty() || bytes.size>MAX_BYTES)throw BackupException("This backup is empty or exceeds the supported file size.")
         return try {readChecked(bytes,passphrase)}

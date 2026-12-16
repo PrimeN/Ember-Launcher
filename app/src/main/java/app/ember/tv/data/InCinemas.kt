@@ -15,6 +15,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,7 +42,7 @@ object InCinemas {
     }
 
     /** Loads the saved list, then reads TMDB again when it's a day old. Safe to call often. */
-    suspend fun refresh(context: Context, region: String) = withContext(Dispatchers.IO) {
+    suspend fun refresh(context: Context, region: String) = withContext(Dispatchers.IO) { refreshLock.withLock {
         val file = File(context.filesDir, FILE)
         val lines = runCatching { if (file.exists()) file.readLines() else emptyList() }.getOrDefault(emptyList())
         // Line 1 is when it was read, line 2 the country; the ids follow.
@@ -61,7 +62,10 @@ object InCinemas {
         if (!complete) { failedAt = now; failedRegion = region; return@withContext }
         failedAt = 0L
         AtomicFile.write(file, (listOf(System.currentTimeMillis().toString(), "region:$region") + fresh).joinToString("\n"))
-    }
+    } }
+
+    /** Overlapping calls (start-up and the setting) share one read instead of each asking TMDB. */
+    private val refreshLock = kotlinx.coroutines.sync.Mutex()
 
     private const val RETRY = 30 * 60_000L
     @Volatile private var failedAt = 0L

@@ -19,14 +19,16 @@ object KidsContentPolicy {
         if(live)return liveAllowed(profile)
         return meta?.let {allows(profile,it)} ?: !restricted(profile)
     }
+    private val genreSeparator=Regex("\\s*(?:&|/|,)\\s*")
+    private val titleTypes=setOf("movie","series","show","anime")
     private fun normalized(value:String)=value.lowercase(Locale.ROOT).replace("sci-fi","science fiction").replace("sci fi","science fiction").trim()
     private fun matchesGenre(locked:String,values:List<String>):Boolean {
         val wanted=normalized(locked)
-        return values.any {value->normalized(value).split(Regex("\\s*(?:&|/|,)\\s*")).any {it==wanted}}
+        return values.any {value->normalized(value).split(genreSeparator).any {it==wanted}}
     }
     fun decision(profile:Profile,meta:Meta):Decision {
         if(!restricted(profile))return Decision.ALLOW
-        if(meta.type !in setOf("movie","series","show","anime") || meta.adult==true)return Decision.DENY
+        if(meta.type !in titleTypes || meta.adult==true)return Decision.DENY
         var missing=false
         profile.lockedGenre?.let {genre->
             if(genre !in genres)return Decision.DENY

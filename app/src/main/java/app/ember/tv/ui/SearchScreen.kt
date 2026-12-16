@@ -22,14 +22,11 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     onAppOptions: (AppEntry) -> Unit, autoFocus: Boolean = true, navigationUp: FocusRequester? = null,
     localApps: List<AppEntry> = emptyList(), localShortcuts: List<SearchShortcut> = emptyList()) {
     var voiceProfile by remember { mutableStateOf<String?>(null) }
-    var voiceGeneration by remember { mutableLongStateOf(-1) }
     var spoken by remember { mutableStateOf<VoiceMatch.Request?>(null) }
     val latestOpen by rememberUpdatedState(onOpen)
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         app.ember.tv.MainActivity.ownVoiceUntil = 0L
-        if (result.resultCode == Activity.RESULT_OK && voiceProfile == vm.profiles.profileId &&
-            voiceGeneration == vm.search.generation
-        ) {
+        if (result.resultCode == Activity.RESULT_OK && voiceProfile == vm.profiles.profileId) {
             result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
                 ?.takeIf { it.isNotBlank() }?.let { said ->
                     vm.submitSearch(VoiceMatch.query(said))
@@ -49,7 +46,6 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search movies, shows and apps")
         try {
             voiceProfile = vm.profiles.profileId
-            voiceGeneration = vm.search.generation
             app.ember.tv.MainActivity.ownVoiceUntil = android.os.SystemClock.elapsedRealtime() + 30_000 // #738
             voice.launch(intent)
         } catch (_: ActivityNotFoundException) {
@@ -115,13 +111,22 @@ internal object VoiceMatch {
             this.profile == profile && generation == search.generation
     }
 
-    /** Give late catalogs a short window to identify conflicting matches. */
+    /**
+     * Give late catalogs a short window to identify conflicting matches. When slow addons are still
+     * answering and nothing clear has come yet, keep waiting (up to [SLOW_MS]) for the first clear match.
+     */
     suspend fun awaitMatch(request: Request, search: app.ember.tv.state.SearchState, profile: () -> String): Meta? {
+        fun current() = request.isCurrent(search, profile())
+        fun clear() = pick(request.spoken, search.searchRows.flatMap { it.items })
         kotlinx.coroutines.withTimeoutOrNull(3_000) {
-            androidx.compose.runtime.snapshotFlow { !request.isCurrent(search, profile()) || !search.searching }.first { it }
+            androidx.compose.runtime.snapshotFlow { !current() || !search.searching }.first { it }
         }
-        return if (request.isCurrent(search, profile())) pick(request.spoken, search.searchRows.flatMap { it.items }) else null
+        if (current() && search.searching && clear() == null) kotlinx.coroutines.withTimeoutOrNull(SLOW_MS) {
+            androidx.compose.runtime.snapshotFlow { !current() || !search.searching || clear() != null }.first { it }
+        }
+        return if (current()) clear() else null
     }
+    private const val SLOW_MS = 17_000L
 
     private val lead = Regex("^(?:play|watch|open|find|search for|search|show me|put on)\\s+", RegexOption.IGNORE_CASE)
     private val nonWord = Regex("[^\\p{L}\\p{N}]+")

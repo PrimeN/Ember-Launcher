@@ -51,9 +51,11 @@ internal class IecPassthroughAudioSink(
     private val sourcesOnFrame = ArrayDeque<Int>()
     private var sourcesSinceFrame: Int = 0
     private val dtsBurstPool = ArrayDeque<ByteArray>()
+    private val dtsHeadScratch = ByteArray(8)
+    private val dtsCoreHeadScratch = ByteArray(16)
     private var pendingOffset: Int = 0
-    private var leftover: ByteArray = ByteArray(0)
-    private var trueHdScratch: ByteArray = ByteArray(0)
+    private var leftover: ByteArray = NO_BYTES
+    private var trueHdScratch: ByteArray = NO_BYTES
     private var startPtsUs: Long = C.TIME_UNSET
     private var firstBufferPtsUs: Long = C.TIME_UNSET
     private var discardedAuSinceReset: Int = 0
@@ -109,7 +111,7 @@ internal class IecPassthroughAudioSink(
     // the TV never lose the format. The ledger keeps those frames out of the media clock.
     private val writeLock = Any()
     private val fillerLedger = IecKeepAliveLedger()
-    private var fillerFrame: ByteArray = ByteArray(0)
+    private var fillerFrame: ByteArray = NO_BYTES
     private var fillerOffset: Int = 0
     private var fillerFramesWritten: Long = 0L
     @Volatile
@@ -460,7 +462,7 @@ internal class IecPassthroughAudioSink(
                 clearWrittenHistory()
                 pendingOffset = 0
             }
-            leftover = ByteArray(0)
+            leftover = NO_BYTES
             startPtsUs = C.TIME_UNSET
             firstBufferPtsUs = C.TIME_UNSET
             discardedAuSinceReset = 0
@@ -497,7 +499,7 @@ internal class IecPassthroughAudioSink(
                 forwardEndOfStream()
                 return
             }
-            leftover = ByteArray(0)
+            leftover = NO_BYTES
             drainPending()
             if (isIecActive) {
                 handledEndOfStream = true
@@ -803,7 +805,7 @@ internal class IecPassthroughAudioSink(
         }
         val tail = end - offset
         leftover = if (tail <= 0) {
-            ByteArray(0)
+            NO_BYTES
         } else {
             data.copyOfRange(offset, end)
         }
@@ -874,10 +876,7 @@ internal class IecPassthroughAudioSink(
 
     private fun handleDtsCore(buffer: ByteBuffer): Boolean {
         if (!buffer.hasRemaining()) return true
-        val position = buffer.position()
-        val head = ByteArray(buffer.remaining().coerceAtMost(16))
-        buffer.get(head)
-        buffer.position(position)
+        val head = peekHead(buffer, dtsCoreHeadScratch)
         val littleEndian = dtsCoreLittleEndian(head)
         val sampleCount = try {
             DtsUtil.parseDtsAudioSampleCount(head)
@@ -957,16 +956,10 @@ internal class IecPassthroughAudioSink(
             buffer.position(buffer.limit())
             return true
         }
-        val position = buffer.position()
-        val head = ByteArray(buffer.remaining().coerceAtMost(8))
-        buffer.get(head)
-        buffer.position(position)
+        val head = peekHead(buffer, dtsHeadScratch)
         val sampleCount = resolveDtsSampleCount(head, buffer, presentationTimeUs)
         if (dtsFillerCore == null) {
-            val coreHead = ByteArray(buffer.remaining().coerceAtMost(16))
-            buffer.get(coreHead)
-            buffer.position(position)
-            noteDtsFillerLayout(coreHead)
+            noteDtsFillerLayout(peekHead(buffer, dtsCoreHeadScratch))
         }
         val period = Iec61937Packer.dtsHdIecPeriod(dtsChannelCount, sampleCount)
         val burst = acquireDtsBurst(period shl 2)
@@ -974,6 +967,16 @@ internal class IecPassthroughAudioSink(
         pendingFrames.add(burst)
         noteFrameQueued()
         return true
+    }
+
+    // The buffer's first scratch.size bytes without moving its position; a shorter buffer gets an array of its own size.
+    private fun peekHead(buffer: ByteBuffer, scratch: ByteArray): ByteArray {
+        val remaining = buffer.remaining()
+        val head = if (remaining >= scratch.size) scratch else ByteArray(remaining)
+        val position = buffer.position()
+        buffer.get(head)
+        buffer.position(position)
+        return head
     }
 
     // The first core header picks the silent frame; a core it cannot match leaves the old pause in place.
@@ -1405,7 +1408,7 @@ internal class IecPassthroughAudioSink(
             queueForIec(au.buffer(), au.ptsUs, au.count)
         }
         if (endOfStreamRequested) {
-            leftover = ByteArray(0)
+            leftover = NO_BYTES
             handledEndOfStream = true
         }
         refreshPassthroughLive()
@@ -1547,7 +1550,7 @@ internal class IecPassthroughAudioSink(
         while (pendingFrames.isNotEmpty()) recycleFrame(pendingFrames.removeFirst())
         clearWrittenHistory()
         pendingOffset = 0
-        leftover = ByteArray(0)
+        leftover = NO_BYTES
         startPtsUs = C.TIME_UNSET
         firstBufferPtsUs = C.TIME_UNSET
         discardedAuSinceReset = 0
@@ -1586,7 +1589,7 @@ internal class IecPassthroughAudioSink(
                 }
                 iecTrack = null
                 trackStarted = false
-                fillerFrame = ByteArray(0)
+                fillerFrame = NO_BYTES
                 fillerFramesWritten = 0L
                 fillerWhilePlaying = 0L
                 contentSinceHold = false
@@ -1676,7 +1679,7 @@ internal class IecPassthroughAudioSink(
             queueForIec(au.buffer(), au.ptsUs, au.count)
         }
         if (endOfStreamRequested) {
-            leftover = ByteArray(0)
+            leftover = NO_BYTES
             handledEndOfStream = true
         }
         refreshPassthroughLive()
@@ -1749,6 +1752,7 @@ internal class IecPassthroughAudioSink(
         internal const val KEEP_ALIVE_HEAD_IDLE_NANOS = 200_000_000L
         private const val HEAD_NOT_MOVED = Long.MIN_VALUE
         private const val DTS_CORE_MAX_SAMPLES = 2048
+        private val NO_BYTES = ByteArray(0)
 
         fun isTrueHd(format: Format): Boolean {
             return format.sampleMimeType == MimeTypes.AUDIO_TRUEHD

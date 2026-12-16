@@ -44,6 +44,8 @@ object Xtream {
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     internal fun streams(input: java.io.InputStream, s: IptvSource, cats: Map<String, String>, ext: String): List<Channel> {
         val out = ArrayList<Channel>()
+        val prefix = "${base(s)}/live/${segment(s.username)}/${segment(s.password)}/"
+        val agent = s.userAgent.ifBlank { null }
         // AUTO_DETECT: an error object instead of an array yields one element without a stream_id.
         Json.decodeToSequence(input.buffered(64 * 1024), kotlinx.serialization.json.JsonElement.serializer(),
             kotlinx.serialization.json.DecodeSequenceMode.AUTO_DETECT).forEach { c ->
@@ -52,12 +54,12 @@ object Xtream {
                 key = "${s.id}:$id",
                 sourceId = s.id,
                 name = c.str("name")?.trim() ?: return@forEach,
-                url = "${base(s)}/live/${segment(s.username)}/${segment(s.password)}/${segment(id)}.$ext",
+                url = "$prefix${segment(id)}.$ext",
                 logo = c.str("stream_icon")?.ifBlank { null },
                 group = cats[c.str("category_id") ?: ""] ?: "Other",
                 epgId = c.str("epg_channel_id")?.ifBlank { null },
                 number = c.str("num")?.toIntOrNull() ?: c.int("num"),
-                userAgent = s.userAgent.ifBlank { null },
+                userAgent = agent,
             )
         }
         // Some panels list a stream once per category; the key identifies a channel on screen, so keep one (as M3U does).

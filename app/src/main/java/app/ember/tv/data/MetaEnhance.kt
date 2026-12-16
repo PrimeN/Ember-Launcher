@@ -131,16 +131,19 @@ object MetaEnhance {
     }.getOrNull()
 
     /** AniList descriptions carry a little HTML (<br>, <i>) even in plain mode. */
-    private fun clean(s: String) = s.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-        .replace(Regex("<[^>]+>"), "")
-        .replace(Regex("\n{3,}"), "\n\n")
+    private val lineBreak = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+    private val tag = Regex("<[^>]+>")
+    private val blankLines = Regex("\n{3,}")
+    private fun clean(s: String) = s.replace(lineBreak, "\n")
+        .replace(tag, "")
+        .replace(blankLines, "\n\n")
         .trim()
 
     // ---- TVDB (v4 API) ----
 
-    private var tvdbToken: String? = null
-    private var tvdbTokenKey: String? = null
-    private var tvdbTokenAt = 0L
+    @Volatile private var tvdbToken: String? = null
+    @Volatile private var tvdbTokenKey: String? = null
+    @Volatile private var tvdbTokenAt = 0L
 
     /** Logs in with the project key (and subscriber PIN, if set). Tokens last a month; renewed weekly here. */
     private suspend fun tvdbLogin(): String? {

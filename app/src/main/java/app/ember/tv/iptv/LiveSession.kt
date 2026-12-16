@@ -13,9 +13,17 @@ class LiveSession(
     private val order = requested.map { it.key }.distinct()
     var currentKey = initialKey; private set
     private var previousKey: String? = null
-    fun channels(): List<Channel> {
-        val current = available().associateBy { it.key }
-        return order.mapNotNull { current[it] }
+    private var resolvedFrom: List<Channel>? = null
+    private var resolved: List<Channel> = emptyList()
+    /** Re-resolved only when the available list changes: it can hold tens of thousands of channels. */
+    @Synchronized fun channels(): List<Channel> {
+        val all = available()
+        if (all !== resolvedFrom) {
+            val current = all.associateBy { it.key }
+            resolved = order.mapNotNull { current[it] }
+            resolvedFrom = all
+        }
+        return resolved
     }
     fun select(delta: Int = 0): Channel? {
         val list = channels()

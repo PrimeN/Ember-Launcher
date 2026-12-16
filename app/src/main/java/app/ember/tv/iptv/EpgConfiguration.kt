@@ -39,7 +39,7 @@ object EpgMatching {
         for (id in feeds) parsed[id]?.names?.get(Xmltv.norm(channel.name))?.let { return EpgMatch(id, it, false) }
         return null
     }
-    fun shifted(items: List<Programme>, offset: Long, from: Long, to: Long) = items.map {
+    fun shifted(items: List<Programme>, offset: Long, from: Long, to: Long) = (if (offset == 0L) items else items.map {
         it.copy(start = it.start + offset, stop = it.stop + offset)
-    }.filter { it.stop > from && it.start < to }.sortedBy { it.start }
+    }).filter { it.stop > from && it.start < to }.sortedBy { it.start }
 }

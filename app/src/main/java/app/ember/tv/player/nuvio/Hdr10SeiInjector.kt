@@ -152,9 +152,35 @@ internal object Hdr10SeiInjector {
         seiNals: List<ByteArray>
     ): ByteArray {
         if (seiNals.isEmpty() || nalLengthFieldLength !in 1..4) return sample.copyOf(sampleLen)
+        val out = ByteArray(injectedLength(sampleLen, nalLengthFieldLength, seiNals))
+        injectLengthDelimitedInto(sample, sampleLen, nalLengthFieldLength, seiNals, out)
+        return out
+    }
+
+    /** Byte length of [injectLengthDelimited]'s result for a [sampleLen]-byte sample. */
+    fun injectedLength(sampleLen: Int, nalLengthFieldLength: Int, seiNals: List<ByteArray>): Int {
+        if (seiNals.isEmpty() || nalLengthFieldLength !in 1..4) return sampleLen
+        var extra = 0
+        for (nal in seiNals) extra += nalLengthFieldLength + nal.size
+        return sampleLen + extra
+    }
+
+    /**
+     * [injectLengthDelimited] into a caller-owned [out] of at least [injectedLength] bytes (never
+     * [sample] itself), so a stream can reuse one buffer. Returns the bytes written.
+     */
+    fun injectLengthDelimitedInto(
+        sample: ByteArray,
+        sampleLen: Int,
+        nalLengthFieldLength: Int,
+        seiNals: List<ByteArray>,
+        out: ByteArray
+    ): Int {
+        if (seiNals.isEmpty() || nalLengthFieldLength !in 1..4) {
+            System.arraycopy(sample, 0, out, 0, sampleLen)
+            return sampleLen
+        }
         val insertAt = firstVclOffsetLengthDelimited(sample, sampleLen, nalLengthFieldLength)
-        val extra = seiNals.sumOf { nalLengthFieldLength + it.size }
-        val out = ByteArray(sampleLen + extra)
         System.arraycopy(sample, 0, out, 0, insertAt)
         var o = insertAt
         for (nal in seiNals) {
@@ -162,7 +188,7 @@ internal object Hdr10SeiInjector {
             System.arraycopy(nal, 0, out, o, nal.size); o += nal.size
         }
         System.arraycopy(sample, insertAt, out, o, sampleLen - insertAt)
-        return out
+        return o + sampleLen - insertAt
     }
 
     // Offset at which to insert (start of the first VCL NAL's length prefix), or

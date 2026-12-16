@@ -62,17 +62,18 @@ internal fun Modifier.glassSurface(shape: Shape, panel: Boolean = false, dock: B
     val edge = if (day) Color.Black else Color.White
     // Medium and High cross-fade between samples (#44); Low, reduced motion and no-animation profiles switch.
     val fade = mode != GlassMode.TINT && options.animationsEnabled && !options.lowPower && !LocalReduceMotion.current
+    val light = remember(edge, day) { Brush.linearGradient(
+        0f to edge.copy(alpha = if (day) .24f else .50f),
+        .22f to edge.copy(alpha = if (day) .10f else .16f),
+        .5f to edge.copy(alpha = .04f),
+        .78f to edge.copy(alpha = if (day) .08f else .12f),
+        1f to edge.copy(alpha = if (day) .16f else .30f)) }
     return clip(shape)
         .then(GlassElement(shape, base, alpha, if (sampled) image else null, viewport, art.focus ?: HeroFocus(), LocalGlassOrigin.current,
             mode == GlassMode.LIQUID, options.colorAnalysis, day, fade, LocalGlassGroup.current))
         // #758 (after Nuvio Arc's light line): light from the upper left. A fine line bright on the lit edge, a softer
         // one on the far edge, and almost nothing in between; worked out once per size, never per frame.
-        .border(1.dp, Brush.linearGradient(
-            0f to edge.copy(alpha = if (day) .24f else .50f),
-            .22f to edge.copy(alpha = if (day) .10f else .16f),
-            .5f to edge.copy(alpha = .04f),
-            .78f to edge.copy(alpha = if (day) .08f else .12f),
-            1f to edge.copy(alpha = if (day) .16f else .30f)), shape)
+        .border(1.dp, light, shape)
 }
 
 /**
@@ -114,6 +115,9 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
     private var fadeJob: kotlinx.coroutines.Job? = null
     // Outline, path and highlight for one size, shape and direction; rebuilt only when those change.
     private var cacheKey: Any? = null
+    private var cachedSize = androidx.compose.ui.geometry.Size.Unspecified
+    private var cachedDirection: androidx.compose.ui.unit.LayoutDirection? = null
+    private var cachedDay = false
     private var outline: Outline? = null
     private var path: android.graphics.Path? = null
     private var gloss: Brush? = null
@@ -155,8 +159,8 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
 
     override fun ContentDrawScope.draw() {
         val s = style
-        val key = Triple(size, s.shape, layoutDirection) to s.day
-        if (key != cacheKey) {
+        // Compared field by field: nothing is allocated on a frame whose geometry is unchanged.
+        if (cacheKey !== s.shape || cachedSize != size || cachedDirection != layoutDirection || cachedDay != s.day) {
             val o = s.shape.createOutline(size, layoutDirection, this)
             outline = o
             path = Path().apply { when (o) {
@@ -167,7 +171,7 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
             gloss = Brush.linearGradient(listOf(Color.White.copy(alpha = if (s.day) .10f else .13f), Color.Transparent, Color.White.copy(alpha = .025f)),
                 start = Offset.Zero, end = Offset(size.width, size.height))
             rounding = if (o is Outline.Rounded) o.roundRect.topLeftCornerRadius.x else 0f
-            cacheKey = key
+            cacheKey = s.shape; cachedSize = size; cachedDirection = layoutDirection; cachedDay = s.day
         }
         val o = outline!!
         val viewport = s.viewport

@@ -132,8 +132,9 @@ internal class NativeHttpTransport(private val headers:Map<String,String>,origin
     }
     internal fun hls(text:String,base:HttpUrl):String=text.lineSequence().joinToString("\n") {line->
         when {line.isBlank()->line;!line.startsWith('#')->mapped(base,line.trim())
-            else->Regex("URI=\"([^\"]+)\"").replace(line){"URI=\"${mapped(base,it.groupValues[1])}\""}}
+            else->HLS_URI.replace(line){"URI=\"${mapped(base,it.groupValues[1])}\""}}
     }
+    private companion object { val HLS_URI=Regex("URI=\"([^\"]+)\"") }
     internal fun dash(text:String,base:HttpUrl):String {
         val document=SafePlayerXml.parse(text)
         fun rewrite(element:org.w3c.dom.Element,parent:HttpUrl) {

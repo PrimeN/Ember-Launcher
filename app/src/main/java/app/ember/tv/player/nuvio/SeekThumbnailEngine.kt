@@ -359,6 +359,8 @@ object SeekThumbnails {
             cache.getMem(bucket)?.let { return it }
             // Exact bucket not resident: promote it from disk for next time.
             requestDiskLoad(bucket)
+            // Nothing in memory: skip a scan of the whole timeline on every call.
+            if (cache.memCount() == 0) return null
             // Build 12b ownership-interval serving: the nearest EXISTING frame owns the
             // gap until a closer one is generated. Expands outward and stops at the first
             // hit (cost ~ distance to nearest; only an empty cache scans to the end and

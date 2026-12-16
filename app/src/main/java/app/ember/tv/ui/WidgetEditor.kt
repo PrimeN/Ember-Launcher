@@ -31,55 +31,94 @@ import app.ember.tv.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.layout
 
 /**
  * Home widgets on the TV (#161): Settings > Home lists your widgets and creates, edits and deletes
  * them with the remote. Their order and whether they show are in Home layout, with every other
  * section. The phone setup page has the same editor with a keyboard and more room.
  */
-@Composable
-internal fun WidgetsSettings(vm: HomeViewModel) {
-    var editing by remember(vm.profiles.profileId) { mutableStateOf<HomeWidget?>(null) }
-    var removing by remember(vm.profiles.profileId) { mutableStateOf<HomeWidget?>(null) }
-    var importing by remember { mutableStateOf(false) }
-    var menu by remember(vm.profiles.profileId) { mutableStateOf<String?>(null) }
-    var showOff by remember { mutableStateOf(false) }
+/**
+ * What the widget page's lazy items share. The dialogs live here, not in an item, so a card far down the
+ * list still opens its menu after the top of the page has scrolled away (and out of composition).
+ */
+internal class WidgetsPageState {
+    var editing by mutableStateOf<HomeWidget?>(null)
+    var removing by mutableStateOf<HomeWidget?>(null)
+    var importing by mutableStateOf(false)
+    var menu by mutableStateOf<String?>(null)
+    var showOff by mutableStateOf(false)
     // #405/#406: collections are widgets: created from Create widget, edited, moved and deleted here.
-    var editingCollection by remember(vm.profiles.profileId) { mutableStateOf<MediaCollection?>(null) }
-    var creatingCollection by remember(vm.profiles.profileId) { mutableStateOf(false) }
-    var removingCollection by remember(vm.profiles.profileId) { mutableStateOf<String?>(null) }
-    var collectionTools by remember { mutableStateOf(false) }
-    fun collectionOf(section: String) = if (app.ember.tv.state.HomeSectionsState.isCollectionSection(section))
-        vm.collections.all.firstOrNull { it.id == app.ember.tv.state.HomeSectionsState.collectionId(section) } else null
-    fun shownOnHome(section: String) = if (app.ember.tv.state.HomeSectionsState.isCollectionSection(section)) vm.collectionShown(section) else vm.sections.sectionOn(section)
-    fun toggleOnHome(section: String) = if (app.ember.tv.state.HomeSectionsState.isCollectionSection(section)) vm.toggleCollectionOnHome(section) else vm.sections.toggleSection(section)
-    // A collection hidden in its own settings counts as off here too.
-    val layoutView = vm.sections.layout.map { (id, on) -> id to (if (app.ember.tv.state.HomeSectionsState.isCollectionSection(id)) vm.collectionShown(id) else on) }
-    // #183: Home's "Edit widget" lands here with the editor already open.
-    LaunchedEffect(vm.widgetToEdit) {
-        val id = vm.widgetToEdit ?: return@LaunchedEffect
-        vm.widgets.list.firstOrNull { it.id == id }?.let { editing = it }
-        vm.widgetToEdit = null
+    var editingCollection by mutableStateOf<MediaCollection?>(null)
+    var creatingCollection by mutableStateOf(false)
+    var removingCollection by mutableStateOf<String?>(null)
+    var collectionTools by mutableStateOf(false)
+    var renaming by mutableStateOf<String?>(null)
+    var adjusting by mutableStateOf<String?>(null)
+    var message by mutableStateOf<String?>(null)
+}
+
+private fun collectionOf(vm: HomeViewModel, section: String) = if (app.ember.tv.state.HomeSectionsState.isCollectionSection(section))
+    vm.collections.all.firstOrNull { it.id == app.ember.tv.state.HomeSectionsState.collectionId(section) } else null
+private fun shownOnHome(vm: HomeViewModel, section: String) = if (app.ember.tv.state.HomeSectionsState.isCollectionSection(section)) vm.collectionShown(section) else vm.sections.sectionOn(section)
+private fun toggleOnHome(vm: HomeViewModel, section: String) = if (app.ember.tv.state.HomeSectionsState.isCollectionSection(section)) vm.toggleCollectionOnHome(section) else vm.sections.toggleSection(section)
+/** A collection hidden in its own settings counts as off here too. */
+private fun layoutView(vm: HomeViewModel) = vm.sections.layout.map { (id, on) -> id to (if (app.ember.tv.state.HomeSectionsState.isCollectionSection(id)) vm.collectionShown(id) else on) }
+private fun ownWidget(vm: HomeViewModel, section: String) = if (HomeWidgets.isSection(section)) vm.widgets.list.firstOrNull { HomeWidgets.section(it.id) == section } else null
+
+/**
+ * The page's own items sit 8 dp apart, as they did inside one section; the settings list puts 18 dp between
+ * its items, so each one but the last gives back the difference.
+ */
+private fun Modifier.widgetGap(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height - 10.dp.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+}
+
+/**
+ * #189: everything on Home is a widget. The ones that come with Ember and your own share one list, in Home
+ * order. One lazy item per widget, so a long Home (every addon catalog is a widget) draws only what shows.
+ */
+internal fun LazyListScope.widgetsSettings(vm: HomeViewModel, page: WidgetsPageState) {
+    item(key = "widgets") { WidgetsHeader(vm, page, Modifier.widgetGap()) }
+    val info = vm.sections.sectionInfo.associateBy { it.id }
+    // #238/#239: the list is what is on Home; what is off waits below, folded.
+    val (onIds, offIds) = WidgetDrafts.split(layoutView(vm), info.keys)
+    items(onIds, key = { "widget-on:$it" }) { WidgetCard(vm, page, info.getValue(it), true) }
+    if (onIds.isEmpty()) item(key = "widgets-none") { Box(Modifier.widgetGap()) { Note("Nothing is on Home. Turn widgets on below.") } }
+    if (offIds.isNotEmpty()) {
+        item(key = "widgets-off") {
+            FoldHeader("Turned off · ${offIds.size} ${if (offIds.size == 1) "widget" else "widgets"}", page.showOff,
+                Modifier.widgetGap().testTag("widgets_off")) { page.showOff = !page.showOff }
+        }
+        if (page.showOff) WidgetDrafts.offGroups(offIds, { ownWidget(vm, it) != null }, { id -> info[id]?.note?.substringBefore(" · ")?.ifBlank { null } ?: "addons" }).forEach { (group, ids) ->
+            item(key = "widgets-group:$group") { Text(group, color = Mute, fontSize = 13.sp, modifier = Modifier.widgetGap().padding(top = 6.dp)) }
+            items(ids, key = { "widget-off:$it" }) { WidgetCard(vm, page, info.getValue(it), false) }
+        }
     }
-    var message by remember(vm.profiles.profileId) { mutableStateOf<String?>(null) }
+    item(key = "widgets-reset") { Chip("Back to the default order") { vm.sections.resetLayout() } }
+}
+
+@Composable
+private fun WidgetsHeader(vm: HomeViewModel, page: WidgetsPageState, modifier: Modifier) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val kids = vm.profiles.profile.kids
-    val info = vm.sections.sectionInfo.associateBy { it.id }
-    fun own(section: String) = if (HomeWidgets.isSection(section)) vm.widgets.list.firstOrNull { HomeWidgets.section(it.id) == section } else null
-    // #189: everything on Home is a widget. The ones that come with Ember and your own share one list, in Home order.
+    Box(modifier) {
     Section("Home widgets", "Everything on Home is a widget, shown in this order.", id = "home-widgets",
         info = "The banner, your apps, your lists and your catalogs come with Ember. Add your own from a catalog, a list or filters, or make a collection of folder tiles.\n\nThe switch beside a widget hides or shows it; turned-off widgets wait in their own list. Addon catalogs become widgets when they are on Home. Press OK on a widget to edit or move it. Your own widgets and collections can also be deleted.") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ButtonRow {
-                if (!kids) Chip("Create widget", modifier = Modifier.testTag("widget_create")) { editing = WidgetDrafts.new() }
+                if (!kids) Chip("Create widget", modifier = Modifier.testTag("widget_create")) { page.editing = WidgetDrafts.new() }
                 // #163: like collections, widgets move between TVs and profiles as a file.
-                if (!kids) Chip("Import") { importing = true }
-                if (!kids) Chip("Collection packs") { collectionTools = true }
+                if (!kids) Chip("Import") { page.importing = true }
+                if (!kids) Chip("Collection packs") { page.collectionTools = true }
                 if (!kids && vm.widgets.list.isNotEmpty()) Chip("Export all") {
                     val pack = HomeWidgets.pack(vm.widgets.list)
                     scope.launch {
-                        message = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        page.message = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             Backup.saveToDownloads(context, "ember-widgets-${System.currentTimeMillis()}.json", pack.toByteArray())
                         } }.fold({ "Saved to $it" }, { "Could not save the widget pack." })
                     }
@@ -96,78 +135,83 @@ internal fun WidgetsSettings(vm: HomeViewModel) {
                 Chip("All posters", selected = own == 0 && vm.look.modernCards == "poster") { vm.look.updateModernCards("poster"); vm.sections.clearShapes() }
                 if (own > 0) Text(if (own == 1) "1 row has its own shape" else "$own rows have their own shape", color = Mute, fontSize = 13.sp)
             }
-            message?.let { Text(it, color = Mute, fontSize = 13.sp) }
-            // #238/#239: the list is what is on Home; what is off waits below, folded.
-            val (onIds, offIds) = WidgetDrafts.split(layoutView, info.keys)
+            page.message?.let { Text(it, color = Mute, fontSize = 13.sp) }
+            val (onIds, offIds) = WidgetDrafts.split(layoutView(vm), vm.sections.sectionInfo.mapTo(HashSet()) { it.id })
             Text(ManagerCards.counts(onIds.size, offIds.size), color = Mute, fontSize = 13.sp)
-            @Composable fun card(section: String, on: Boolean) {
-                val built = info.getValue(section)
-                val w = own(section)
-                val collection = collectionOf(section)
-                ManagerCard(w?.title ?: built.label, listOf(
-                    if (w != null) "Yours · " + WidgetDrafts.summary(w, vm.allCatalogs) else if (collection != null) "Yours · " + built.note else "Built in · " + built.note,
-                    // #168: why a widget is not on Home, instead of a row that is silently missing.
-                    WidgetDrafts.state(on, if (w == null) null else WidgetDrafts.status(on, w.id in vm.widgets.loading, vm.widgets.errors[w.id], vm.widgetItems(w).size)),
-                ), onClick = { menu = section }, tag = "widget_card", trailing = {
-                    // #199: hide or show in one press, without the menu.
-                    SwitchChip("On Home", on, modifier = Modifier.semantics { contentDescription = (w?.title ?: built.label) + ", on Home" }) { toggleOnHome(section) }
-                }) {
-                    val ink = androidx.tv.material3.LocalContentColor.current
-                    // The editor's picture, scaled down so a long Home still fits a few to the screen.
-                    Box(Modifier.requiredWidth(156.dp).scale(.68f)) { WidgetStylePreview(WidgetDrafts.picture(section, w?.style ?: collection?.let { WidgetDrafts.COLLECTION }), ink) }
-                }
-            }
-            onIds.forEach { card(it, true) }
-            if (onIds.isEmpty()) Note("Nothing is on Home. Turn widgets on below.")
-            if (offIds.isNotEmpty()) {
-                FoldHeader("Turned off · ${offIds.size} ${if (offIds.size == 1) "widget" else "widgets"}", showOff, Modifier.testTag("widgets_off")) { showOff = !showOff }
-                if (showOff) WidgetDrafts.offGroups(offIds, { own(it) != null }, { id -> info[id]?.note?.substringBefore(" · ")?.ifBlank { null } ?: "addons" }).forEach { (group, ids) ->
-                    Text(group, color = Mute, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
-                    ids.forEach { card(it, false) }
-                }
-            }
-            Chip("Back to the default order") { vm.sections.resetLayout() }
         }
     }
-    var renaming by remember { mutableStateOf<String?>(null) }
-    var adjusting by remember(vm.profiles.profileId) { mutableStateOf<String?>(null) }
-    menu?.let { section ->
-        val w = own(section)
-        val collection = collectionOf(section)
-        val order = layoutView.filter { it.second && it.first in info }.map { it.first }
+    }
+}
+
+@Composable
+private fun WidgetCard(vm: HomeViewModel, page: WidgetsPageState, built: app.ember.tv.state.HomeSectionsState.SectionInfo, on: Boolean) {
+    val section = built.id
+    val w = ownWidget(vm, section)
+    val collection = collectionOf(vm, section)
+    ManagerCard(w?.title ?: built.label, listOf(
+        if (w != null) "Yours · " + WidgetDrafts.summary(w, vm.allCatalogs) else if (collection != null) "Yours · " + built.note else "Built in · " + built.note,
+        // #168: why a widget is not on Home, instead of a row that is silently missing.
+        WidgetDrafts.state(on, if (w == null) null else WidgetDrafts.status(on, w.id in vm.widgets.loading, vm.widgets.errors[w.id], vm.widgetItems(w).size)),
+    ), onClick = { page.menu = section }, tag = "widget_card", modifier = Modifier.widgetGap(), trailing = {
+        // #199: hide or show in one press, without the menu.
+        SwitchChip("On Home", on, modifier = Modifier.semantics { contentDescription = (w?.title ?: built.label) + ", on Home" }) { toggleOnHome(vm, section) }
+    }) {
+        val ink = androidx.tv.material3.LocalContentColor.current
+        // The editor's picture, scaled down so a long Home still fits a few to the screen.
+        Box(Modifier.requiredWidth(156.dp).scale(.68f)) { WidgetStylePreview(WidgetDrafts.picture(section, w?.style ?: collection?.let { WidgetDrafts.COLLECTION }), ink) }
+    }
+}
+
+/** The widget page's menus and windows, drawn by Settings outside the list (see [WidgetsPageState]). */
+@Composable
+internal fun WidgetsDialogs(vm: HomeViewModel, page: WidgetsPageState) {
+    // #183: Home's "Edit widget" lands here with the editor already open.
+    LaunchedEffect(vm.widgetToEdit) {
+        val id = vm.widgetToEdit ?: return@LaunchedEffect
+        vm.widgets.list.firstOrNull { it.id == id }?.let { page.editing = it }
+        vm.widgetToEdit = null
+    }
+    val kids = vm.profiles.profile.kids
+    page.menu?.let { section ->
+        val info = vm.sections.sectionInfo.associateBy { it.id }
+        val w = ownWidget(vm, section)
+        val collection = collectionOf(vm, section)
+        val order = layoutView(vm).filter { it.second && it.first in info }.map { it.first }
         OptionMenu(w?.title ?: info[section]?.label ?: "Widget", buildList {
-            WidgetDrafts.actions((w != null || collection != null) && !kids, w == null && collection == null && WidgetDrafts.editable(section), shownOnHome(section)).forEach { label ->
+            WidgetDrafts.actions((w != null || collection != null) && !kids, w == null && collection == null && WidgetDrafts.editable(section), shownOnHome(vm, section)).forEach { label ->
                 add(MenuOption(label) { when (label) {
                     // #195: built-in widgets can't be deleted, but what applies to them can be adjusted.
-                    "Edit" -> if (w != null) editing = w else if (collection != null) editingCollection = collection else adjusting = section
-                    "Delete" -> if (collection != null) removingCollection = collection.id else removing = w
-                    else -> toggleOnHome(section)
+                    "Edit" -> if (w != null) page.editing = w else if (collection != null) page.editingCollection = collection else page.adjusting = section
+                    "Delete" -> if (collection != null) page.removingCollection = collection.id else page.removing = w
+                    else -> toggleOnHome(vm, section)
                 } })
             }
             // #239: moves count only the widgets on Home, so every step shows.
             WidgetDrafts.moves(order.indexOf(section), order.lastIndex).forEach { (label, step) ->
                 add(MenuOption(label) { WidgetDrafts.reorder(order, section, step)?.let(vm.sections::arrange) })
             }
-        }) { menu = null }
+        }) { page.menu = null }
     }
-    adjusting?.let { section -> BuiltInWidgetDialog(vm, section, info[section]?.label ?: "Widget", rename = { renaming = it }) { adjusting = null } }
-    renaming?.let { key ->
+    page.adjusting?.let { section ->
+        BuiltInWidgetDialog(vm, section, vm.sections.sectionInfo.firstOrNull { it.id == section }?.label ?: "Widget", rename = { page.renaming = it }) { page.adjusting = null }
+    }
+    page.renaming?.let { key ->
         val original = vm.allCatalogs.firstOrNull { it.key == key }?.originalLabel ?: vm.rows.firstOrNull { it.catalogKey == key }?.title ?: "Catalog"
-        CatalogRenameDialog(vm, key, original) { renaming = null }
+        CatalogRenameDialog(vm, key, original) { page.renaming = null }
     }
-    editing?.let { WidgetEditorDialog(vm, it, onCollection = { editing = null; creatingCollection = true }) { editing = null } }
-    if (creatingCollection) CollectionEditor(vm, null) { creatingCollection = false }
-    editingCollection?.let { c -> CollectionEditor(vm, c) { editingCollection = null } }
-    removingCollection?.let { id ->
+    page.editing?.let { WidgetEditorDialog(vm, it, onCollection = { page.editing = null; page.creatingCollection = true }) { page.editing = null } }
+    if (page.creatingCollection) CollectionEditor(vm, null) { page.creatingCollection = false }
+    page.editingCollection?.let { c -> CollectionEditor(vm, c) { page.editingCollection = null } }
+    page.removingCollection?.let { id ->
         val c = vm.collections.all.firstOrNull { it.id == id }
         ConfirmDestructive("Delete ${c?.title?.ifBlank { null } ?: "this collection"}?", CollectionDeletion.collectionMessage(c?.folders?.size ?: 0),
-            { removingCollection = null }) { vm.collections.remove(id) }
+            { page.removingCollection = null }) { vm.collections.remove(id) }
     }
-    if (collectionTools) MediaDialog("Collections", { collectionTools = false }, wide = true) { CollectionsSettings(vm) }
-    if (importing) WidgetImportDialog(vm, { importing = false }) { message = it }
-    removing?.let { w ->
+    if (page.collectionTools) MediaDialog("Collections", { page.collectionTools = false }, wide = true) { CollectionsSettings(vm) }
+    if (page.importing) WidgetImportDialog(vm, { page.importing = false }) { page.message = it }
+    page.removing?.let { w ->
         ConfirmDestructive("Delete ${w.title}?", "This deletes the widget from Home. This can't be undone; its source (a catalog, list or filters) is not affected.",
-            { removing = null }) { vm.deleteWidget(w.id) }
+            { page.removing = null }) { vm.deleteWidget(w.id) }
     }
 }
 

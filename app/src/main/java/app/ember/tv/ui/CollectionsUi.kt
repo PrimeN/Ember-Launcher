@@ -230,7 +230,10 @@ fun FolderScreen(vm: HomeViewModel, onOpenTitle: (Meta) -> Unit) {
                 }
                 val index = tab - if (withAll) 1 else 0
                 val current = tabs.getOrNull(index)
-                val items = vm.unfinished((if (withAll && tab == 0) vm.collections.allItems else current?.items.orEmpty()).filter { search.isBlank() || it.name.contains(search.trim(), true) })
+                val source = if (withAll && tab == 0) vm.collections.allItems else current?.items.orEmpty()
+                // The same list while nothing changed, so the grid keeps its keys between recompositions.
+                val searched = remember(source, search) { if (search.isBlank()) source else source.filter { it.name.contains(search.trim(), true) } }
+                val items = vm.unfinished(searched)
                 when {
                     items.isNotEmpty() -> {
                         val all = withAll && tab == 0
@@ -277,12 +280,12 @@ fun FolderScreen(vm: HomeViewModel, onOpenTitle: (Meta) -> Unit) {
                     itemsIndexed(tabs, key = { i, t -> "$i:${t.label}" }) { i, t ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(t.label, fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg, modifier = Modifier.padding(start = 4.dp))
-                            val matches = t.items.filter { search.isBlank() || it.name.contains(search.trim(), true) }
+                            val matches = remember(t.items, search) { t.items.filter { search.isBlank() || it.name.contains(search.trim(), true) } }
                             when {
                                 // Near the end of a row, its next page loads on its own (#109).
                                 matches.isNotEmpty() -> TitleRow(matches, isSaved = { vm.isSaved(it) }, onFocused = { m ->
                                     if (vm.collections.autoPage && search.isBlank() && !t.loading && !t.end && !t.failed && nearEnd(matches.indexOf(m), matches.size, 4)) vm.collections.loadMore(i)
-                                }, onOpen = onOpenTitle)
+                                }, rowKey = "$i:${t.label}", onOpen = onOpenTitle)
                                 t.loading -> LoadingCards(wide = false)
                                 else -> Text(if (search.isNotBlank() && t.items.isNotEmpty()) "No loaded titles match this search." else t.error ?: "Nothing here.", color = Mute, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
                             }

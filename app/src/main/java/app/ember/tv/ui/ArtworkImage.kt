@@ -25,7 +25,9 @@ internal fun artworkPhase(hasModel:Boolean,loaded:Boolean,failed:Boolean)=when {
 
 /** Fixed geometry, quiet tonal fallback and no repeating shimmer or extra image download. */
 @Composable internal fun ArtworkPlaceholder(title:String?,modifier:Modifier=Modifier) {
-    Box(modifier.background(Brush.linearGradient(listOf(PanelHi,Panel)))
+    val high=PanelHi; val low=Panel
+    val fill=remember(high,low) {Brush.linearGradient(listOf(high,low))}
+    Box(modifier.background(fill)
         .then(if(title.isNullOrBlank())Modifier else Modifier.semantics {contentDescription=title}),contentAlignment=Alignment.Center) {
         Icon(Icons.Outlined.Image,null,tint=Mute.copy(alpha=.7f),modifier=Modifier.padding(TvTokens.Space.S.dp).size(24.dp))
     }

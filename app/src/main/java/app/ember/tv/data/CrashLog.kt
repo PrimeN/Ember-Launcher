@@ -85,8 +85,10 @@ object CrashLog {
     fun redact(text: String): String = text
         // Any scheme (ftp, smb, sftp, rtsp, rtmp, webdav...): keep the host, never user:password@ or the path.
         .replace(linkPattern) { m -> "${m.groupValues[1]}://${m.groupValues[2].substringAfterLast('@')}/…" }
-        .replace(Regex("""(?i)magnet:\?[^\s'"]*"""), "magnet:?…")
-        .replace(Regex("""(?i)(api[_-]?key|token|password|passwd|secret|apikey|key)=([^&\s]+)"""), "$1=…")
+        .replace(magnetPattern, "magnet:?…")
+        .replace(secretPattern, "$1=…")
+    private val magnetPattern = Regex("""(?i)magnet:\?[^\s'"]*""")
+    private val secretPattern = Regex("""(?i)(api[_-]?key|token|password|passwd|secret|apikey|key)=([^&\s]+)""")
     private val linkPattern = Regex("""([A-Za-z][A-Za-z0-9+.-]{1,15})://([^/\s?#'"]+)[^\s'"]*""")
 
     /** Recorded crashes, newest first. */

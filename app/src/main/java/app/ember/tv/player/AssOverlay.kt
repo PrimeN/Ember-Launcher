@@ -44,6 +44,8 @@ internal class AssOverlay(context: Context, script: String, output: TextOutput, 
     private var track: com.nuvio.tv.libass.AssTrack? = null
     private var render: com.nuvio.tv.libass.AssRender? = null
     private var frameSize = Size.UNKNOWN
+    /** Worker thread only: the last picture libass reported unchanged, never handed to the view. */
+    private var scratch: android.graphics.Bitmap? = null
 
     init {
         NativePlayerFiles.prepare(context.applicationContext)
@@ -79,11 +81,15 @@ internal class AssOverlay(context: Context, script: String, output: TextOutput, 
             }
             // Drawn at most at 1080p height; the cue scales it to the screen.
             val scale = minOf(1f, 1080f / size.height)
-            val bitmap = android.graphics.Bitmap.createBitmap((size.width * scale).toInt().coerceAtLeast(1),
-                (size.height * scale).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+            val w = (size.width * scale).toInt().coerceAtLeast(1)
+            val h = (size.height * scale).toInt().coerceAtLeast(1)
+            // An unchanged frame leaves its picture unused: it is cleared and drawn into next time instead of a new one.
+            val bitmap = scratch?.takeIf { it.width == w && it.height == h }?.also { it.eraseColor(android.graphics.Color.TRANSPARENT) }
+                ?: android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).also { scratch?.recycle() }
+            scratch = null
             if (scale < 1f) r.setFrameSize(bitmap.width, bitmap.height)
             val changed = r.renderFrameBitmap(timeUs / 1000L, bitmap)
-            if (changed == 0 && !resized) { bitmap.recycle(); return@useRenderer }
+            if (changed == 0 && !resized) { scratch = bitmap; return@useRenderer }
             val cues = if (changed < 0) emptyList() else listOf(
                 androidx.media3.common.text.Cue.Builder()
                     .setBitmap(bitmap)
@@ -115,6 +121,7 @@ internal class AssOverlay(context: Context, script: String, output: TextOutput, 
                 render?.release(); track?.release(); ass?.release()
             } finally {
                 render = null; track = null; ass = null
+                scratch?.recycle(); scratch = null
                 thread.quitSafely()
             }
         }

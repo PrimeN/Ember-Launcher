@@ -91,6 +91,8 @@ class ThumbnailCache(context: Context, titleKey: String, durationMs: Long) {
 
     fun getMem(bucket: Long): Bitmap? = memCache.get(bucket)
 
+    fun memCount(): Int = memCache.size()
+
     fun putMem(bucket: Long, bitmap: Bitmap) {
         memCache.put(bucket, opaque(bitmap))
     }
@@ -145,26 +147,41 @@ class ThumbnailCache(context: Context, titleKey: String, durationMs: Long) {
             val f = File(titleDir, "$bucket.jpg")
             f.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 80, out) }
             diskBuckets.add(bucket)
-            enforceBudget()
+            val known = knownTotalBytes
+            if (known < 0L) {
+                enforceBudget()
+            } else {
+                knownTotalBytes = known + f.length()
+                if (knownTotalBytes > diskBudgetBytes) enforceBudget()
+            }
             true
         }.getOrDefault(false)
     }
 
+    // The whole store's size from the last walk plus what this cache wrote since; -1 before the first walk.
+    // Saves walking every title's files after each picture; the walk runs once the sum passes the budget.
+    @Volatile private var knownTotalBytes = -1L
+
     /** IO-thread only. Evict oldest files across all title dirs until under budget. */
     private fun enforceBudget() {
-        val files = rootDir.walkTopDown().filter { it.isFile }.toMutableList()
-        var total = files.sumOf { it.length() }
-        if (total <= diskBudgetBytes) return
-        files.sortBy { it.lastModified() }
-        for (f in files) {
-            if (total <= diskBudgetBytes) break
-            val len = f.length()
-            if (f.delete()) {
-                total -= len
-                if (f.parentFile == titleDir) {
-                    f.name.removeSuffix(".jpg").toLongOrNull()?.let { diskBuckets.remove(it) }
+        val files = rootDir.walkTopDown().filter { it.isFile }
+            .map { FileStat(it, it.length(), it.lastModified()) }
+            .toMutableList()
+        var total = files.sumOf { it.length }
+        if (total > diskBudgetBytes) {
+            files.sortBy { it.lastModified }
+            for (s in files) {
+                if (total <= diskBudgetBytes) break
+                if (s.file.delete()) {
+                    total -= s.length
+                    if (s.file.parentFile == titleDir) {
+                        s.file.name.removeSuffix(".jpg").toLongOrNull()?.let { diskBuckets.remove(it) }
+                    }
                 }
             }
         }
+        knownTotalBytes = total
     }
+
+    private class FileStat(val file: File, val length: Long, val lastModified: Long)
 }

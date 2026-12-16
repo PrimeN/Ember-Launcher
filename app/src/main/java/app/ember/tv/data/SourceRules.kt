@@ -83,6 +83,9 @@ data class SourceRules(
         val MIN_SIZES = listOf(0, 1, 2, 5)
         /** Ready-made tags people often hide; any other word can be typed. */
         val SUGGESTED_WORDS = listOf("HDTS", "TS", "Dubbed", "Dual audio", "Hardcoded subs", "3D", "Upscaled", "60fps")
+        private val wordSeparators = Regex("[\\s._-]+")
+        /** Each typed word's pattern, built once: every source is checked against every word. */
+        private val wordPatterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
         private val camWord = Regex("""(?i)(?<![a-z])(cam|hdcam|camrip|telesync|hdts|tc)(?![a-z])""")
 
         fun hdrKey(hdr: String): String = when {
@@ -96,8 +99,14 @@ data class SourceRules(
             val w = word.trim()
             if (w.isEmpty()) return false
             if (group.isNotBlank() && group.equals(w, ignoreCase = true)) return true
-            val pattern = w.split(Regex("[\\s._-]+")).filter { it.isNotEmpty() }.joinToString("[\\s._-]*") { Regex.escape(it) }
-            return Regex("(?i)(?<![\\p{L}\\p{N}])$pattern(?![\\p{L}\\p{N}])").containsMatchIn(text)
+            val regex = wordPatterns[w] ?: run {
+                val pattern = w.split(wordSeparators).filter { it.isNotEmpty() }.joinToString("[\\s._-]*") { Regex.escape(it) }
+                Regex("(?i)(?<![\\p{L}\\p{N}])$pattern(?![\\p{L}\\p{N}])").also {
+                    if (wordPatterns.size >= 256) wordPatterns.clear()
+                    wordPatterns[w] = it
+                }
+            }
+            return regex.containsMatchIn(text)
         }
 
         /** Adds a typed word once, ignoring case. */

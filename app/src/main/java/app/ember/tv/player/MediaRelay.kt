@@ -76,7 +76,7 @@ internal class MediaRelay:Closeable {
     }
     private fun serve(client:Socket) {
         try {client.use {
-            val input=client.getInputStream();var count=0
+            val input=client.getInputStream().buffered();var count=0
             fun line():String {val bytes=java.io.ByteArrayOutputStream();while(true){val c=input.read();if(c<0)throw java.io.EOFException();check(++count<=8192);if(c==10)break;if(c!=13)bytes.write(c)};return bytes.toString("US-ASCII")}
             val request=line().split(' ');if(request.size!=3)return
             val headers=linkedMapOf<String,String>();while(true){val row=line();if(row.isEmpty())break;val colon=row.indexOf(':');if(colon<=0)return;val key=row.substring(0,colon).lowercase();if(headers.put(key,row.substring(colon+1).trim())!=null)return}
@@ -92,7 +92,7 @@ internal class MediaRelay:Closeable {
             // A web source answers headers and body in one upstream request, passed on as it came.
             if(source is RemoteHttpMedia) {
                 val range=headers["range"]
-                if(range!=null&&(range.length>128||!range.matches(Regex("bytes=(?:\\d+-\\d*|-\\d+)")))){status("416 Range Not Satisfiable");return}
+                if(range!=null&&(range.length>128||!range.matches(RANGE_HEADER))){status("416 Range Not Satisfiable");return}
                 val response=try {source.response(range,request[0]=="HEAD")}catch(_:Exception){status("502 Bad Gateway");return}
                 response.use {
                     val stream=it.body
@@ -100,8 +100,8 @@ internal class MediaRelay:Closeable {
                     if(stream!=null)clients+=stream
                     try {
                         val code=when(it.code){200->"200 OK";206->"206 Partial Content";416->"416 Range Not Satisfiable";else->"502 Bad Gateway"}
-                        val mime=it.mime.takeIf {value->value.matches(Regex("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+"))} ?: "application/octet-stream"
-                        val contentRange=it.contentRange?.takeIf {value->value.matches(Regex("bytes (?:\\d+-\\d+|\\*)/\\d+|bytes \\d+-\\d+/\\*"))}
+                        val mime=it.mime.takeIf {value->value.matches(MIME)} ?: "application/octet-stream"
+                        val contentRange=it.contentRange?.takeIf {value->value.matches(CONTENT_RANGE)}
                         val extra="Content-Type: $mime\r\n"+(if(it.acceptsRanges)"Accept-Ranges: bytes\r\n" else "")+(contentRange?.let {value->"Content-Range: $value\r\n"}?:"")
                         status(code,extra,it.length)
                         if(request[0]!="HEAD"&&stream!=null) {
@@ -112,7 +112,7 @@ internal class MediaRelay:Closeable {
                 }
                 return
             }
-            val mime=source.mime.takeIf {it.matches(Regex("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+"))} ?: "application/octet-stream"
+            val mime=source.mime.takeIf {it.matches(MIME)} ?: "application/octet-stream"
             if(source.length<0) {
                 if(headers["range"]!=null && headers["range"]!="bytes=0-"){status("416 Range Not Satisfiable");return}
                 if(request[0]=="HEAD"){status("200 OK","Content-Type: $mime\r\n",length=-1);return}
@@ -145,5 +145,10 @@ internal class MediaRelay:Closeable {
         pending.filterIsInstance<Socket>().forEach {runCatching {it.close()}}
         workers.shutdownNow()
         Thread({pending.filterNot {it is Socket}.forEach {runCatching {it.close()}}},"Ember media cleanup").apply {isDaemon=true;start()}
+    }
+    private companion object {
+        val RANGE_HEADER=Regex("bytes=(?:\\d+-\\d*|-\\d+)")
+        val MIME=Regex("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+")
+        val CONTENT_RANGE=Regex("bytes (?:\\d+-\\d+|\\*)/\\d+|bytes \\d+-\\d+/\\*")
     }
 }

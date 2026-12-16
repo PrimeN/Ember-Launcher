@@ -75,7 +75,8 @@ object Posters {
     fun rpdbKey(): String = ApiKeys.get("RPDB_API_KEY").ifBlank { RPDB_FREE_KEY }
 
     /** Tier from the key's prefix (t0-, t1-, ...); 0 when unknown. Tier 0 only has the default style. */
-    fun rpdbTier(key: String = rpdbKey()): Int = Regex("""^t(\d)-""").find(key)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    fun rpdbTier(key: String = rpdbKey()): Int = tierPrefix.find(key)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    private val tierPrefix = Regex("""^t(\d)-""")
 
     fun url(meta: Meta, c: PosterConfig = config): String? {
         if (!meta.isPortraitArt) return null

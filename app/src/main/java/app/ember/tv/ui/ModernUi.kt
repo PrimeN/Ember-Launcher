@@ -277,7 +277,7 @@ internal fun ModernHome(
     AppsContinueLoader(vm, appsRefresh)
     TvInputsLoader(vm)
     val listingsPermission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { appsRefresh++ }
-    val heroPosition = HeroLayout.index(blocks.map { it.key })
+    val heroPosition = remember(blocks) { HeroLayout.index(blocks.map { it.key }) }
     val heroVisible by remember(state) { derivedStateOf {
         state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let {
             HeroLayout.visibleFraction(it.offset, it.size, state.layoutInfo.viewportStartOffset, state.layoutInfo.viewportEndOffset) >= 0.75f
@@ -345,7 +345,7 @@ internal fun ModernHome(
             if (blocks.firstOrNull() !is HomeViewModel.HomeBlock.Hero) item(key = "top") { Spacer(Modifier.height(8.dp)) }
             items(blocks, key = { it.key }) { b ->
                 // Only the vertical list clears the hero; horizontal rows keep their own pivot.
-                CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides defaultBring) {
+                CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides defaultBring, LocalCardRow provides b.key) {
                 when (b) {
                     is HomeViewModel.HomeBlock.Hero -> ModernHero(hero, heroIndex, onHeroIndex, heroHeight, vm::isSaved, vm::toggleWatchlist, onOpenTitle, presented = presentedHero, rotating = interactive && LocalSceneInteractive.current && heroVisible && !state.isScrollInProgress, onFocus = {
                         onAmbient(null)
@@ -579,7 +579,9 @@ internal fun ModernHero(
 @Composable
 fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFocus: (Meta?) -> Unit = {}, onSeeAll: (() -> Unit)? = null,
     /** A Numbered row widget (#161): a rank on each card. */
-    numbered: Boolean = false, prefetchVisible: Boolean = true, onOpen: (Meta) -> Unit) {
+    numbered: Boolean = false, prefetchVisible: Boolean = true,
+    /** A stable id for this row among its page's rows, so its cards keep their own return focus. */
+    rowKey: String? = null, onOpen: (Meta) -> Unit) {
     // Six landscape cards or eight posters across the row (CardSizes), whatever the screen.
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = if (wide) 16.dp else 14.dp
@@ -590,6 +592,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible)
         // Remove from Continue Watching (or marking it watched) hands focus to the next card (#130).
         val keeper = rememberFocusKeeper(remember(uniqueItems) { uniqueItems.map { it.mediaKey() } })
+        CompositionLocalProvider(LocalCardRow provides (rowKey ?: LocalCardRow.current)) {
         LazyRow(
             state=rowState,
             modifier = Modifier.screenBleed().focusKeeperList(keeper),
@@ -608,6 +611,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
                 }
             }
             if (onSeeAll != null) item(key = "seeall") { SeeAllCard(w, if (wide) w * 9f / 16f else w * 1.5f, onSeeAll) }
+        }
         }
     }
 }

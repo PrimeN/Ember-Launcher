@@ -30,6 +30,10 @@ internal class ArtworkDiskCache(
     private val gate=Mutex()
     private val partitions=java.util.concurrent.ConcurrentHashMap<String,Long>()
     private val blocked=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // Bytes and entries on disk as of the last full scan plus later writes (guarded by [gate]); -1 = unknown.
+    // Deletes only lower the real figures, so skipping a scan while these stay under the limits is safe.
+    private var knownUsed=-1L
+    private var knownCount=0
     fun stamp(partition:String?=null)=Stamp(epoch(),generation.get(),access(),partition,partition?.let {partitions[it]} ?: 0)
     fun stampFor(identity:String)=stamp(partition(identity))
     fun current(ticket:Stamp)=ticket==stamp(ticket.partition)
@@ -39,7 +43,7 @@ internal class ArtworkDiskCache(
         blocked.add(value)
         partitions.compute(value) {_,old->(old ?: 0)+1}
         withContext(Dispatchers.IO) {gate.withLock {
-            if(safe())root.listFiles().orEmpty().filter {it.name.startsWith(prefix(value)) || it.name.matches(Regex("[a-f0-9]{64}\\.cache"))}
+            if(safe())root.listFiles().orEmpty().filter {it.name.startsWith(prefix(value)) || it.name.matches(legacyName)}
                 .forEach {check(it.delete() || !it.exists())}
             check(safe())
             blocked.remove(value)
@@ -101,15 +105,23 @@ internal class ArtworkDiskCache(
                 AtomicFile.replace(file) {temp->FileOutputStream(temp).use {it.write(stored);it.fd.sync()}}.getOrThrow()
                 if(!current(stamp)) {file.delete();return@withLock false}
                 file.setLastModified(clock())
+                if(knownUsed>=0 && knownUsed+stored.size<=limit && knownCount+1<maxEntries) {
+                    knownUsed+=stored.size;knownCount++
+                    return@withLock true
+                }
                 var used=0L
+                var keptBytes=0L
+                var kept=0
                 val files=root.listFiles().orEmpty()
                 // A killed process can leave AtomicFile's encrypted temporary file behind.
                 files.filter {it.name.startsWith(".") && it.extension=="tmp" && !Files.isSymbolicLink(it.toPath())}.forEach {it.delete()}
                 files.filter {it.isFile && !Files.isSymbolicLink(it.toPath()) && it.extension=="cache"}
                     .sortedByDescending {it.lastModified()}.forEachIndexed {index,entry->
-                        used+=entry.length()
-                        if(used>limit || index>=maxEntries)entry.delete()
+                        val length=entry.length()
+                        used+=length
+                        if(used>limit || index>=maxEntries)entry.delete() else {keptBytes+=length;kept++}
                     }
+                knownUsed=keptBytes;knownCount=kept
                 true
             } catch(cancelled:kotlinx.coroutines.CancellationException) {file.delete();throw cancelled}
             catch(_:Exception) {false}
@@ -123,5 +135,8 @@ internal class ArtworkDiskCache(
         generation.incrementAndGet() // Reject old work before waiting for a pending write.
         withContext(Dispatchers.IO) {gate.withLock {check(CacheFiles.delete(root)) {"Could not clear artwork cache."}}}
     }
-    companion object {private const val MAGIC=0x45415231}
+    companion object {
+        private const val MAGIC=0x45415231
+        private val legacyName=Regex("[a-f0-9]{64}\\.cache")
+    }
 }

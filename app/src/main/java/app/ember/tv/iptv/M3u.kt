@@ -20,8 +20,9 @@ object M3u {
      * entries and are not channels.
      */
     fun isVod(url: String): Boolean {
-        val u = url.lowercase().substringBefore('?')
-        return "/movie/" in u || "/series/" in u || u.endsWith(".mp4") || u.endsWith(".mkv") || u.endsWith(".avi")
+        val u = url.substringBefore('?')
+        return u.contains("/movie/", true) || u.contains("/series/", true) ||
+            u.endsWith(".mp4", true) || u.endsWith(".mkv", true) || u.endsWith(".avi", true)
     }
 
     /** Reads the playlist line by line, so a large one is never held in memory as a whole. */

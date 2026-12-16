@@ -74,9 +74,9 @@ data class Meta(
     /** Running time in minutes, when [runtime] says. */
     val runtimeMinutes: Int?
         get() = runtime?.let { r ->
-            val h = Regex("""(\d+)\s*h""").find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-            val m = Regex("""(\d+)\s*m""").find(r)?.groupValues?.get(1)?.toIntOrNull()
-                ?: if (h == 0) Regex("""\d+""").find(r)?.value?.toIntOrNull() else null
+            val h = runtimeHours.find(r)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val m = runtimeMinutesPart.find(r)?.groupValues?.get(1)?.toIntOrNull()
+                ?: if (h == 0) runtimeNumber.find(r)?.value?.toIntOrNull() else null
             (h * 60 + (m ?: 0)).takeIf { it > 0 }
         }
 
@@ -102,6 +102,10 @@ data class Meta(
 }
 
 @Serializable
+private val runtimeHours = Regex("""(\d+)\s*h""")
+private val runtimeMinutesPart = Regex("""(\d+)\s*m""")
+private val runtimeNumber = Regex("""\d+""")
+
 data class MetasResponse(val metas: List<Meta> = emptyList())
 
 /** One horizontal row on Home, built from one addon catalog. */

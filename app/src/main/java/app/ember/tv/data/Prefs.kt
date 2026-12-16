@@ -10,7 +10,7 @@ import kotlinx.serialization.json.Json
 class Prefs(context: Context) {
     private val application = context.applicationContext
     private val sp = context.getSharedPreferences("ember", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = sharedJson
     init { CatalogIdentity.migrateOnce(sp) }
 
     var cacheConfig: CacheConfig
@@ -23,8 +23,8 @@ class Prefs(context: Context) {
         sp.edit { putBoolean(searchKey(profile) + "enabled", enabled) }
         if (!enabled) clearRecentSearches(profile)
     }
-    fun recentSearches(profile: String): List<String> = if (!recentSearchesEnabled(profile)) emptyList() else
-        runCatching { json.decodeFromString<List<String>>(sp.getString(searchKey(profile), "[]")!!) }.getOrDefault(emptyList())
+    fun recentSearches(profile: String): List<String> = if (!recentSearchesEnabled(profile)) emptyList() else searchKey(profile).let { key ->
+        decodedOnce(key, sp.getString(key, null)) { raw -> runCatching { json.decodeFromString<List<String>>(raw ?: "[]") }.getOrDefault(emptyList()) } }
     fun recordRecentSearch(profile: String, query: String) {
         if (recentSearchesEnabled(profile)) sp.edit { putString(searchKey(profile),
             json.encodeToString(RecentSearches.updated(recentSearches(profile), query))) }
@@ -324,6 +324,10 @@ class Prefs(context: Context) {
         get() = sp.read(PreferenceKeys.WATCHLIST_FILTER) ?: "all"
         set(v) = sp.edit { putString(PreferenceKeys.WATCHLIST_FILTER.name, v) }
     /** #582 */
+    /** Wrong PIN tries and when their lockout ends (wall clock), kept across restarts and out of backups. */
+    internal var pinLockout: Pair<Int, Long>
+        get() = application.getSharedPreferences("pinLockout", Context.MODE_PRIVATE).let { it.getInt("fails", 0) to it.getLong("until", 0L) }
+        set(v) = application.getSharedPreferences("pinLockout", Context.MODE_PRIVATE).edit { putInt("fails", v.first); putLong("until", v.second) }
     var pinGrace: Int
         get() = sp.read(PreferenceKeys.PIN_GRACE)
         set(v) = sp.edit { putInt(PreferenceKeys.PIN_GRACE.name, v) }
@@ -861,6 +865,8 @@ class Prefs(context: Context) {
          * The decoded values are read-only data; callers copy before changing them.
          */
         private val decoded = java.util.concurrent.ConcurrentHashMap<String, Pair<String?, Any?>>()
+        /** One decoder for every Prefs instance; building a Json per instance repeats its setup. */
+        private val sharedJson = Json { ignoreUnknownKeys = true }
         @Suppress("UNCHECKED_CAST")
         private fun <T> decodedOnce(slot: String, raw: String?, decode: (String?) -> T): T {
             decoded[slot]?.let { (text, value) -> if (text == raw) return value as T }

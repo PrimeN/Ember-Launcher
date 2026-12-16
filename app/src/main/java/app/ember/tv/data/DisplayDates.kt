@@ -74,5 +74,6 @@ object DisplayDates {
     }
 
     /** The year of a full release date, so a line that shows the date does not repeat the year. */
-    fun releaseYear(text: String?): String? = text?.trim()?.let { Regex("""^(\d{4})-\d{2}-\d{2}""").find(it)?.groupValues?.get(1) }
+    fun releaseYear(text: String?): String? = text?.trim()?.let { fullDate.find(it)?.groupValues?.get(1) }
+    private val fullDate = Regex("""^(\d{4})-\d{2}-\d{2}""")
 }

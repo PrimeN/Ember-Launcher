@@ -205,6 +205,7 @@ internal fun HomeViewModel.addAddon(link: String, everyone: Boolean = false): St
     catalogs.addonAdded(url)
     discover.reset()
     refreshRows()
+    app.ember.tv.data.PlainHttp.warning(url)?.let { notice = "Addon added. $it" }
     return null
 }
 

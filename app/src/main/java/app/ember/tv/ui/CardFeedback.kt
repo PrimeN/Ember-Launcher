@@ -35,9 +35,15 @@ internal object AppGlowCache {
     fun sample(bitmap:android.graphics.Bitmap):androidx.compose.ui.graphics.Color {
         val colour=runCatching {
             val source=if(bitmap.config==android.graphics.Bitmap.Config.HARDWARE)bitmap.copy(android.graphics.Bitmap.Config.ARGB_8888,false) else bitmap
+            // The copy and the sample are this call's own; the app's bitmap stays on screen.
             val small=android.graphics.Bitmap.createScaledBitmap(source,32,32,true)
-            val pixels=IntArray(1024);small.getPixels(pixels,0,32,0,0,32,32)
-            app.ember.tv.data.TilePalette.color(pixels)?.let {androidx.compose.ui.graphics.Color(it)}
+            try {
+                val pixels=IntArray(1024);small.getPixels(pixels,0,32,0,0,32,32)
+                app.ember.tv.data.TilePalette.color(pixels)?.let {androidx.compose.ui.graphics.Color(it)}
+            } finally {
+                if(small!==bitmap)small.recycle()
+                if(source!==bitmap && source!==small)source.recycle()
+            }
         }.getOrNull() ?: androidx.compose.ui.graphics.Color.Unspecified
         colours.put(bitmap,colour)
         return colour

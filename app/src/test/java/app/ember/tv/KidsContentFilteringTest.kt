@@ -126,16 +126,18 @@ class KidsContentFilteringTest {
         prefs.profiles=listOf(child.copy(lockedGenre=null,maxTvRating=null))
         state.setPin(null);assertFalse(state.pinSet)
     }
-    @Test fun restoringAnUnprotectedContentLockIsRejectedBeforeChangingSavedData() {
+    @Test fun aBackupWithoutThePinRestoresWithItsLocksOff() {
         val from=PersistenceContext(temp.newFolder());Prefs(from).profiles=listOf(child)
         try {BackupPersistence(from,FixtureSecrets()).snapshot();fail("Unprotected lock exported")}
         catch(_:Backup.BackupException) { }
         Prefs(from).pinHash="fixture-hash"
         val valid=BackupPersistence(from,FixtureSecrets()).snapshot()
         val payload=JsonObject(valid+("prefs.ember" to JsonObject((valid.getValue("prefs.ember") as JsonObject)-"pinHash")))
-        val to=PersistenceContext(temp.newFolder());Prefs(to).theme="day"
-        try {BackupPersistence(to,FixtureSecrets()).restore(payload);fail("Unprotected lock restored")}
-        catch(_:Backup.BackupException) {assertEquals("day",Prefs(to).theme)}
+        assertFalse("pinHash" in (Backup.withoutPin(valid).getValue("prefs.ember") as JsonObject))
+        val to=PersistenceContext(temp.newFolder())
+        BackupPersistence(to,FixtureSecrets()).restore(payload)
+        val restored=Prefs(to).profiles.single()
+        assertTrue(restored.kids);assertFalse(KidsContentPolicy.restricted(restored))
     }
     @Test fun addonAgeFieldsAreSeparateFromImdbReviewScores() {
         assertEquals("TV-14",addonAgeRating(document("""{"contentRating":"TV-14","imdbRating":"8.8"}""")))

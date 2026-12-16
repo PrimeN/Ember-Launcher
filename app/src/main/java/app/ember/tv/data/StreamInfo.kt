@@ -393,6 +393,7 @@ object StreamInfoParser {
 
     private val seRe = Regex("""(?<![A-Za-z0-9])S(\d{1,2})[ .\-_]?E(\d{1,3})(?:[ .\-_]?-?E?(\d{1,3}))?""", RegexOption.IGNORE_CASE)
     private val seasonOnly = Regex("""(?<![A-Za-z0-9])S(\d{1,2})(?![0-9E])""", RegexOption.IGNORE_CASE)
+    private val dotsAndUnderscores = Regex("""[._]""")
     private val yearRe = Regex("""(?<![0-9])(19[2-9]\d|20[0-4]\d)(?![0-9])""")
     private val sizeRe = Regex("""(\d+(?:[.,]\d+)?)\s?(TB|GB|MB|KB)(?![A-Za-z])""", RegexOption.IGNORE_CASE)
     private val seedersRe = Regex("""[👤👥]\s*(\d+)""")
@@ -427,7 +428,7 @@ object StreamInfoParser {
         val cut = listOfNotNull(yearRe.find(base)?.range?.first, seRe.find(base)?.range?.first, seasonOnly.find(base)?.range?.first,
             resolutions.mapNotNull { it.second.find(base)?.range?.first }.minOrNull())
             .filter { it > 0 }.minOrNull() ?: return null
-        return base.substring(0, cut).replace(Regex("""[._]"""), " ").trim(' ', '-', '(', '[').trim().takeIf { it.length > 1 }
+        return base.substring(0, cut).replace(dotsAndUnderscores, " ").trim(' ', '-', '(', '[').trim().takeIf { it.length > 1 }
     }
 
     private fun sizeFromText(t: String): Long? {

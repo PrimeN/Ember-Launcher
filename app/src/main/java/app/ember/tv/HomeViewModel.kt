@@ -199,7 +199,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // view model is built. Everything that uses the list runs after that step.
     var addons by mutableStateOf<List<String>>(emptyList()); internal set
     var pausedAddons by mutableStateOf(prefs.pausedAddons); internal set
-    val activeAddons: List<String> get() = addons.filter { AddonAccess.key(it) !in pausedAddons }
+    val activeAddons: List<String> by derivedStateOf { addons.filter { AddonAccess.key(it) !in pausedAddons } }
     init { AddonAccess.paused = pausedAddons }
     fun addonAvailable(url: String) = AddonAccess.key(url) !in pausedAddons
     /** The banner is a Home section (Settings > Home layout). */
@@ -361,10 +361,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val servers = MediaServers(app)
     val serverBrowser = ServerBrowserState(app, servers, viewModelScope)
     var serverRows by mutableStateOf<List<CatalogRow>>(emptyList()); internal set
-    val serverSections get() = app.ember.tv.data.ServerPresentation.sections(serverRows.map { row ->
-        val list = if (row.inProgress) "continue" else if (row.catalogKey?.endsWith(":watchlist") == true) "watchlist" else null
-        if (list == null) row else row.copy(items = row.items.filterNot { LocalLibrary.isListHidden(list, it) })
-    }, serverLibraries)
+    val serverSections: List<app.ember.tv.data.ServerSection> by derivedStateOf { LocalLibrary.version
+        app.ember.tv.data.ServerPresentation.sections(serverRows.map { row ->
+            val list = if (row.inProgress) "continue" else if (row.catalogKey?.endsWith(":watchlist") == true) "watchlist" else null
+            if (list == null) row else row.copy(items = row.items.filterNot { LocalLibrary.isListHidden(list, it) })
+        }, serverLibraries)
+    }
     val serverHeroItems get() = app.ember.tv.data.ServerPresentation.hero(serverSections,look.serverSectionsOff,look.serverHeroSource)
     var serverAccounts by mutableStateOf(servers.accounts.servers()); internal set
     var plexConnected by mutableStateOf(servers.plex.connected); internal set
@@ -541,7 +543,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         restoreLiveDefault = { restoreLiveDefault },
         requestParallelism = { if (lowPowerDevice()) 2 else 4 },
     ).apply {filterItems=::filterKidsItems}
-    val rows: List<CatalogRow> get() = if(!KidsContentPolicy.restricted(profile))catalogs.rows else catalogs.rows.mapNotNull {row->row.copy(items=row.items.filter(::contentAllowed)).takeIf {it.items.isNotEmpty()}}
+    val rows: List<CatalogRow> by derivedStateOf { if(!KidsContentPolicy.restricted(profile))catalogs.rows else catalogs.rows.mapNotNull {row->row.copy(items=row.items.filter(::contentAllowed)).takeIf {it.items.isNotEmpty()}} }
     val liveRows: List<CatalogRow> get() = if(!liveAllowed)emptyList() else catalogs.liveRows
     val status: String? get() = catalogs.status
     val addonInfo: Map<String, AddonInfo> get() = catalogs.addonInfo

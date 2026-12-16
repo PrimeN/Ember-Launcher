@@ -186,7 +186,7 @@ class SubtitleController(
     }
 
     private fun autoSelect() {
-        if (!searched || !ready || chosenOff) return
+        if (!searched || !ready || chosenOff || autoSelection.settled) return
         val p=player() ?: return
         val first=choice?.language ?: Subtitles.wanted(config).firstOrNull() ?: return
         val audio=p.audioFormat?.language?.let(Subtitles::normalise)

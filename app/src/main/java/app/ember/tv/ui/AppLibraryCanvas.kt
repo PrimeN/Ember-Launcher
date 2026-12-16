@@ -74,10 +74,11 @@ internal fun AppLibraryCanvas(permitted: List<AppEntry>, hidden: Set<String>, pr
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                             val columns = LocalRenderOptions.current.columns(maxWidth.value, LocalDensity.current.fontScale)
                             // #456: apps move in place only in your own order; sorted or searched, Move opens the mover.
-                            val moveScope = remember(apps, columns, sort, query) {
-                                if (sort == AppLibrarySort.CUSTOM && query.isBlank()) AppMoveScope(apps.map { it.pkg }, columns) else null }
+                            val packages = remember(apps) { apps.map { it.pkg } }
+                            val moveScope = remember(packages, columns, sort, query) {
+                                if (sort == AppLibrarySort.CUSTOM && query.isBlank()) AppMoveScope(packages, columns) else null }
                             val grid = rememberLazyGridState()
-                            val moving = appMovingIndex(apps.map { it.pkg })
+                            val moving = appMovingIndex(packages)
                             LaunchedEffect(moving) { moving?.let { i -> if (grid.layoutInfo.visibleItemsInfo.none { it.index == i }) grid.scrollToItem(i) } }
                             CompositionLocalProvider(LocalAppMoveScope provides moveScope) {
                             LazyVerticalGrid(GridCells.Fixed(columns), state = grid, modifier = Modifier.fillMaxSize().testTag("app_library_grid")

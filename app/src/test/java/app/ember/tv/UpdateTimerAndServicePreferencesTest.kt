@@ -134,6 +134,15 @@ class UpdateTimerAndServicePreferencesTest {
         elapsed += 999; assertEquals(0L, state.pinWait); assertTrue(state.enterPin("1234")); assertEquals(1, opened)
     }
 
+    @Test fun pinLockoutSurvivesARestart() {
+        val p = prefs(); val first = PinState(p) {}
+        first.setPin("1234"); repeat(5) { first.enterPin("0000") }
+        val restarted = PinState(p) {}
+        assertTrue(restarted.pinWait in 59L..60L); assertFalse(restarted.enterPin("1234"))
+        p.pinLockout = 0 to 0L
+        assertTrue(PinState(p) {}.enterPin("1234")); assertEquals(0 to 0L, p.pinLockout)
+    }
+
     @Test fun repeatedPinFailureExtendsLockoutAndCorrectPinClearsTheFailureCount() {
         val state = PinState(prefs()) {}; var elapsed = 100_000L
         state.nowMillis = { elapsed }; state.setPin("1234")

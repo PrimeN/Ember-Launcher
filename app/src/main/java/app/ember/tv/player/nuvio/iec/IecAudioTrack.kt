@@ -572,14 +572,20 @@ internal class PlatformIecAudioTrackFactory : IecAudioTrackFactory {
             }
         }
 
-        private fun dolbyMatEncoding(): Int? {
-            if (Build.VERSION.SDK_INT < 31) return null
-            return try {
-                AudioFormat::class.java.getField("ENCODING_DOLBY_MAT").getInt(null)
-            } catch (_: Exception) {
+        // Looked up once: format-support checks ask for it on every track selection.
+        private val dolbyMatEncodingValue: Int? by lazy {
+            if (Build.VERSION.SDK_INT < 31) {
                 null
+            } else {
+                try {
+                    AudioFormat::class.java.getField("ENCODING_DOLBY_MAT").getInt(null)
+                } catch (_: Exception) {
+                    null
+                }
             }
         }
+
+        private fun dolbyMatEncoding(): Int? = dolbyMatEncodingValue
     }
 }
 

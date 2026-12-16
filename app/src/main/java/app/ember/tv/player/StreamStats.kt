@@ -261,13 +261,21 @@ internal object StreamStatsFormat {
 
     /** The warmest readable thermal zone that names the SoC, in °C; null where Android hides them. */
     fun chipTemperature(): Float? = runCatching {
-        File("/sys/class/thermal").listFiles { f -> f.name.startsWith("thermal_zone") }.orEmpty().mapNotNull { zone ->
-            val type = runCatching { File(zone, "type").readText().trim().lowercase() }.getOrNull() ?: return@mapNotNull null
-            if (listOf("cpu", "soc", "tsens", "mtktscpu", "a73", "a53", "little", "big", "core").none { it in type }) return@mapNotNull null
+        chipZones.mapNotNull { zone ->
             val raw = runCatching { File(zone, "temp").readText().trim().toFloat() }.getOrNull() ?: return@mapNotNull null
             (if (raw > 1000) raw / 1000f else raw).takeIf { it in 1f..150f }
         }.maxOrNull()
     }.getOrNull()
+
+    /** The thermal zones that name the SoC; their names don't change, so they are looked up once. */
+    private val chipZones: List<File> by lazy {
+        runCatching {
+            File("/sys/class/thermal").listFiles { f -> f.name.startsWith("thermal_zone") }.orEmpty().filter { zone ->
+                val type = runCatching { File(zone, "type").readText().trim().lowercase() }.getOrNull() ?: return@filter false
+                listOf("cpu", "soc", "tsens", "mtktscpu", "a73", "a53", "little", "big", "core").any { it in type }
+            }
+        }.getOrDefault(emptyList())
+    }
 
     /** "2.40 GHz · cap 2.40 GHz": cpu0's current clock and the highest it may run now. */
     fun cpuClock(): Pair<String, Boolean>? = runCatching {

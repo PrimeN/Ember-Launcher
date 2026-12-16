@@ -26,7 +26,8 @@ internal object WatchedKeys {
             identity?.tmdb?.let {"$kind:t:$it"},ref?.let {"$kind:r:${opaque(it)}"},
             meta.id.takeIf(String::isNotBlank)?.let {"$kind:p:${opaque(it)}"}).distinct()
     }
-    fun keys(meta:Meta)=bases(meta).map {base->if(meta.season!=null && meta.episode!=null)"$base@${meta.season}.${meta.episode}" else base}
+    fun keys(meta:Meta)=keys(meta,bases(meta))
+    fun keys(meta:Meta,bases:List<String>)=bases.map {base->if(meta.season!=null && meta.episode!=null)"$base@${meta.season}.${meta.episode}" else base}
     fun episode(show:Meta,ep:Episode)=show.copy(season=ep.season,episode=ep.episode,
         serverRef=ep.serverRef ?: show.serverRef,serverSeriesRef=ep.serverSeriesRef ?: show.serverSeriesRef ?: show.serverRef,
         progress=ep.progress,watched=ep.watched ?: show.watched?.takeIf {it})
@@ -39,26 +40,29 @@ internal data class WatchedIndex(val yes:Set<String> = emptySet(),val no:Set<Str
         if (keys.any { it in yes }) return true
         return null
     }
-    fun explicitStatus(meta:Meta):Boolean? {
+    fun explicitStatus(meta:Meta):Boolean? = explicitStatus(meta,WatchedKeys.bases(meta))
+    private fun explicitStatus(meta:Meta,bases:List<String>):Boolean? {
         if(meta.season!=null && meta.episode!=null) {
-            val (verified, opaque) = WatchedKeys.bases(meta).partition { !it.startsWith("s:p:") && !it.startsWith("m:p:") }
+            val (verified, opaque) = bases.partition { !it.startsWith("s:p:") && !it.startsWith("m:p:") }
             fun episodeKeys(bases: List<String>) = bases.map { "$it@${meta.season}.${meta.episode}" }
             // Resolve episode choices across every verified alias before whole-show fallback.
             // An older opaque provider mark must not reverse a later server/public show action.
             return explicit(episodeKeys(verified)) ?: explicit(verified)
                 ?: explicit(episodeKeys(opaque)) ?: explicit(opaque)
-        } else explicit(WatchedKeys.keys(meta))?.let {return it}
+        } else explicit(WatchedKeys.keys(meta,bases))?.let {return it}
         return null
     }
     /** [remote]: what your trackers say you watched (#83). Your own marks on this TV come first. */
     fun watched(meta:Meta,remote:Set<String> = emptySet()):Boolean {
-        if(meta.type!="movie" && meta.season==null && meta.episode==null && WatchedKeys.bases(meta).any {it in incompleteShows})return false
-        return explicitStatus(meta) ?: remoteStatus(meta,remote) ?: meta.watched ?: (meta.progress?.let {it.isFinite() && it>=FINISHED_AT && (meta.type=="movie" || meta.season!=null && meta.episode!=null)}==true)
+        // The aliases are worked out once: this runs for every card on screen.
+        val bases=WatchedKeys.bases(meta)
+        if(meta.type!="movie" && meta.season==null && meta.episode==null && bases.any {it in incompleteShows})return false
+        return explicitStatus(meta,bases) ?: remoteStatus(meta,remote,bases) ?: meta.watched ?: (meta.progress?.let {it.isFinite() && it>=FINISHED_AT && (meta.type=="movie" || meta.season!=null && meta.episode!=null)}==true)
     }
     /** Tracker keys use IMDb and TMDB ids only, so only those aliases are checked. */
-    private fun remoteStatus(meta:Meta,remote:Set<String>):Boolean? {
+    private fun remoteStatus(meta:Meta,remote:Set<String>,bases:List<String>):Boolean? {
         if(remote.isEmpty())return null
-        return if(WatchedKeys.keys(meta).any {(it.contains(":i:") || it.contains(":t:")) && it in remote})true else null
+        return if(WatchedKeys.keys(meta,bases).any {(it.contains(":i:") || it.contains(":t:")) && it in remote})true else null
     }
     fun changed(meta:Meta,value:Boolean):WatchedIndex {
         val keys=WatchedKeys.keys(meta).toSet()

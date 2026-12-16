@@ -259,6 +259,7 @@ object Badges {
 
     /** Only whole markers, so zero-width joiners inside emoji are left alone. */
     private val MARKERS = Regex("\\u2063[\\u200b\\u200d]*\\u2063")
+    private val imaxEnhanced = Regex("imax[ ._-]?enhanced")
 
     // ---- compatible formatter marker encoding ----
 
@@ -294,7 +295,7 @@ object Badges {
         if (has(v, "HDR")) append(code("0010000"))
         if (has(v, "IMAX")) append(code("0010100"))
         val file = i.filename.orEmpty().lowercase()
-        if (Regex("imax[ ._-]?enhanced").containsMatchIn(file)) append(code("0010101"))
+        if (imaxEnhanced.containsMatchIn(file)) append(code("0010101"))
         if (has(v, "DV")) append(code("0010011"))
         if (has(a, "Atmos")) append(code("0010110"))
         if (has(a, "TrueHD")) append(code("0010111"))

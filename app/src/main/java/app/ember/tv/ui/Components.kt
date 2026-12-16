@@ -146,7 +146,8 @@ fun Focusable(
     val cap = FocusEdge.cap(widthPx, edgePx)
     val cardScale=minOf(render.cardFocusScale(focusedScale,style,reduceFeedback), cap)
     val content = Fg
-    val shape = RoundedCornerShape((if(isEmberX && radius==TvTokens.Shape.Card)EmberXLayout.Radius else radius).dp)
+    val cornerDp = if(isEmberX && radius==TvTokens.Shape.Card)EmberXLayout.Radius else radius
+    val shape = remember(cornerDp) { RoundedCornerShape(cornerDp.dp) }
     Surface(
         enabled = enabled,
         onClick = onClick,
@@ -188,7 +189,7 @@ fun Focusable(
         } else ClickableSurfaceDefaults.glow(),
     ) {
         // #759: the glint, when one is chosen, over the focused item only.
-        val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { (if(isEmberX && radius==TvTokens.Shape.Card)EmberXLayout.Radius else radius).dp.toPx() }
+        val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }
         androidx.compose.foundation.layout.Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) { content() }
     }
 }
@@ -363,15 +364,26 @@ fun AppTile(app: AppEntry, modifier: Modifier = Modifier, dim: Boolean = false, 
     }
 }
 
+/**
+ * The row a title card sits in, provided by row containers. The same title can sit in two rows, so a
+ * card's return-focus key is its row and its title; without a row, cards keep positional keys.
+ */
+internal val LocalCardRow = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
+
+/** A title card's stable return-focus key within its row, or null outside a keyed row. */
+@Composable
+internal fun cardFocusKey(mediaKey: String): String? = LocalCardRow.current?.let { "title:$it/$mediaKey" }
+
 @Composable
 fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 150.dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val actions = LocalTitleActions.current
     // Square and landscape art keep their shape instead of being cropped to a portrait poster (#72).
     @Suppress("NAME_SHADOWING") val width = width * meta.cardWidthScale
     val backdrop = rememberMediaFocus(meta)
+    val mediaKey = meta.mediaKey()
     Column(modifier = Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Focusable(onClick = onClick, onLongClick = onLongClick ?: actions?.let { action -> { action(meta) } }, modifier = Modifier.restoreFocus(meta.mediaKey()).mediaSemantics(meta, saved).focusBackdrop(backdrop),card=true,
-            tintArt = backdrop.image?.key ?: meta.poster ?: meta.background, displayedArt = backdrop.image?.drawable) {
+        Focusable(onClick = onClick, onLongClick = onLongClick ?: actions?.let { action -> { action(meta) } }, modifier = Modifier.restoreFocus(mediaKey).mediaSemantics(meta, saved).focusBackdrop(backdrop),card=true,
+            tintArt = backdrop.image?.key ?: meta.poster ?: meta.background, displayedArt = backdrop.image?.drawable, focusKey = cardFocusKey(mediaKey)) {
             // #426: a watched title in a dimmed Home row.
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {
@@ -405,12 +417,15 @@ fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 1
 }
 
 @Composable
-fun TitleRow(items: List<Meta>, isSaved: (Meta) -> Boolean, onSeeAll: (() -> Unit)? = null, onFocused: ((Meta)->Unit)? = null, onOpen: (Meta) -> Unit) {
+fun TitleRow(items: List<Meta>, isSaved: (Meta) -> Boolean, onSeeAll: (() -> Unit)? = null, onFocused: ((Meta)->Unit)? = null,
+    /** A stable id for this row among its page's rows, so its cards keep their own return focus. */
+    rowKey: String? = null, onOpen: (Meta) -> Unit) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     val w = CardSizes.width(maxWidth, CardSizes.POSTER, 14.dp, 6.dp)
     // Catalogs sometimes list the same title twice; duplicate keys would crash the row.
     val unique = remember(items) { items.distinctBy { it.mediaKey() } }
     val keeper = rememberFocusKeeper(remember(unique) { unique.map { it.mediaKey() } })
+    androidx.compose.runtime.CompositionLocalProvider(LocalCardRow provides (rowKey ?: LocalCardRow.current)) {
     LazyRow(
         modifier = Modifier.focusKeeperList(keeper),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -420,6 +435,7 @@ fun TitleRow(items: List<Meta>, isSaved: (Meta) -> Boolean, onSeeAll: (() -> Uni
             Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index).onFocusChanged {if(it.hasFocus)onFocused?.invoke(m)}) {TitleCard(m, isSaved(m), width = w) { onOpen(m) }}
         }
         if (onSeeAll != null) item(key = "seeall") { SeeAllCard(w, w * 1.5f, onSeeAll) }
+    }
     }
     }
 }

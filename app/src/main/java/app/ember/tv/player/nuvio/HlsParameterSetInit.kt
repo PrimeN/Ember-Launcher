@@ -40,6 +40,7 @@ internal object HlsParameterSetInit {
     private const val SYNC_CHECK_PACKETS = 3
 
     private val START_CODE = byteArrayOf(0, 0, 0, 1)
+    private val FIRST_EXTINF = Regex("(?m)^#EXTINF")
 
     /**
      * What the start of a segment holds. [sps] and [pps] are the parameter sets seen before the
@@ -106,7 +107,7 @@ internal object HlsParameterSetInit {
 
     /** Puts an EXT-X-MAP for [initUri] in front of the first segment. */
     fun insertInitSegment(playlist: String, initUri: String): String? {
-        val firstSegment = Regex("(?m)^#EXTINF").find(playlist)?.range?.first ?: return null
+        val firstSegment = FIRST_EXTINF.find(playlist)?.range?.first ?: return null
         return playlist.substring(0, firstSegment) +
             "#EXT-X-MAP:URI=\"$initUri\"\n" +
             playlist.substring(firstSegment)

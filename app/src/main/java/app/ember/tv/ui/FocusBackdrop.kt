@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -197,17 +198,18 @@ private object FocusColors {
     if (tile == null) return
     if (mode == FocusBackground.GLOW || (glow && mode == FocusBackground.OFF)) { if (!glow) SearchBackdrop(); return }
     val render = LocalRenderOptions.current
-    val tint by animateColorAsState(color?.let(::Color) ?: base,
+    val tint = animateColorAsState(color?.let(::Color) ?: base,
         tween(render.animationMillis(if (render.lowPower) 0 else 240, LocalReduceMotion.current)), label = "tileColor")
+    val strength = if (Ui.isDay) .22f else .55f
     Box(Modifier.fillMaxSize().background(base)) {
-        // A gradient is cheaper than another large image or a full-screen blur.
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(lerp(base, tint, if (Ui.isDay) .22f else .55f), base), radius = 1800f)))
+        // A gradient is cheaper than another large image or a full-screen blur. The colour change only redraws.
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(lerp(base, tint.value, strength), base), radius = 1800f)) })
         if (mode == FocusBackground.ARTWORK) artwork?.let { selected ->
             FocusArtworkBackdrop(selected, image.takeIf { selected == tile })
         }
         // Join the page at its bottom edge without spreading a white veil over the artwork.
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Transparent,.70f to Color.Transparent,.88f to base.copy(alpha=.24f),1f to base)))
+        val join = remember(base) { Brush.verticalGradient(0f to Color.Transparent,.70f to Color.Transparent,.88f to base.copy(alpha=.24f),1f to base) }
+        Box(Modifier.fillMaxSize().background(join))
     }
 }
 

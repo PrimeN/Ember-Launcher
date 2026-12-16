@@ -319,7 +319,7 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
                                 }
                             } else if(activeChoice.kind=="addons" && !searching) {
                                 LazyColumn(Modifier.fillMaxWidth().weight(1f).focusRequester(bodyFocus).focusGroup(),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-                                    items(vm.liveRows,key={it.catalogKey ?: it.addonName+it.title}) {row->Section(row.displayTitle,row.addonName.takeIf {vm.look.rowAddonLabels}) {TitleRow(row.items,vm::isSaved,onOpen=onOpen)}}
+                                    items(vm.liveRows,key={it.catalogKey ?: it.addonName+it.title}) {row->Section(row.displayTitle,row.addonName.takeIf {vm.look.rowAddonLabels}) {TitleRow(row.items,vm::isSaved,rowKey=row.catalogKey ?: row.addonName+row.title,onOpen=onOpen)}}
                                 }
                             } else if(view=="grid") {
                                 Box(Modifier.weight(1f).fillMaxWidth().onFocusChanged {if(it.hasFocus)guideEngaged=true}) {

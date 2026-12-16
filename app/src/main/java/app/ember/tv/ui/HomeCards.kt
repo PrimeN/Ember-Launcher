@@ -178,17 +178,19 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
     var focused by remember { mutableStateOf(false) }
     val height = width * 9f / 16f
     val small = width < 200.dp
+    val mediaKey = meta.mediaKey()
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Focusable(
             onClick = onClick,
             onLongClick = actions?.let { action -> { action(meta) } },
-            modifier = Modifier.width(width).height(height).restoreFocus(meta.mediaKey()).mediaSemantics(meta, saved).focusBackdrop(backdrop).onFocusChanged {
+            modifier = Modifier.width(width).height(height).restoreFocus(mediaKey).mediaSemantics(meta, saved).focusBackdrop(backdrop).onFocusChanged {
                 focused = it.isFocused || it.hasFocus
                 if (focused) onFocus()
             },
             container = PanelHi,card=true,
             tintArt = backdrop.image?.key ?: meta.background ?: meta.poster,
             displayedArt = backdrop.image?.drawable,
+            focusKey = cardFocusKey(mediaKey),
         ) {
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.fillMaxSize().clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {
@@ -227,6 +229,7 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
 @Composable
 fun AppBanner(app: AppEntry, dim: Boolean = false, onClick: () -> Unit, onLongClick: () -> Unit, onFocus: () -> Unit = {}, width: androidx.compose.ui.unit.Dp = 196.dp) {
     val bitmap=rememberAppArtwork(app, width = width)
+    val image=remember(bitmap){bitmap?.asImageBitmap()}
     val backdrop = rememberAppFocus(app, bitmap)
     Focusable(
         onClick = onClick,
@@ -236,7 +239,7 @@ fun AppBanner(app: AppEntry, dim: Boolean = false, onClick: () -> Unit, onLongCl
         },
         container = PanelHi,card=true,glowColor=rememberAppGlow(bitmap),
     ) {
-        if(bitmap!=null)Image(bitmap.asImageBitmap(),
+        if(image!=null)Image(image,
             contentDescription = app.label + if (dim) " (hidden)" else "",
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             alpha = if (dim) 0.4f else 1f)
@@ -251,8 +254,9 @@ fun AppBanner(app: AppEntry, dim: Boolean = false, onClick: () -> Unit, onLongCl
 fun AppCircle(app: AppEntry, onClick: () -> Unit, onLongClick: () -> Unit, onFocus: () -> Unit = {}, width: androidx.compose.ui.unit.Dp = 112.dp,
     /** #211: a rounded square instead of a circle. */
     square: Boolean = false) {
-    val clip = if (square) RoundedCornerShape(AppShapes.squareRadius(width.value).dp) else CircleShape
+    val clip = remember(square, width) { if (square) RoundedCornerShape(AppShapes.squareRadius(width.value).dp) else CircleShape }
     val bitmap=rememberAppArtwork(app, circle = true, width = width)
+    val image=remember(bitmap){bitmap?.asImageBitmap()}
     val backdrop = rememberAppFocus(app, bitmap, kind = "circle")
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(width).zIndex(if (focused) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,7 +272,7 @@ fun AppCircle(app: AppEntry, onClick: () -> Unit, onLongClick: () -> Unit, onFoc
             focusedScale = TvTokens.Focus.Round,
             card=true,glowColor=rememberAppGlow(bitmap),
         ) {
-            if(bitmap!=null)Image(bitmap.asImageBitmap(), contentDescription = app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(clip))
+            if(image!=null)Image(image, contentDescription = app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(clip))
             else ArtworkPlaceholder(app.label,Modifier.fillMaxSize())
         }
         if (tileLabelShown(TileLabels.APPS)) Text(
@@ -375,11 +379,12 @@ fun AppsGrid(
         val perRow = (apps.size + rows - 1) / rows
         // #456: an app being moved here steps along the row, and up or down between the two rows.
         val moveScope = remember(apps, rows, perRow) { AppMoveScope(apps.map { it.pkg }, if (rows > 1) perRow else 0) }
+        val lines = remember(apps, perRow) { apps.chunked(perRow.coerceAtLeast(1)).map { line -> line to line.map { it.pkg } } }
         CompositionLocalProvider(LocalAppMoveScope provides moveScope) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            apps.chunked(perRow.coerceAtLeast(1)).forEach { line ->
+            lines.forEach { (line, packages) ->
                 val row = androidx.compose.foundation.lazy.rememberLazyListState()
-                val moving = appMovingIndex(line.map { it.pkg })
+                val moving = appMovingIndex(packages)
                 LaunchedEffect(moving) { moving?.let { i -> if (row.layoutInfo.visibleItemsInfo.none { it.index == i }) row.scrollToItem(i) } }
                 androidx.compose.foundation.lazy.LazyRow(
                     modifier = Modifier.screenBleed(),

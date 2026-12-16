@@ -81,7 +81,7 @@ internal object FrostCache {
                     // The identity represents the exact pixels passed to the blur algorithm.
                     val diskKey = if (ticket != null) {
                         val bytes = java.nio.ByteBuffer.allocate(pixels.size * 4 + 8).putInt(size.first).putInt(size.second)
-                        pixels.forEach(bytes::putInt)
+                        bytes.asIntBuffer().put(pixels)
                         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes.array()).toHex()
                         "frost-v1:$realm:$radius:$digest"
                     } else null

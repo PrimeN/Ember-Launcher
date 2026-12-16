@@ -25,7 +25,8 @@ data class SyncItem(
     /** Anime numbering differs between services, so anime stays out of cross-tracker sync. */
     val anime: Boolean = false,
 ) {
-    val keys: List<String> get() = watchedKeys(movie, imdb, tmdb, season, episode)
+    /** Computed once: indexes look these up many times per sync round. */
+    val keys: List<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { watchedKeys(movie, imdb, tmdb, season, episode) }
     val isEpisode: Boolean get() = !movie && season != null && episode != null
     val hasIds: Boolean get() = keys.isNotEmpty()
     fun ref() = TitleRef(if (movie) Kind.MOVIE else Kind.SHOW, tmdb, imdb, "", null)
@@ -58,7 +59,8 @@ enum class SyncCategory { WATCHED, WATCHLIST, RATINGS }
 /** Finds items by any of their ids. */
 internal class SyncIndex(items: Collection<SyncItem>) {
     private val byKey = HashMap<String, SyncItem>()
-    init { items.forEach { item -> item.keys.forEach { byKey.putIfAbsent(it, item) } } }
+    init { items.forEach(::add) }
+    fun add(item: SyncItem) { item.keys.forEach { byKey.putIfAbsent(it, item) } }
     operator fun contains(item: SyncItem) = item.keys.any { it in byKey }
     fun find(item: SyncItem): SyncItem? = item.keys.firstNotNullOfOrNull { byKey[it] }
 }
@@ -197,10 +199,12 @@ internal object SyncMerge {
         val fills = LinkedHashMap<SyncItem, Int>()
         val cleared = ArrayList<SyncItem>()
         val blocked = HashMap<String, Int>()
+        val fillIndex = SyncIndex(emptyList())
+        val changedSoFar = SyncIndex(emptyList())
         for ((id, now) in current) {
             val before = previous[id]
             if (before == null) {
-                now.forEach { (item, r) -> if (SyncIndex(fills.keys).find(item) == null) fills[item] = r }
+                now.forEach { (item, r) -> if (fillIndex.find(item) == null) { fills[item] = r; fillIndex.add(item) } }
                 continue
             }
             val beforeIndex = SyncIndex(before.keys)
@@ -209,7 +213,7 @@ internal object SyncMerge {
             now.forEach { (item, r) ->
                 val old = beforeIndex.find(item)?.let { before[it] }
                 val ours = echoIndex.find(item)?.let { echo[it] } == r
-                if (old != r && !ours && SyncIndex(changed.keys).find(item) == null) changed[item] = r
+                if (old != r && !ours && changedSoFar.find(item) == null) { changed[item] = r; changedSoFar.add(item) }
             }
             val nowIndex = SyncIndex(now.keys)
             val echoClear = SyncIndex(echoCleared[id].orEmpty())
@@ -224,7 +228,8 @@ internal object SyncMerge {
             val index = SyncIndex(now.keys)
             val out = LinkedHashMap<SyncItem, Int>()
             changed.forEach { (item, r) -> if (index.find(item)?.let { now[it] } != r) out[item] = r }
-            fills.forEach { (item, r) -> if (item !in index && item !in clearIndex && SyncIndex(out.keys).find(item) == null) out[item] = r }
+            val outIndex = SyncIndex(out.keys)
+            fills.forEach { (item, r) -> if (item !in index && item !in clearIndex && outIndex.find(item) == null) { out[item] = r; outIndex.add(item) } }
             out
         }.filterValues { it.isNotEmpty() }
         val clear = current.mapValues { (_, now) -> now.keys.filter { it in clearIndex } }.filterValues { it.isNotEmpty() }

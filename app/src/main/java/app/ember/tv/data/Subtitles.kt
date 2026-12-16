@@ -356,11 +356,13 @@ object Subtitles {
 
     /** Words that identify a release: group, source, resolution, edition, streaming service. */
     private fun tokens(name: String?): Set<String> = name.orEmpty().lowercase()
-        .replace(Regex("""\.(mkv|mp4|avi|srt|sub)$"""), "")
-        .split(Regex("""[\s._\-\[\]()]+"""))
+        .replace(fileExtension, "")
+        .split(tokenSeparators)
         .filter { it.length >= 2 && it.toIntOrNull()?.let { n -> n in 1900..2099 } != true }
         .toSet()
 
+    private val fileExtension = Regex("""\.(mkv|mp4|avi|srt|sub)$""")
+    private val tokenSeparators = Regex("""[\s._\-\[\]()]+""")
     private val sourceWords = setOf("bluray", "bdrip", "brrip", "remux", "web", "webdl", "webrip", "hdtv", "dvdrip", "amzn", "nf", "dsnp", "hmax", "atvp", "hulu")
 
     /**

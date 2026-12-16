@@ -64,6 +64,13 @@ internal class DolbyVisionMatroskaTransformer(
     // Reused across samples; grows to the largest frame once.
     private val scratch = ExposedByteArrayOutputStream(64 * 1024)
 
+    // The HDR10 SEI injection's output, reused across samples like [scratch].
+    private var injectBuffer = ByteArray(0)
+
+    // The profile parsed from the last dvcC bytes seen; the extractor passes the track's same array every sample.
+    private var profileConfigBytes: ByteArray? = null
+    private var profileFromConfig: Int? = null
+
     // Spec 21 N4 native path: this stream's output buffer and the JNI state array (MKV_STATE_*).
     // The production pipeline runs only with the production converter (libdovi on both sides).
     private var useNativePipeline = nativePipeline != null &&
@@ -209,7 +216,7 @@ internal class DolbyVisionMatroskaTransformer(
     ): ByteArray? {
         val sample = sampleLengthDelimitedData ?: return null
         val start = System.nanoTime()
-        val profile = resolveProfile(null, dolbyVisionConfigBytes)
+        val profile = sampleProfile(dolbyVisionConfigBytes)
 
         lastTransformedLength = sampleLength
 
@@ -436,10 +443,13 @@ internal class DolbyVisionMatroskaTransformer(
             logInjectOutcomeOnce("skipped: base already carries HDR10 SEI")
             return null
         }
-        val injected = Hdr10SeiInjector.injectLengthDelimited(data, len, nalLengthFieldLength, nals)
-        logInjectOutcomeOnce("injected MDCV+CLLI (+${injected.size - len} bytes, ${nals.size} NAL(s))")
-        lastTransformedLength = injected.size
-        return injected
+        // One buffer per stream: the extractor copies the result out before the next sample.
+        val needed = Hdr10SeiInjector.injectedLength(len, nalLengthFieldLength, nals)
+        if (injectBuffer.size < needed) injectBuffer = ByteArray(needed + needed / 4)
+        val written = Hdr10SeiInjector.injectLengthDelimitedInto(data, len, nalLengthFieldLength, nals, injectBuffer)
+        logInjectOutcomeOnce("injected MDCV+CLLI (+${written - len} bytes, ${nals.size} NAL(s))")
+        lastTransformedLength = written
+        return injectBuffer
     }
 
     private fun logInjectOutcomeOnce(msg: String) {
@@ -516,6 +526,16 @@ internal class DolbyVisionMatroskaTransformer(
         if (offset != sampleLength) return false
         if (!changed) return false
         return out.size() > 0
+    }
+
+    /** [resolveProfile] with no codecs, parsed once per dvcC array instead of on every sample. */
+    private fun sampleProfile(configBytes: ByteArray?): Int? {
+        if (configBytes == null || configBytes.isEmpty()) return null
+        if (configBytes !== profileConfigBytes) {
+            profileFromConfig = resolveProfile(null, configBytes)
+            profileConfigBytes = configBytes
+        }
+        return profileFromConfig
     }
 
     private fun resolveProfile(codecs: String?, configBytes: ByteArray?): Int? {

@@ -35,7 +35,7 @@ internal object StreamDiskCache {
     /** Sizes offered, in MB; only those up to half the free space are shown. */
     private val SIZES = listOf(512, 1024, 2048, 4096, 8192)
 
-    private var cache: SimpleCache? = null
+    @Volatile private var cache: SimpleCache? = null
     private var cacheBytes = 0L
     /** The player that opened the cache; another player's close leaves it alone. */
     private var owner: Any? = null

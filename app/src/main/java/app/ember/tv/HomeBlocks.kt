@@ -228,8 +228,11 @@ internal fun HomeViewModel.buildHomeBlocks(): List<HomeViewModel.HomeBlock> = bu
         pinned.filter { HomeSectionsState.collectionSection(it.id) !in laidOut }.reversed().forEach { add(lead, HomeViewModel.HomeBlock.Collection("collection:${it.id}", it)) }
         addCollections(unpinned.filter { HomeSectionsState.collectionSection(it.id) !in laidOut })
     }.mapNotNull { block ->
-        if (block is HomeViewModel.HomeBlock.Row) block.copy(row = block.row.copy(items = block.row.items.filter(this::homeTitleVisible))).takeIf { it.row.items.isNotEmpty() }
-        else block
+        if (block is HomeViewModel.HomeBlock.Row) {
+            // Rows keep their identity when nothing is hidden, so unchanged rows are not redrawn.
+            val items = if (hidesHomeTitles) block.row.items.filter(this::homeTitleVisible) else block.row.items
+            (if (items === block.row.items) block else block.copy(row = block.row.copy(items = items))).takeIf { items.isNotEmpty() }
+        } else block
     }.let { HomeViewModel.joinShortcuts(it) }
 
 /** #426: with "Hide", watched titles leave your catalog and widget rows on Home. */

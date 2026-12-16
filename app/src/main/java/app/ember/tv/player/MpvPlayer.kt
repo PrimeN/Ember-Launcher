@@ -187,7 +187,7 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
         return file
     }
     val partOffset get()=prefix(partIndex)
-    private fun prefix(index:Int)=durations.take(index).sumOf {it?:0L}
+    private fun prefix(index:Int):Long {var sum=0L;for(i in 0 until minOf(index,durations.size))sum+=durations[i]?:0L;return sum}
     private fun total():Long = if(durations.all {it!=null&&it>0})durations.sumOf {it!!} else source.durationMs?.takeIf {it>0} ?: C.TIME_UNSET
     private fun uri(value:String):String {
         if(value.startsWith("http://")||value.startsWith("https://"))return transport!!.expose(value)
@@ -473,22 +473,28 @@ internal class MpvPlayer(private val context: Context, val source: EngineSource,
     override fun eventEndFile(reason:Int,error:Int)=onMain {
         if(!stopping)fileEvents.ended(reason)
     }
+    // The parts of the state that never change, built once: the state is rebuilt on every position update.
+    private fun commandsFor(canSeek:Boolean)=Player.Commands.Builder().addAll(
+        Player.COMMAND_PLAY_PAUSE,Player.COMMAND_PREPARE,Player.COMMAND_STOP,Player.COMMAND_RELEASE,
+        Player.COMMAND_SET_SPEED_AND_PITCH,Player.COMMAND_SET_REPEAT_MODE,Player.COMMAND_SET_VIDEO_SURFACE,
+        Player.COMMAND_SET_VOLUME,Player.COMMAND_GET_VOLUME,Player.COMMAND_GET_AUDIO_ATTRIBUTES,
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,Player.COMMAND_GET_TIMELINE,Player.COMMAND_GET_METADATA,
+        Player.COMMAND_GET_TRACKS,Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS,Player.COMMAND_GET_TEXT,
+    ).apply {if(canSeek)addAll(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,Player.COMMAND_SEEK_BACK,Player.COMMAND_SEEK_FORWARD,Player.COMMAND_SEEK_TO_DEFAULT_POSITION)}.build()
+    private val seekCommands by lazy {commandsFor(true)}
+    private val fixedCommands by lazy {commandsFor(false)}
+    private val stateMediaItem by lazy {MediaItem.Builder().setMediaId(source.key).setMediaMetadata(MediaMetadata.Builder().setTitle(source.title).build()).build()}
+    private val stateAudioAttributes by lazy {AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()}
     override fun getState():State {
-        val commands=Player.Commands.Builder().addAll(
-            Player.COMMAND_PLAY_PAUSE,Player.COMMAND_PREPARE,Player.COMMAND_STOP,Player.COMMAND_RELEASE,
-            Player.COMMAND_SET_SPEED_AND_PITCH,Player.COMMAND_SET_REPEAT_MODE,Player.COMMAND_SET_VIDEO_SURFACE,
-            Player.COMMAND_SET_VOLUME,Player.COMMAND_GET_VOLUME,Player.COMMAND_GET_AUDIO_ATTRIBUTES,
-            Player.COMMAND_GET_CURRENT_MEDIA_ITEM,Player.COMMAND_GET_TIMELINE,Player.COMMAND_GET_METADATA,
-            Player.COMMAND_GET_TRACKS,Player.COMMAND_SET_TRACK_SELECTION_PARAMETERS,Player.COMMAND_GET_TEXT,
-        ).apply {if(seekable)addAll(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,Player.COMMAND_SEEK_BACK,Player.COMMAND_SEEK_FORWARD,Player.COMMAND_SEEK_TO_DEFAULT_POSITION)}.build()
-        val item=MediaItemData.Builder(source.key).setMediaItem(MediaItem.Builder().setMediaId(source.key).setMediaMetadata(MediaMetadata.Builder().setTitle(source.title).build()).build())
+        val commands=if(seekable)seekCommands else fixedCommands
+        val item=MediaItemData.Builder(source.key).setMediaItem(stateMediaItem)
             .setTracks(tracks).setIsSeekable(seekable).setIsDynamic(source.live).setDurationUs(total().let {if(it==C.TIME_UNSET)it else it*1000}).build()
         val firstFrame=rendered;rendered=false
         return State.Builder().setAvailableCommands(commands).setPlaylist(listOf(item)).setCurrentMediaItemIndex(0).setPlaybackState(status)
             .setPlayWhenReady(wanted,Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setPlaybackSuppressionReason(if(focusPaused)Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS else Player.PLAYBACK_SUPPRESSION_REASON_NONE)
             .setIsLoading(busy).setContentPositionMs(position).setContentBufferedPositionMs {buffered.coerceAtLeast(position)}
             .setTotalBufferedDurationMs {(buffered-position).coerceAtLeast(0)}.setTrackSelectionParameters(parameters).setPlaybackParameters(playback)
-            .setVideoSize(size).setSurfaceSize(surfaceSize).setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()).setVolume(gain).setRepeatMode(repeat).setPlayerError(error).setNewlyRenderedFirstFrame(firstFrame).build()
+            .setVideoSize(size).setSurfaceSize(surfaceSize).setAudioAttributes(stateAudioAttributes).setVolume(gain).setRepeatMode(repeat).setPlayerError(error).setNewlyRenderedFirstFrame(firstFrame).build()
     }
     private fun done():ListenableFuture<*> = Futures.immediateVoidFuture()
     override fun handlePrepare(): ListenableFuture<*> {

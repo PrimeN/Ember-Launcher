@@ -911,7 +911,11 @@ internal class PlaybackSpeedAwareAudioSink(
         val lastWall = jitterLastWallMs
         if (lastWall != 0L && nowMs - lastWall < JITTER_MIN_INTERVAL_MS) return
 
-        val posUs = runCatching { delegate.getCurrentPositionUs(false) }.getOrNull() ?: return
+        val posUs = try {
+            delegate.getCurrentPositionUs(false)
+        } catch (_: Throwable) {
+            return
+        }
         if (posUs == AudioSink.CURRENT_POSITION_NOT_SET) return
 
         val active = playbackActive

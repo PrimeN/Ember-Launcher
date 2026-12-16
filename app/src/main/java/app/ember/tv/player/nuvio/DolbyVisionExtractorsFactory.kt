@@ -534,9 +534,11 @@ private class NativeOptimizedVideoTrackOutput(
         // never yields an RPU can't walk NALs on every sample indefinitely.
         const val METADATA_PROBE_ATTEMPT_LIMIT = 30
 
+        val DV_CODEC_ENTRY = Regex("(?i)(dvhe|dvh1)\\.[0-9]+\\.[0-9]+")
+
         fun stripDvCodecString(codecs: String?): String? {
             if (codecs.isNullOrBlank()) return null
-            return Regex("(?i)(dvhe|dvh1)\\.[0-9]+\\.[0-9]+")
+            return DV_CODEC_ENTRY
                 .replace(codecs.trim()) { "hvc1.2.4.L153.B0" }
                 .takeIf { it != codecs }
         }

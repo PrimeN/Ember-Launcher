@@ -29,5 +29,6 @@ object WatchlistView {
         }
     }
 
-    private fun year(m: Meta): Int? = m.releaseInfo?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toInt() }
+    private val yearPattern = Regex("(19|20)\\d{2}")
+    private fun year(m: Meta): Int? = m.releaseInfo?.let { yearPattern.find(it)?.value?.toInt() }
 }

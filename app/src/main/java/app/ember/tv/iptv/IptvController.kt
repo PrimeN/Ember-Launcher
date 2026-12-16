@@ -173,18 +173,26 @@ class IptvController(
     /** Groups in playlist order; with several sources each group is prefixed by its source. */
     val groups: List<String>
         get() {
-            val multi = sources.count { it.enabled } > 1
-            return visibleChannels.map { groupOf(it, multi) }.distinct()
+            val label = groupLabel()
+            return visibleChannels.mapTo(LinkedHashSet()) { label(it) }.toList()
         }
 
     fun groupOf(c: Channel, multi: Boolean = sources.count { it.enabled } > 1): String =
         if (multi) "${sources.firstOrNull { it.id == c.sourceId }?.name ?: "IPTV"} · ${c.group}" else c.group
 
+    /** [groupOf] for many channels: the source names are looked up once. */
+    private fun groupLabel(): (Channel) -> String {
+        if (sources.count { it.enabled } <= 1) return { it.group }
+        val names = HashMap<String, String>()
+        sources.forEach { names.putIfAbsent(it.id, it.name) }
+        return { "${names[it.sourceId] ?: "IPTV"} · ${it.group}" }
+    }
+
     fun channelsIn(group: String): List<Channel> = when (group) {
         FAVOURITES -> visibleChannels.filter { it.key in favourites }
         RECENT -> visibleChannels.associateBy { it.key }.let { byKey -> recent.mapNotNull { byKey[it] } }
         ALL -> visibleChannels
-        else -> visibleChannels.filter { groupOf(it) == group }
+        else -> groupLabel().let { label -> visibleChannels.filter { label(it) == group } }
     }
 
     // ---- guide ----
@@ -467,9 +475,13 @@ class IptvController(
         enabled.filter { only == null || it.id == only }.forEach { health.start("${it.id}:guide", it.name + " guide") }
         targets.forEachIndexed { index, feed ->
             guideProgress = "Loading guide ${index + 1}/${targets.size} · ${feed.name}"
-            val members = list.filter { feed.id in assignments[it.sourceId].orEmpty() }
-            val ids = members.mapNotNull { it.epgId }.toSet() + epg.overrides.values.filter { it.feedId == feed.id }.map { it.channelId }
-            val names = members.map { Xmltv.norm(it.name) }.toSet()
+            val overrides = epg.overrides
+            // Tens of thousands of channels: worked out off the main thread.
+            val (members, ids, names) = withContext(Dispatchers.Default) {
+                val chosen = list.filter { feed.id in assignments[it.sourceId].orEmpty() }
+                Triple(chosen, chosen.mapNotNull { it.epgId }.toSet() + overrides.values.filter { it.feedId == feed.id }.map { it.channelId },
+                    chosen.mapTo(HashSet()) { Xmltv.norm(it.name) })
+            }
             val offset = epg.offset(feed.id)
             val now = System.currentTimeMillis()
             val from = now - 2 * 3600_000L - offset
@@ -487,11 +499,14 @@ class IptvController(
             outcomes[feed.id] = parsed.isSuccess
             parsed.onSuccess { fresh ->
                 val old = working[feed.id]
-                val programmes = fresh.programmes.toMutableMap()
-                old?.programmes?.forEach { (id, values) ->
-                    val history = values.filter { it.stop <= now - offset && it.stop > from }
-                    if (history.isNotEmpty()) programmes[id] = (history + programmes[id].orEmpty())
-                        .distinctBy { Triple(it.start, it.stop, it.title) }.sortedBy { it.start }
+                val programmes = withContext(Dispatchers.Default) {
+                    val programmes = fresh.programmes.toMutableMap()
+                    old?.programmes?.forEach { (id, values) ->
+                        val history = values.filter { it.stop <= now - offset && it.stop > from }
+                        if (history.isNotEmpty()) programmes[id] = (history + programmes[id].orEmpty())
+                            .distinctBy { Triple(it.start, it.stop, it.title) }.sortedBy { it.start }
+                    }
+                    programmes
                 }
                 working[feed.id] = fresh.copy(programmes = programmes, fingerprint = fingerprint(feed))
             }

@@ -189,6 +189,8 @@ fun SettingsScreen(vm: HomeViewModel) {
     val openKeys = {searchTarget=null;returnToSearch=false;openPage(SettingsTab.KEYS)}
     // #570: which pages' Advanced options are open; a search hit shows the page in full.
     var foldsOpen by remember { mutableStateOf(emptySet<SettingsTab>()) }
+    // The widget page's choices and windows outlive its lazy items (see WidgetsPageState).
+    val widgetsPage = remember(vm.profiles.profileId) { WidgetsPageState() }
     fun foldOpen(t: SettingsTab) = t in foldsOpen || searchTarget != null
     /** The item keys of a folded page, for rendering and for finding a search hit. */
     fun foldedParts(t: SettingsTab): List<Pair<String, @Composable () -> Unit>>? = when (t) {
@@ -266,7 +268,7 @@ fun SettingsScreen(vm: HomeViewModel) {
             SettingsTab.DISCOVER -> item(key = "discover-sections") { DiscoverSettings(vm) }
             // #463: Home layout: widgets and collections, then the apps on Home and folders.
             SettingsTab.HOME_ROWS, SettingsTab.WIDGETS -> {
-                item(key = "widgets") { WidgetsSettings(vm) }
+                widgetsSettings(vm, widgetsPage)
                 // #699, #706: with the other Home layout choices.
                 item(key = "home-details-panel") {
                     Section("Details above the rows", "Once you scroll past the banner, the top half of Home shows the focused title or collection.", id = "home-details-panel") {
@@ -392,6 +394,7 @@ fun SettingsScreen(vm: HomeViewModel) {
                 else location.topics()?.let {location=it;focusContent=true}
             }, backToSearch=returnToSearch, lastTopic=lastTopic, focusContent=focusContent,
             onFocusHandled={focusContent=false},targetIndex=sectionIndex,page=page)
+        if (location.page == SettingsTab.WIDGETS || location.page == SettingsTab.HOME_ROWS) WidgetsDialogs(vm, widgetsPage)
     }
 }
 

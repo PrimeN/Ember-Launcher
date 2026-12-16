@@ -31,6 +31,7 @@ class HomeButtonService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance=this
+        bound=true
         stopWake?.invoke();stopWake=StartupEvents.watch(this)
         HomeServiceRuntime.connected()
         applyConfig()
@@ -51,8 +52,11 @@ class HomeButtonService : AccessibilityService() {
     }
     private fun disconnected() {
         stopWake?.invoke();stopWake=null
+        bound=false
         voiceLog.stop()
         keys.reset()
+        // Pending reads of Google's screen would otherwise start a new watch thread after the service is gone.
+        handler.removeCallbacksAndMessages(null);watchStarted=0L
         watchThread?.quitSafely();watchThread=null;watchHandler=null
         if(instance===this){instance=null;HomeServiceRuntime.disconnected()}
     }
@@ -166,7 +170,8 @@ class HomeButtonService : AccessibilityService() {
     private var heard:String?=null
     private var heardAt=0L
     private var lastGoogleEventAt=0L
-    private val watch=object:Runnable { override fun run() { checkGoogleVoice() } }
+    private val watch=object:Runnable { override fun run() { if(bound)checkGoogleVoice() } }
+    @Volatile private var bound=false
 
     private fun googleVoice(event:AccessibilityEvent) {
         val now=SystemClock.elapsedRealtime()
@@ -200,7 +205,7 @@ class HomeButtonService : AccessibilityService() {
             handler.post {
                 callbacks.attempt(HomeServiceIssue.WINDOW_EVENT) {
                     val (present,words)=read.getOrElse { throw (it as? RuntimeException ?: RuntimeException(it)) }
-                    decideGoogleVoice(present,words)
+                    if(bound)decideGoogleVoice(present,words)
                 }
             }
         }
