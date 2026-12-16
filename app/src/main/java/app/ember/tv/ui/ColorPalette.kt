@@ -29,7 +29,7 @@ internal object ModernEmberColors {
     val DayPrimary=Color(0xFF2E4A7D)
 }
 
-/** Dashboard colors from Google TV Home build 850127's inherited theme and state lists. */
+/** Theme colors for the dashboard and its interaction states. */
 internal object AndroidTvDashboardColors {
     val Panel = Color(0xFF131D23)
     val Resting = Color(0x0ADFF3FF)
