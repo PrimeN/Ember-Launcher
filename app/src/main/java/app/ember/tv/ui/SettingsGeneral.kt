@@ -346,6 +346,8 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
     }
         "accent_colour" -> Section(SettingDefinitions.colourTheme.title, stringResource(R.string.st_choose_colours_independently_of_the_interface), id="accent_colour") {
         ThemeColorPicker(vm.look.accent, vm.look::updateAccent)
+        ToggleRow("Stronger colours", "Focus and main buttons use the theme's full colour instead of its pale tone.",
+            vm.look.strongColours) { vm.look.updateStrongColours(!vm.look.strongColours) }
         // #695
         ToggleRow("Accent from the artwork", "On the media page and in the player, use the title's own colour for the progress bar, chosen tabs and the focus glow. Pictures without a clear colour keep yours.",
             vm.look.accentFromArtwork) { vm.look.updateAccentFromArtwork(!vm.look.accentFromArtwork) }

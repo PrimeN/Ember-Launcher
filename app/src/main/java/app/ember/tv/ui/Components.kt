@@ -147,6 +147,7 @@ fun Focusable(
     val cap = FocusEdge.cap(widthPx, edgePx)
     val cardScale=minOf(render.cardFocusScale(focusedScale,style,reduceFeedback), cap)
     val content = Fg
+    val pill = PillColor
     val cornerDp = if(isEmberX && radius==TvTokens.Shape.Card)EmberXLayout.Radius else radius
     val shape = remember(cornerDp) { RoundedCornerShape(cornerDp.dp) }
     Surface(
@@ -164,10 +165,10 @@ fun Focusable(
             contentColor = content,
             focusedContainerColor = focusedContainer,
             focusedContentColor = focusedContent,
-            pressedContainerColor = focusedContainer,
+            pressedContainerColor = if (focusedContainer == pill) pill.copy(alpha = ThemeLadders.PRESSED_FOCUS) else focusedContainer,
             pressedContentColor = focusedContent,
             disabledContainerColor = container,
-            disabledContentColor = content,
+            disabledContentColor = DisabledInk,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = if(card)cardScale else minOf(render.focusScale(focusedScale,reduced), cap),
             pressedScale=if(card && cardScale>1f){if(render.lowPower || render.automaticEffectsReduced).99f else .98f} else 1f),
@@ -259,9 +260,9 @@ fun SwitchChip(label: String, on: Boolean, modifier: Modifier = Modifier, locked
             // On: accent track (darker on the white focused pill); off: grey track.
             val track = when {
                 shownOn && focused -> lerp(accent, Color.Black, 0.25f)
-                shownOn -> accent
+                shownOn -> accent.copy(alpha = ThemeLadders.TRACK)
                 focused -> OnPillColor.copy(alpha = 0.35f)
-                else -> Fg.copy(alpha = 0.3f)
+                else -> Fg.copy(alpha = ThemeLadders.HOVER)
             }
             Box(
                 Modifier.width(40.dp).height(22.dp).clip(RoundedCornerShape(50)).background(track),
@@ -680,9 +681,10 @@ internal fun PosterRibbons(meta: Meta, modifier: Modifier = Modifier) {
         Column(Modifier.align(Alignment.TopEnd).padding(top = top, end = 6.dp).clearAndSetSemantics { },
             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             shown.forEach { (kind, text) ->
-                Row(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xE6101114)), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(3.dp).height(20.dp).background(ribbonEdge(kind)))
-                    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                val new = kind == app.ember.tv.data.PosterRibbons.Kind.NEW
+                Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (new) TextBadgeColors.New.first else Color(0xE6101114)), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(3.dp).height(20.dp).background(if (new) TextBadgeColors.New.second else ribbonEdge(kind)))
+                    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (new) TextBadgeColors.New.second else Color.White, maxLines = 1,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
             }

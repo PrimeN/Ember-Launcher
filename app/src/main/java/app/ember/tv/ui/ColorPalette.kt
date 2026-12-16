@@ -12,21 +12,15 @@ import app.ember.tv.data.ColorThemes
 /** Home colors from the launcher resources and Ember's companion settings colors. */
 internal object ModernEmberColors {
     val Background = Color(0xFF0E0E0F)
-    val Surface = Color(0xFF273041)
-    val SurfaceHi = Color(0xFF323C51)
-    val Focus = Color(0xFFE8EAED)
-    val OnFocus = Background
+    val Surface = Color(0xFF1E1F20)
+    val SurfaceHi = Color(0xFF282A2C)
+    val Focus = Color(0xFFE4F3FF)
+    val OnFocus = Color(0xFF001222)
     val NavigationSelected = Color(0x1AE8EAED)
     val NavigationIdleText = Color(0xB2E8EAED)
     val Blue = Color(0xFF5286EC)
     val PaleBlue = Color(0xFFD2E1F8)
-    val Muted = Color(0xFFA3A9B2)
-    val OledSurface=Color(0xFF15181E)
-    val DayText = Color(0xFF1F2328)
-    val DayBackground=Color(0xFFF1F3F7)
-    val DaySurface=Color(0xFFE4E9F1)
-    val DaySurfaceHi=Color(0xFFD4DCE9)
-    val DayPrimary=Color(0xFF2E4A7D)
+    val Muted = Color(0xFF989CA3)
 }
 
 /** Theme colors for the dashboard and its interaction states. */
@@ -50,24 +44,15 @@ internal val LocalAndroidTvDashboard = androidx.compose.runtime.staticCompositio
  * purple defaults, and panels take a faint touch of it. Charcoal, Android TV and Red have their own.
  */
 internal object AccentTones {
-    private val Page=Color(0xFF111215)
-    private val Row=Color(0xFF1F2024)
-    private val RowHi=Color(0xFF303136)
-    private val OledRow=Color(0xFF0E0E10)
-    private val OledRowHi=Color(0xFF1B1B1E)
     private val tinted=setOf(0,2,3,4)
 
     fun toned(index:Int):Boolean = ColorThemes.normalize(index) in tinted
-    private fun touch(index:Int):Color? = ColorThemes.normalize(index).takeIf { it in tinted }?.let { Accents[it].second }
-    private fun tone(base:Color,index:Int,amount:Float):Color = touch(index)?.let { lerp(base,it,amount) } ?: base
 
-    fun page(index:Int):Color = tone(Page,index,.025f)
-    fun panel(index:Int,oled:Boolean):Color = if(oled)tone(OledRow,index,.025f) else tone(Row,index,.035f)
-    fun panelHi(index:Int,oled:Boolean):Color = if(oled)tone(OledRowHi,index,.035f) else tone(RowHi,index,.045f)
-    /** Night glass (#155): the same faint touch as the panels; null for themes with their own glass. */
-    fun glass(index:Int,oled:Boolean):Color? = if(!toned(index))null else if(oled)tone(Color(0xFF0C0C0D),index,.04f) else tone(Color(0xFF1A1A1C),index,.05f)
-    fun floating(index:Int):Color = tone(Color(0xFF1D1E22),index,.035f)
-    fun floatingHeader(index:Int):Color = tone(Color(0xFF232428),index,.035f)
+    fun page(index:Int):Color = ThemeLadders.of(index,day=false,oled=false).page
+    fun panel(index:Int,oled:Boolean):Color = ThemeLadders.of(index,day=false,oled=oled).card
+    fun panelHi(index:Int,oled:Boolean):Color = ThemeLadders.of(index,day=false,oled=oled).raised
+    /** Night glass (#155): the theme's card step; null for themes with their own glass. */
+    fun glass(index:Int,oled:Boolean):Color? = if(!toned(index))null else ThemeLadders.of(index,day=false,oled=oled).card
 
     /** The accent turned round the colour wheel, as Search's glow does. */
     fun turned(color:Color,degrees:Float):Color {
@@ -100,13 +85,12 @@ internal object AccentTones {
 /** Neutral charcoal surfaces with cool grey highlights. */
 internal object ShadowEmberColors {
     val Accent=Color(0xFF565A60)
-    val Background=EmberXColors.Background
-    val Surface=Color(0xFF18191C)
-    val SurfaceHi=Color(0xFF24262A)
-    val Focus=Color(0xFFD4D8DD)
-    val OnFocus=Color(0xFF202225)
+    val Background=Color(0xFF0E0E0F)
+    val Surface=Color(0xFF1D1E21)
+    val SurfaceHi=Color(0xFF26282B)
+    val Focus=Color(0xFFECEDEF)
+    val OnFocus=Color(0xFF1A1B1E)
     val Muted=Color(0xFFB9BEC5)
-    val DayPrimary=Color(0xFF48505A)
 }
 
 internal val isShadowEmber:Boolean
@@ -120,29 +104,142 @@ internal fun shadowSurfaceTint(amount:Float,day:Boolean,oled:Boolean):Color =
 internal val isModernEmber:Boolean
     @Composable @ReadOnlyComposable get()=LocalAccentIndex.current==ColorThemes.MODERN_EMBER
 
+/**
+ * One theme's surfaces, darkest first (page, panel, card, focused or raised card, top step), its
+ * text, and its focus colours: the pale focus by default, the full accent with Stronger colours.
+ */
+internal class ThemeLadder(
+    val page:Color,val panel:Color,val card:Color,val raised:Color,val top:Color,
+    /** Main and secondary text, opaque. */
+    val text:Color,val secondary:Color,
+    /** The default focus and primary-button fill, and the text and secondary text and icons on it. */
+    val pale:Color,val onPale:Color,val paleSecondary:Color,val paleIcon:Color,
+    /** The base colour of the state washes (resting, selected, hover, pressed). */
+    val wash:Color,
+    /** Stronger colours: the theme's full accent for focus, and its text. */
+    val accent:Color,val onAccent:Color,
+) {
+    fun focus(strong:Boolean):Color = if(strong)accent else pale
+    fun onFocus(strong:Boolean):Color = if(strong)onAccent else onPale
+    fun focusSecondary(strong:Boolean):Color = if(strong)lerp(onAccent,accent,.30f) else paleSecondary
+    fun focusIcon(strong:Boolean):Color = if(strong)onAccent else paleIcon
+    fun washBase(strong:Boolean):Color = if(strong)accent else wash
+}
+
+/** The surface ladders of every colour theme, for night, OLED night and day. */
+internal object ThemeLadders {
+    /** State wash alphas: resting, selected, hover or secondary-button fill, pressed, chosen. */
+    const val RESTING=0x0A/255f
+    const val SELECTED=0x0F/255f
+    const val HOVER=0x1F/255f
+    const val PRESSED=0x33/255f
+    const val CHOSEN=0x52/255f
+    /** A focused surface while pressed. */
+    const val PRESSED_FOCUS=0xCC/255f
+    /** A checked or active control track, as a share of its colour. */
+    const val TRACK=.26f
+    val NightText=Color(0xFFE8EAED)
+    val DayText=Color(0xFF1F1F1F)
+    val NightDisabled=Color(0x4DFFFFFF)
+    val DayDisabled=Color(0x4D1F1F1F)
+
+    private fun night(page:Long,panel:Long,card:Long,raised:Long,top:Long,pale:Long,onPale:Long,wash:Long,accent:Long,onAccent:Long,
+        text:Color?=null,secondary:Color?=null,paleSecondary:Color?=null,paleIcon:Color?=null):ThemeLadder {
+        val p=Color(panel);val pl=Color(pale);val on=Color(onPale);val ac=Color(accent)
+        return ThemeLadder(Color(page),p,Color(card),Color(raised),Color(top),
+            text ?: lerp(p,NightText,.95f),secondary ?: lerp(p,NightText,.62f),
+            pl,on,paleSecondary ?: lerp(on,pl,.30f),paleIcon ?: lerp(on,ac,.35f),
+            Color(wash),ac,Color(onAccent))
+    }
+
+    /** Indexed like [Accents]; the retired Blue reads as Ember. */
+    private val nights:List<ThemeLadder> by lazy {
+        val ember=night(0xFF0F0D0C,0xFF171412,0xFF211C19,0xFF2B2521,0xFF36302B,0xFFFFE2D2,0xFF3A1300,0xFFFFD2BC,0xFFFF7A2F,0xFF2A0E00)
+        listOf(
+            ember,
+            night(0xFF0E0E0F,0xFF151618,0xFF1D1E21,0xFF26282B,0xFF313337,0xFFECEDEF,0xFF1A1B1E,0xFFE9EBEE,0xFFC8CCD4,0xFF16171A),
+            ember,
+            night(0xFF0C0F0E,0xFF131816,0xFF1A201E,0xFF232B28,0xFF2D3733,0xFFCFF3E1,0xFF00391F,0xFFBDEED5,0xFF34D399,0xFF00281A),
+            night(0xFF100D0E,0xFF181316,0xFF211A1E,0xFF2B2227,0xFF362C31,0xFFFFD9E3,0xFF3E0019,0xFFFFC9D7,0xFFFF5C8A,0xFF2E0012),
+            night(0xFF0E0E0F,0xFF141516,0xFF1E1F20,0xFF282A2C,0xFF333537,0xFFE4F3FF,0xFF001222,0xFFDFF3FF,0xFF5286EC,0xFFFFFFFF,
+                text=AndroidTvDashboardColors.Text,secondary=AndroidTvDashboardColors.Muted,
+                paleSecondary=AndroidTvDashboardColors.FocusedMuted,paleIcon=AndroidTvDashboardColors.FocusedIcon),
+            night(0xFF0E0C0C,0xFF161313,0xFF1F1A1A,0xFF292222,0xFF342C2C,0xFFFFDAD6,0xFF410002,0xFFFFC7C1,0xFFE50914,0xFFFFFFFF),
+        )
+    }
+
+    /** OLED: a true black page, every other step one lower. */
+    private val oleds:List<ThemeLadder> by lazy {
+        nights.map { n -> ThemeLadder(Color.Black,n.page,n.panel,n.card,n.raised,n.text,n.secondary,
+            n.pale,n.onPale,n.paleSecondary,n.paleIcon,n.wash,n.accent,n.onAccent) }
+    }
+
+    /** Day: near-white steps with a touch of the theme's colour, and its deep tone for focus. */
+    private val days:List<ThemeLadder> by lazy {
+        nights.map { n ->
+            val hue=n.accent
+            fun step(base:Long,amount:Float)=lerp(Color(base),hue,amount)
+            val panel=step(0xFFF5F6F8,.03f)
+            val deep=AccentTones.deepen(hue,.30f)
+            ThemeLadder(step(0xFFEEF0F3,.04f),panel,step(0xFFFFFFFF,.015f),step(0xFFE4E6EA,.06f),step(0xFFD9DCE1,.08f),
+                lerp(panel,DayText,.90f),lerp(panel,DayText,.70f),
+                deep,Color.White,lerp(Color.White,deep,.25f),Color.White,
+                deep,AccentTones.deepen(hue,0f),Color.White)
+        }
+    }
+
+    fun of(index:Int,day:Boolean,oled:Boolean):ThemeLadder {
+        val i=ColorThemes.normalize(index)
+        return when { day->days[i]; oled->oleds[i]; else->nights[i] }
+    }
+}
+
+/** Text badges coloured by what they say, the same in every theme; other tags take a neutral wash. */
+internal object TextBadgeColors {
+    /** Fill and text for [meaning], or null for the neutral wash. */
+    fun of(meaning:app.ember.tv.data.BadgeMeaning):Pair<Color,Color>? = when(meaning) {
+        app.ember.tv.data.BadgeMeaning.RESOLUTION->Color(0xFFC2E7FF) to Color(0xFF004A77)
+        app.ember.tv.data.BadgeMeaning.HDR->Color(0xFFFFE7A8) to Color(0xFF4A3400)
+        app.ember.tv.data.BadgeMeaning.AUDIO->Color(0xFFE9DDFF) to Color(0xFF381E72)
+        app.ember.tv.data.BadgeMeaning.NEW->Color(0xFFC4EED0) to Color(0xFF0F5223)
+        app.ember.tv.data.BadgeMeaning.LIVE->Color(0xFFF9DEDC) to Color(0xFF8C1D18)
+        app.ember.tv.data.BadgeMeaning.OTHER->null
+    }
+    fun neutral(day:Boolean):Pair<Color,Color> = (if(day)ThemeLadders.DayText else ThemeLadders.NightText).let {
+        it.copy(alpha=ThemeLadders.HOVER) to it.copy(alpha=.95f)
+    }
+    fun of(text:String,day:Boolean):Pair<Color,Color> = of(app.ember.tv.data.BadgeMeaning.of(text)) ?: neutral(day)
+    val Live:Pair<Color,Color> get()=of(app.ember.tv.data.BadgeMeaning.LIVE)!!
+    val New:Pair<Color,Color> get()=of(app.ember.tv.data.BadgeMeaning.NEW)!!
+}
+
 /** Pure palette construction also applies to player windows and is contrast-testable. */
 internal fun emberColorScheme(accentIndex:Int,day:Boolean,oled:Boolean):androidx.tv.material3.ColorScheme {
     val accent=Accents.getOrElse(accentIndex){Accents[0]}.second
+    val steps=ThemeLadders.of(accentIndex,day,oled)
+    val line=if(day)ThemeLadders.DayText else ThemeLadders.NightText
     if(accentIndex==ColorThemes.CINEMA_RED && !day)return darkColorScheme(
         primary=Color(0xFFE50914),onPrimary=Color.White,
         primaryContainer=Color(0xFF4B1018),onPrimaryContainer=EmberXColors.Text,
         secondary=EmberXColors.Secondary,onSecondary=EmberXColors.Background,
         secondaryContainer=EmberXColors.Selected,onSecondaryContainer=EmberXColors.Text,
-        background=if(oled)Color.Black else EmberXColors.Background,onBackground=EmberXColors.Text,
-        surface=if(oled)Color(0xFF0E0E10) else EmberXColors.Surface,onSurface=EmberXColors.Text,
-        surfaceVariant=EmberXColors.SurfaceHi,onSurfaceVariant=EmberXColors.Secondary,
+        background=steps.page,onBackground=EmberXColors.Text,
+        surface=steps.card,onSurface=EmberXColors.Text,
+        surfaceVariant=steps.raised,onSurfaceVariant=EmberXColors.Secondary,
         tertiary=Color(0xFFF5C518),onTertiary=Color.Black,
+        border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
     )
     if(accentIndex==ColorThemes.SHADOW_EMBER) return if(day) lightColorScheme(
-        primary=ShadowEmberColors.DayPrimary,onPrimary=Color.White,
+        primary=steps.pale,onPrimary=Color.White,
         primaryContainer=Color(0xFFDDE1E6),onPrimaryContainer=ShadowEmberColors.OnFocus,
         secondary=Color(0xFF535B66),onSecondary=Color.White,
         secondaryContainer=Color(0xFFE0E3E8),onSecondaryContainer=Color(0xFF242930),
         tertiary=Color(0xFF4D5C62),onTertiary=Color.White,
         tertiaryContainer=Color(0xFFDAE4E7),onTertiaryContainer=Color(0xFF1D2B30),
-        background=Color(0xFFF1F2F4),onBackground=ShadowEmberColors.OnFocus,
-        surface=Color(0xFFE5E7EB),onSurface=ShadowEmberColors.OnFocus,
-        surfaceVariant=Color(0xFFD5D9DF),onSurfaceVariant=Color(0xFF454B54),
+        background=steps.page,onBackground=ShadowEmberColors.OnFocus,
+        surface=steps.card,onSurface=ShadowEmberColors.OnFocus,
+        surfaceVariant=steps.raised,onSurfaceVariant=Color(0xFF454B54),
+        border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
     ) else darkColorScheme(
         primary=ShadowEmberColors.Focus,onPrimary=ShadowEmberColors.OnFocus,
         primaryContainer=Color(0xFF41454C),onPrimaryContainer=Color(0xFFE6E9ED),
@@ -150,21 +247,22 @@ internal fun emberColorScheme(accentIndex:Int,day:Boolean,oled:Boolean):androidx
         secondaryContainer=Color(0xFF3D434C),onSecondaryContainer=Color(0xFFE0E5EB),
         tertiary=Color(0xFFBDC9CE),onTertiary=Color(0xFF233137),
         tertiaryContainer=Color(0xFF39474D),onTertiaryContainer=Color(0xFFDEE9ED),
-        background=if(oled)Color.Black else ShadowEmberColors.Background,onBackground=Color(0xFFE8EAED),
-        surface=if(oled)Color(0xFF111214) else ShadowEmberColors.Surface,onSurface=Color(0xFFE8EAED),
-        surfaceVariant=ShadowEmberColors.SurfaceHi,onSurfaceVariant=ShadowEmberColors.Muted,
+        background=steps.page,onBackground=ThemeLadders.NightText,
+        surface=steps.card,onSurface=ThemeLadders.NightText,
+        surfaceVariant=steps.raised,onSurfaceVariant=ShadowEmberColors.Muted,
+        border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
     )
     if(accentIndex==ColorThemes.MODERN_EMBER) return if(day) lightColorScheme(
-        primary=ModernEmberColors.DayPrimary,onPrimary=Color.White,
+        primary=steps.pale,onPrimary=Color.White,
         primaryContainer=Color(0xFFD6E2F7),onPrimaryContainer=Color(0xFF14284A),
         secondary=Color(0xFF4D5D7A),onSecondary=Color.White,
         secondaryContainer=Color(0xFFDCE4F2),onSecondaryContainer=Color(0xFF1D2A40),
         tertiary=Color(0xFF2559C4),onTertiary=Color.White,
         tertiaryContainer=Color(0xFFD8E4FB),onTertiaryContainer=Color(0xFF0F2A5C),
-        background=ModernEmberColors.DayBackground,onBackground=ModernEmberColors.DayText,
-        surface=ModernEmberColors.DaySurface,onSurface=ModernEmberColors.DayText,
-        surfaceVariant=ModernEmberColors.DaySurfaceHi,onSurfaceVariant=Color(0xFF46536B),
-        border=Color(0xFF8592A8),borderVariant=Color(0xFFC3CCDA),
+        background=steps.page,onBackground=ThemeLadders.DayText,
+        surface=steps.card,onSurface=ThemeLadders.DayText,
+        surfaceVariant=steps.raised,onSurfaceVariant=Color(0xFF46536B),
+        border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
     ) else darkColorScheme(
         primary=ModernEmberColors.Focus,onPrimary=ModernEmberColors.OnFocus,
         primaryContainer=Color(0xFF2F3B55),onPrimaryContainer=Color(0xFFE3EAF7),
@@ -172,15 +270,13 @@ internal fun emberColorScheme(accentIndex:Int,day:Boolean,oled:Boolean):androidx
         secondaryContainer=Color(0xFF34405A),onSecondaryContainer=Color(0xFFDDE5F5),
         tertiary=ModernEmberColors.Blue,onTertiary=Color(0xFF0A1630),
         tertiaryContainer=Color(0xFF223C6E),onTertiaryContainer=Color(0xFFD6E3FF),
-        background=if(oled)Color.Black else ModernEmberColors.Background,onBackground=Color(0xFFE8EAED),
-        surface=if(oled)ModernEmberColors.OledSurface else ModernEmberColors.Surface,onSurface=Color(0xFFE8EAED),
-        surfaceVariant=ModernEmberColors.SurfaceHi,onSurfaceVariant=ModernEmberColors.Muted,
-        border=Color(0xFF5C6577),borderVariant=Color(0xFF3A4253),
+        background=steps.page,onBackground=ThemeLadders.NightText,
+        surface=steps.card,onSurface=ThemeLadders.NightText,
+        surfaceVariant=steps.raised,onSurfaceVariant=ModernEmberColors.Muted,
+        border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
     )
-    // Ember, Blue, Green and Rose (#150).
+    // Ember, Blue, Green, Rose (#150), and Red by day.
     val turn=AccentTones.turned(accent,38f)
-    // Red keeps neutral page colours, like Charcoal; only the touch of colour is skipped.
-    val touch=if(AccentTones.toned(accentIndex))1f else 0f
     if(day) {
         val deep=AccentTones.deepen(accent)
         val third=AccentTones.deepen(turn,.30f)
@@ -191,13 +287,13 @@ internal fun emberColorScheme(accentIndex:Int,day:Boolean,oled:Boolean):androidx
             secondaryContainer=lerp(Color(0xFFF3F3F3),accent,.12f),onSecondaryContainer=lerp(accent,Color.Black,.74f),
             tertiary=third,onTertiary=Color.White,
             tertiaryContainer=lerp(Color.White,turn,.18f),onTertiaryContainer=lerp(turn,Color.Black,.74f),
-            background=lerp(Color(0xFFEEF0F3),accent,.025f*touch),onBackground=Color(0xFF1F1F1F),
-            surface=Color.White,onSurface=Color(0xFF1F1F1F),
-            surfaceVariant=lerp(Color(0xFFE2E5EA),accent,.05f*touch),onSurfaceVariant=Color(0xFF45484E),
-            border=lerp(Color(0xFF8A8E95),accent,.10f),borderVariant=lerp(Color(0xFFC9CCD1),accent,.08f),
+            background=steps.page,onBackground=ThemeLadders.DayText,
+            surface=steps.card,onSurface=ThemeLadders.DayText,
+            surfaceVariant=steps.raised,onSurfaceVariant=Color(0xFF45484E),
+            border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
         )
     }
-    val row=AccentTones.panel(accentIndex,false)
+    val row=ThemeLadders.of(accentIndex,day=false,oled=false).card
     val third=lerp(turn,Color.White,.35f)
     return darkColorScheme(
         primary=accent,onPrimary=AccentTones.ink(accent),
@@ -206,10 +302,10 @@ internal fun emberColorScheme(accentIndex:Int,day:Boolean,oled:Boolean):androidx
         secondaryContainer=lerp(row,accent,.18f),onSecondaryContainer=lerp(accent,Color.White,.86f),
         tertiary=third,onTertiary=AccentTones.ink(third),
         tertiaryContainer=lerp(row,turn,.24f),onTertiaryContainer=lerp(turn,Color.White,.84f),
-        background=if(oled)Color.Black else AccentTones.page(accentIndex),onBackground=Color(0xFFF1F3F4),
-        surface=AccentTones.panel(accentIndex,oled),onSurface=Color(0xFFF1F3F4),
-        surfaceVariant=AccentTones.panelHi(accentIndex,oled),onSurfaceVariant=lerp(Color(0xFFC4C7CC),accent,.08f),
-        border=lerp(Color(0xFF6F7378),accent,.12f),borderVariant=lerp(Color(0xFF3A3B40),accent,.08f),
+        background=steps.page,onBackground=ThemeLadders.NightText,
+        surface=steps.card,onSurface=ThemeLadders.NightText,
+        surfaceVariant=steps.raised,onSurfaceVariant=lerp(Color(0xFFC4C7CC),accent,.08f),
+        border=line.copy(alpha=.12f),borderVariant=line.copy(alpha=.10f),
     )
 }
 

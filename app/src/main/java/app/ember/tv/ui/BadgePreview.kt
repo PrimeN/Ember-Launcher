@@ -110,7 +110,7 @@ private fun BadgeTile(badge: BadgeFilter, mode: String, off: Set<String>, switch
         .then(if (switchable && badge.isEnabled) Modifier.clickable(remember(badge) { MutableInteractionSource() }, indication = null,
             onClickLabel = if (isOff) "Turn on" else "Turn off") { onToggle?.invoke(badge) } else Modifier.focusable())
         .padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Box(Modifier.alpha(if (isOff) .3f else 1f)) { SourceBadge(badge) }
+        Box(Modifier.alpha(if (isOff) .3f else 1f)) { SourceBadge(badge, textTag = mode == app.ember.tv.data.Badges.LEGACY) }
         Text(badge.name + (state?.let { " ($it)" } ?: ""), color = Mute, fontSize = TvTokens.Type.Caption.sp, maxLines = 2)
     }
 }

@@ -40,7 +40,7 @@ class EmberXInterfaceTest {
     @Test fun cinemaPaletteKeepsIndependentDayNightAndOledModesReadable() {
         for(day in listOf(false,true))for(oled in listOf(false,true)) {
             val scheme=emberColorScheme(ColorThemes.CINEMA_RED,day,oled)
-            assertEquals(if(day)Color(0xFFEEF0F3) else if(oled)Color.Black else Color(0xFF0B0B0D),scheme.background)
+            assertEquals(if(day)ThemeLadders.of(ColorThemes.CINEMA_RED,true,false).page else if(oled)Color.Black else Color(0xFF0E0C0C),scheme.background)
             if(!day)assertEquals(Color(0xFFE50914),scheme.primary)
             assertTrue(contrast(scheme.onPrimary,scheme.primary)>=4.5f)
             assertTrue(contrast(scheme.onSurface,scheme.surface)>=7f)

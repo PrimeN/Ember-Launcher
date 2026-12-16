@@ -689,6 +689,11 @@ class Prefs(context: Context) {
         get() = sp.read(PreferenceKeys.OLED)
         set(v) = sp.edit { putBoolean(PreferenceKeys.OLED.name, v) }
 
+    /** Stronger colours: focus and primary buttons in the theme's full accent. */
+    var strongColours: Boolean
+        get() = sp.read(PreferenceKeys.STRONG_COLOURS)
+        set(v) = sp.edit { putBoolean(PreferenceKeys.STRONG_COLOURS.name, v) }
+
     /** Space kept clear at the screen edges, in percent ("0", "2.5" or "5"), for projectors and TVs that crop the picture. */
     var screenMargin: String
         get() {

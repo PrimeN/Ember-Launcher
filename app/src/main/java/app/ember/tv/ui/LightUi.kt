@@ -517,10 +517,10 @@ private fun LightPageTileFace(page: String, name: String, grid: LightLayout.Grid
             NavGlyph(page, Color.White.copy(alpha = .16f), height * 1.15f)
         }
         Row(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (page == NavTabs.LIVE) Row(Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFFE5243B)).padding(horizontal = 6.dp, vertical = 1.dp),
+            if (page == NavTabs.LIVE) Row(Modifier.clip(RoundedCornerShape(6.dp)).background(TextBadgeColors.Live.first).padding(horizontal = 6.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White))
-                Text(stringResource(R.string.tx_live), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Box(Modifier.size(6.dp).clip(CircleShape).background(TextBadgeColors.Live.second))
+                Text(stringResource(R.string.tx_live), color = TextBadgeColors.Live.second, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             } else NavGlyph(page, Color.White.copy(alpha = .92f), 18.dp)
         }
         Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)) {

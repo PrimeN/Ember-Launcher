@@ -126,8 +126,8 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
                     LiveChannelPreview(channel, muted, Modifier.fillMaxSize())
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.45f)
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f)))))
-                    Text(androidx.compose.ui.res.stringResource(R.string.tx_live), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(4.dp)).background(LiveRed).padding(horizontal = 7.dp, vertical = 2.dp))
+                    Text(androidx.compose.ui.res.stringResource(R.string.tx_live), color = TextBadgeColors.Live.second, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.TopStart).padding(12.dp).clip(RoundedCornerShape(4.dp)).background(TextBadgeColors.Live.first).padding(horizontal = 7.dp, vertical = 2.dp))
                     // Small unmute button; the preview starts muted.
                     ToolbarIcon(if (muted) "Unmute preview" else "Mute preview",
                         if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,

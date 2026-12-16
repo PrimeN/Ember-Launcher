@@ -94,7 +94,7 @@ class PlaybackAndColourThemeTest {
                 c.onTertiaryContainer to c.tertiaryContainer).forEach { (text,background)->assertTrue("Contrast ${contrast(text,background)}",contrast(text,background)>=4.5) }
             assertNotEquals(c.primary,c.secondary)
             assertNotEquals(c.secondary,c.tertiary)
-            if(day)assertEquals(ModernEmberColors.DayBackground,c.background)
+            if(day)assertEquals(ThemeLadders.of(ColorThemes.MODERN_EMBER,true,false).page,c.background)
             else assertEquals(if(oled)Color.Black else ModernEmberColors.Background,c.background)
         }
     }
@@ -148,7 +148,7 @@ class PlaybackAndColourThemeTest {
     }
 
     @Test fun mediaButtonsUseNavigationFocusAndSelectionWithoutFillingDisabledActions() {
-        for(focus in listOf(ModernEmberColors.Focus,ModernEmberColors.DayPrimary)) {
+        for(focus in listOf(ModernEmberColors.Focus,ThemeLadders.of(ColorThemes.MODERN_EMBER,true,false).pale)) {
             val selection=focus.copy(alpha=.34f)
             assertEquals(androidx.compose.ui.graphics.Color.Transparent,detailsActionFill(true,false,false,focus,selection))
             assertEquals(focus,detailsActionFill(true,true,false,focus,selection))
@@ -168,8 +168,10 @@ class PlaybackAndColourThemeTest {
         // #802: Home and Dashboard use separate colors from the launcher resources.
         val c=emberColorScheme(ColorThemes.MODERN_EMBER,day=false,oled=false)
         assertEquals(Color(0xFF0E0E0F),c.background)
-        assertEquals(Color(0xFFE8EAED),c.primary)
-        assertEquals(Color(0xFF0E0E0F),c.onPrimary)
+        assertEquals(Color(0xFF1E1F20),c.surface)
+        assertEquals(Color(0xFF282A2C),c.surfaceVariant)
+        assertEquals(Color(0xFFE4F3FF),c.primary)
+        assertEquals(Color(0xFF001222),c.onPrimary)
         assertEquals(Color(0x1AE8EAED),ModernEmberColors.NavigationSelected)
         assertEquals(Color(0xB2E8EAED),ModernEmberColors.NavigationIdleText)
         assertEquals(Color(0xFF131D23),AndroidTvDashboardColors.Panel)
@@ -179,7 +181,12 @@ class PlaybackAndColourThemeTest {
         assertEquals(Color(0xFF001222),AndroidTvDashboardColors.OnFocus)
         assertTrue(contrast(AndroidTvDashboardColors.FocusedMuted, AndroidTvDashboardColors.Focus) >= 4.5)
         assertTrue(contrast(AndroidTvDashboardColors.Muted, AndroidTvDashboardColors.Panel) >= 4.5)
-        for(panel in listOf(c.surface,c.surfaceVariant,c.primaryContainer,c.secondaryContainer)) {
+        for(panel in listOf(c.surface,c.surfaceVariant)) {
+            val h=hsv(panel)
+            assertTrue("neutral grey, not purple: ${h[1]}",h[1]<.12f)
+            assertTrue("dark",h[2]<.36f)
+        }
+        for(panel in listOf(c.primaryContainer,c.secondaryContainer)) {
             val h=hsv(panel)
             assertTrue("navy, not purple: ${h[0]}",h[0] in 212f..228f)
             assertTrue("dark",h[2]<.36f)
@@ -242,5 +249,36 @@ class PlaybackAndColourThemeTest {
             assertTrue("${Accents[index].first} $hex",contrast(Color(0xFF111111),accent)>=3.0)
         }
         assertEquals("#FF7A2F",phonePageAccent(0))
+    }
+
+    @Test fun themeLaddersUseTheApprovedNightStepsAndStrongerColoursSwapTheFocus() {
+        val ember=ThemeLadders.of(0,day=false,oled=false)
+        assertEquals(listOf(Color(0xFF0F0D0C),Color(0xFF171412),Color(0xFF211C19),Color(0xFF2B2521),Color(0xFF36302B)),
+            listOf(ember.page,ember.panel,ember.card,ember.raised,ember.top))
+        assertEquals(Color(0xFFFFE2D2),ember.focus(false));assertEquals(Color(0xFF3A1300),ember.onFocus(false))
+        assertEquals(Color(0xFFFF7A2F),ember.focus(true));assertEquals(Color(0xFF2A0E00),ember.onFocus(true))
+        val tv=ThemeLadders.of(ColorThemes.MODERN_EMBER,day=false,oled=false)
+        assertEquals(AndroidTvDashboardColors.Text,tv.text);assertEquals(AndroidTvDashboardColors.Muted,tv.secondary)
+        assertEquals(Color(0xFF5286EC),tv.focus(true));assertEquals(Color.White,tv.onFocus(true))
+        for(index in Accents.indices)for(day in listOf(false,true))for(oled in listOf(false,true))for(strong in listOf(false,true)) {
+            val l=ThemeLadders.of(index,day,oled)
+            if(oled && !day)assertEquals(Color.Black,l.page)
+            assertTrue("${Accents[index].first} day=$day strong=$strong focus contrast",contrast(l.onFocus(strong),l.focus(strong))>=if(strong)3.0 else 4.5)
+            assertTrue("${Accents[index].first} day=$day secondary contrast",contrast(l.secondary,l.raised)>=4.5)
+        }
+        assertTrue(PreferenceKeys.STRONG_COLOURS in PreferenceKeys.all)
+        assertFalse(PreferenceKeys.STRONG_COLOURS.default)
+        assertTrue(PreferenceKeys.STRONG_COLOURS in SettingsReset.keys(SettingsTab.APPEARANCE))
+    }
+
+    @Test fun textBadgesAreColouredByMeaning() {
+        for(t in listOf("4K","8K"))assertEquals(t,BadgeMeaning.RESOLUTION,BadgeMeaning.of(t))
+        for(t in listOf("HDR","HDR10","HDR10+","Dolby Vision","DV","HLG"))assertEquals(t,BadgeMeaning.HDR,BadgeMeaning.of(t))
+        for(t in listOf("Atmos","DTS:X","5.1","7.1","TrueHD"))assertEquals(t,BadgeMeaning.AUDIO,BadgeMeaning.of(t))
+        assertEquals(BadgeMeaning.NEW,BadgeMeaning.of("New"));assertEquals(BadgeMeaning.LIVE,BadgeMeaning.of("Live"))
+        for(t in listOf("IMAX","Cached","Remux","5.1 GB","SDR"))assertEquals(t,BadgeMeaning.OTHER,BadgeMeaning.of(t))
+        assertEquals(Color(0xFFC2E7FF) to Color(0xFF004A77),TextBadgeColors.of("4K",day=false))
+        assertEquals(TextBadgeColors.of("Atmos",day=false),TextBadgeColors.of("Atmos",day=true))
+        assertNull(TextBadgeColors.of(BadgeMeaning.OTHER))
     }
 }

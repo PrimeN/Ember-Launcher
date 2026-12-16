@@ -79,6 +79,7 @@ internal object SettingsOptionSeed {
         E(SettingsTab.APPEARANCE, "theme", "Theme", "Theme"),
         E(SettingsTab.APPEARANCE, "theme", "Theme", "OLED mode"),
         E(SettingsTab.APPEARANCE, "accent_colour", "Colour theme", "Colour theme"),
+        E(SettingsTab.APPEARANCE, "accent_colour", "Colour theme", "Stronger colours"),
         E(SettingsTab.APPEARANCE, "navbar-style", "Navbar style", "Navbar style"),
         E(SettingsTab.APPEARANCE, "navbar-tabs", "Navbar tabs", "Navbar tabs"),
         E(SettingsTab.POSTERS, "media-page-layout", "Media page layout", "Media page layout"),

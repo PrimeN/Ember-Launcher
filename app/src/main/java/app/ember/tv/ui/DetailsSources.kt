@@ -211,9 +211,10 @@ private fun EmberXSourceRow(s:StreamOption,formatted:Pair<String,String>?,allBad
 }
 @Composable
 private fun EmberXSourcePill(tag:String,height:androidx.compose.ui.unit.Dp) {
-    Box(Modifier.height(height).widthIn(max=180.dp).clip(RoundedCornerShape(6.dp)).background(PanelHi)
+    val (fill,ink)=textBadgeColors(tag)
+    Box(Modifier.height(height).widthIn(max=180.dp).clip(RoundedCornerShape(6.dp)).background(fill)
         .padding(horizontal=7.dp),contentAlignment=Alignment.Center) {
-        Text(tag,fontSize=TvTokens.Type.Caption.sp,lineHeight=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(tag,color=ink,fontSize=TvTokens.Type.Caption.sp,lineHeight=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 /** An addon source shown with the user's name and description templates (Settings > Stremio). */
@@ -306,7 +307,7 @@ private fun bundledBadgeRatio(context:android.content.Context,path:String):Float
     return pngRatio(context,path)?.also {bundledBadgeRatios.put(path,it)}
 }
 @Composable
-internal fun SourceBadge(b: app.ember.tv.data.BadgeFilter) {
+internal fun SourceBadge(b: app.ember.tv.data.BadgeFilter, textTag: Boolean = false) {
     val url = b.imageURL?.takeIf { it.isNotBlank() }
     val appearance = remember(b) { b.appearance() }
     val imageTint = remember(b.imageTint) { app.ember.tv.data.Badges.color(b.imageTint)?.let { androidx.compose.ui.graphics.ColorFilter.tint(Color(it)) } }
@@ -325,7 +326,9 @@ internal fun SourceBadge(b: app.ember.tv.data.BadgeFilter) {
     } else null
     val imageReady = painter?.state is coil.compose.AsyncImagePainter.State.Success
     val ratio = if (imageReady) bundledRatio ?: BadgeArtwork.ratio(painter.intrinsicSize.width, painter.intrinsicSize.height) else null
-    val fill = appearance.background?.let(::Color) ?: if (appearance.filled && !imageReady) PanelHi else Color.Transparent
+    // Plain text tags take the colour of what they say; pictures and a pack's own colours keep theirs.
+    val meaning = if (textTag && url == null && appearance.background == null && appearance.foreground == null) textBadgeColors(b.name) else null
+    val fill = appearance.background?.let(::Color) ?: meaning?.first ?: if (appearance.filled && !imageReady) PanelHi else Color.Transparent
     BadgeBox(fill, appearance.border?.let(::Color), appearance.borderWidth.dp, appearance.radius.dp) {
         if (ratio != null && painter != null) {
             androidx.compose.foundation.Image(painter, contentDescription = b.name,
@@ -334,7 +337,7 @@ internal fun SourceBadge(b: app.ember.tv.data.BadgeFilter) {
                 modifier = Modifier.height(BADGE_IMAGE_H).width(BADGE_IMAGE_H * ratio))
         } else {
             Text(b.name, fontSize = TvTokens.Type.Caption.sp, fontWeight = FontWeight.SemiBold,
-                color = appearance.foreground?.let(::Color) ?: Fg, maxLines = 1, softWrap = false)
+                color = appearance.foreground?.let(::Color) ?: meaning?.second ?: Fg, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -359,5 +362,6 @@ private fun BadgeBox(fill: Color = PanelHi, border: Color? = null,
 }
 @Composable
 private fun Badge(text: String) {
-    BadgeBox { Text(text, fontSize = TvTokens.Type.Caption.sp, maxLines = 1) }
+    val (fill, ink) = textBadgeColors(text)
+    BadgeBox(fill) { Text(text, fontSize = TvTokens.Type.Caption.sp, color = ink, maxLines = 1) }
 }

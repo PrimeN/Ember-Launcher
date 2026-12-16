@@ -328,8 +328,7 @@ private fun quickControlFill(selected: Boolean = false): Color = if (LocalAndroi
 @Composable
 private fun quickSecondaryText(focused: Boolean): Color = when {
     !focused -> Mute
-    LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.FocusedMuted
-    else -> OnPillColor.copy(alpha = .75f)
+    else -> OnPillMuted
 }
 
 /** The video you just left (#216): the panel's width, a third of the screen's height. */

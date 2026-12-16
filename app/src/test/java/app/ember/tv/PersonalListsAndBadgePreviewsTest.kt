@@ -105,7 +105,7 @@ class PersonalListsAndBadgePreviewsTest {
     }
 
     @Test fun shadowBackgroundMatchesCinemaWithoutChangingItsNeutralFocusColour() {
-        assertEquals(EmberXColors.Background, ShadowEmberColors.Background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF0E0E0F), ShadowEmberColors.Background)
         assertEquals(ShadowEmberColors.Background, emberColorScheme(ColorThemes.SHADOW_EMBER, false, false).background)
         assertEquals(ShadowEmberColors.Focus, emberColorScheme(ColorThemes.SHADOW_EMBER, false, false).primary)
     }

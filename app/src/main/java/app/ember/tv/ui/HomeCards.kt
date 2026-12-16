@@ -343,7 +343,7 @@ internal fun LiveFeaturedCard(channel:Channel,programme:app.ember.tv.iptv.Progra
                 }
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent,1f to Color(0x88000000))))
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=20.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(stringResource(R.string.tx_live),color=Color.White,fontSize=TvTokens.Type.Caption.sp,fontWeight=FontWeight.Bold,modifier=Modifier.clip(RoundedCornerShape(3.dp)).background(LiveRed).padding(horizontal=6.dp,vertical=2.dp))
+                    Text(stringResource(R.string.tx_live),color=TextBadgeColors.Live.second,fontSize=TvTokens.Type.Caption.sp,fontWeight=FontWeight.Bold,modifier=Modifier.clip(RoundedCornerShape(3.dp)).background(TextBadgeColors.Live.first).padding(horizontal=6.dp,vertical=2.dp))
                     Spacer(Modifier.weight(1f))
                     remaining?.let {Text(stringResource(R.string.tx_min_left, it),color=Color.White,fontSize=12.sp,fontWeight=FontWeight.Medium)}
                 }

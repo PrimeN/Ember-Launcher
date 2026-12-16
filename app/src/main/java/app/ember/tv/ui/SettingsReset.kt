@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 /** #273: put one settings page back to its defaults. Accounts, addons, lists and keys are never touched. */
 internal object SettingsReset {
     fun keys(tab: SettingsTab): List<PreferenceKey<*>> = when (tab) {
-        SettingsTab.APPEARANCE -> listOf(K.ACCENT, K.ACCENT2, K.ACCENT3, K.THEME, K.OLED,
+        SettingsTab.APPEARANCE -> listOf(K.ACCENT, K.ACCENT2, K.ACCENT3, K.THEME, K.OLED, K.STRONG_COLOURS,
             K.NAVBAR_STYLE, K.MODERN_CARDS, K.MENU_POSITION, K.HERO_ARTWORK_MODE)
         SettingsTab.SIZE -> listOf(K.UI_SIZE, K.UI_SCALE, K.TEXT_SIZE, K.READABLE_PANEL_TEXT, K.SCREEN_MARGIN, K.CONTENT_DENSITY)
         SettingsTab.PERFORMANCE -> listOf(K.GLINT, K.DEVICE_PERFORMANCE, K.CUSTOM_PERFORMANCE, K.ARTWORK_QUALITY, K.NAVIGATION_GLASS,

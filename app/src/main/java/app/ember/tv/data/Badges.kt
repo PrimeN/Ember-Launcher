@@ -335,6 +335,27 @@ object Badges {
 }
 
 
+/** What a text badge says, for its colour: the same in every theme. */
+enum class BadgeMeaning { RESOLUTION, HDR, AUDIO, NEW, LIVE, OTHER;
+    companion object {
+        private val resolution = Regex("""(?<![a-z0-9])(4k|8k|2160p|4320p|uhd)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+        private val hdr = Regex("""(?<![a-z0-9])(hdr10\+|hdr10plus|hdr10|hdr|dv|dovi|dolby[ .\-]?vision|hlg)(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+        private val audio = Regex("""atmos|dts[ :\-]?x(?![a-z0-9])|truehd|(?<![\d.])[57]\.1(?![\d.]|\s*[kmgt]i?b)""", RegexOption.IGNORE_CASE)
+
+        fun of(text: String): BadgeMeaning {
+            val t = text.trim()
+            return when {
+                t.equals("live", ignoreCase = true) -> LIVE
+                t.equals("new", ignoreCase = true) -> NEW
+                resolution.containsMatchIn(t) -> RESOLUTION
+                hdr.containsMatchIn(t) -> HDR
+                audio.containsMatchIn(t) -> AUDIO
+                else -> OTHER
+            }
+        }
+    }
+}
+
 /**
  * Badge patterns come from downloaded packs and run against every source name. Android's regex
  * engine (ICU) cannot be interrupted, so instead of timing a pattern Ember refuses the shapes that

@@ -140,6 +140,7 @@ class LookState(
     var appIcons by mutableStateOf(prefs.appIcons); private set
     var theme by mutableStateOf(prefs.theme); private set
     var oled by mutableStateOf(prefs.oled.also { Ui.oled = it }); private set
+    var strongColours by mutableStateOf(prefs.strongColours.also { Ui.strong = it }); private set
     var uiSize by mutableStateOf(prefs.uiSize); private set
     var textSize by mutableStateOf(prefs.textSize); private set
     var readablePanelText by mutableStateOf(prefs.readablePanelText); private set
@@ -175,6 +176,12 @@ class LookState(
         oled = on
         prefs.oled = on
         Ui.oled = on
+    }
+
+    fun updateStrongColours(on: Boolean) {
+        strongColours = on
+        prefs.strongColours = on
+        Ui.strong = on
     }
 
     var screenMargin by mutableStateOf(prefs.screenMargin); private set

@@ -36,13 +36,6 @@ val LocalInterfaceStyle = androidx.compose.runtime.staticCompositionLocalOf { ap
 
 val LocalAccentIndex = androidx.compose.runtime.staticCompositionLocalOf { 0 }
 
-/** Ember, Blue, Green and Rose: the themes whose panels take a touch of their colour (#150). */
-internal val isAccentToned: Boolean
-    @Composable @ReadOnlyComposable get() = app.ember.tv.data.ColorThemes.normalize(LocalAccentIndex.current) in ACCENT_TONED
-
-/** Read on every panel colour, so not allocated per read. */
-private val ACCENT_TONED = setOf(0, 2, 3, 4)
-
 /**
  * Which look is in use. Modern (the default) uses soft surfaces with full-bleed
  * artwork and pill tabs. Light uses an apps-first Home. Set by HomeViewModel from Settings >
@@ -59,6 +52,8 @@ object Ui {
     var day by mutableStateOf(false)
     /** OLED: true black backgrounds at night, for OLED TVs and to save power. Modern and Light looks only. */
     var oled by mutableStateOf(false)
+    /** Stronger colours: focus and primary buttons take the theme's full accent instead of its pale focus colour. */
+    var strong by mutableStateOf(false)
 
     val isDay: Boolean get() = day && !emberX
     val isOled: Boolean get() = oled && !day
@@ -91,68 +86,51 @@ val Ink: Color
     @Composable @ReadOnlyComposable
     get() = MaterialTheme.colorScheme.background
 
+/** The current theme's surface ladder: day or night here, OLED at night. */
+internal val ladderHere: ThemeLadder
+    @Composable @ReadOnlyComposable get() = ThemeLadders.of(LocalAccentIndex.current, dayHere, Ui.isOled)
+
+/** The night ladder, for floating panels and Light Home, which stay dark in the day theme. */
+private val nightLadder: ThemeLadder
+    @Composable @ReadOnlyComposable get() = ThemeLadders.of(LocalAccentIndex.current, false, Ui.isOled)
+
 val Panel: Color
     @Composable @ReadOnlyComposable
     get() = when {
         isEmberX -> EmberXColors.Surface
-        isShadowEmber && LocalSlate.current -> Tint.of(0.24f)
-        isShadowEmber && (LocalFloating.current || LocalNight.current) -> ShadowEmberColors.Surface
-        isShadowEmber -> MaterialTheme.colorScheme.surface
-        isModernEmber && LocalSlate.current -> Tint.of(0.24f)
-        isModernEmber && (LocalFloating.current || LocalNight.current) -> if(Ui.isOled)ModernEmberColors.OledSurface else ModernEmberColors.Surface
-        isModernEmber -> MaterialTheme.colorScheme.surface
-        LocalFloating.current -> lerp(Color(0xFF2A2B30),MaterialTheme.colorScheme.primary,if(isAccentToned).035f else 0f)
         LocalSlate.current -> Tint.of(0.24f)
-        // #150: Ember, Blue, Green and Rose panels carry a faint touch of their colour.
-        LocalNight.current -> AccentTones.panel(LocalAccentIndex.current,Ui.isOled)
-        Ui.isDay -> Color.White
-        else -> AccentTones.panel(LocalAccentIndex.current,Ui.isOled)
+        LocalFloating.current -> nightLadder.raised
+        LocalNight.current -> nightLadder.card
+        else -> MaterialTheme.colorScheme.surface
     }
 val PanelHi: Color
     @Composable @ReadOnlyComposable
     get() = when {
         isEmberX -> EmberXColors.SurfaceHi
-        isShadowEmber && LocalSlate.current -> Tint.of(0.34f)
-        isShadowEmber && (LocalFloating.current || LocalNight.current) -> ShadowEmberColors.SurfaceHi
-        isShadowEmber -> MaterialTheme.colorScheme.surfaceVariant
-        isModernEmber && LocalSlate.current -> Tint.of(0.34f)
-        isModernEmber && (LocalFloating.current || LocalNight.current) -> ModernEmberColors.SurfaceHi
-        isModernEmber -> MaterialTheme.colorScheme.surfaceVariant
-        LocalFloating.current -> lerp(Color(0xFF38393F),MaterialTheme.colorScheme.primary,if(isAccentToned).045f else 0f)
         LocalSlate.current -> Tint.of(0.34f)
-        LocalNight.current -> AccentTones.panelHi(LocalAccentIndex.current,Ui.isOled)
-        Ui.isDay -> Color(0xFFE2E5EA)
-        else -> AccentTones.panelHi(LocalAccentIndex.current,Ui.isOled)
+        LocalFloating.current -> nightLadder.top
+        LocalNight.current -> nightLadder.raised
+        else -> MaterialTheme.colorScheme.surfaceVariant
     }
 /**
  * The glass material's own tint (#42), for the dock and unsampled glass: Day, Night and OLED
  * (true black) each get their own, and Ember X uses its surface. Sampled glass uses [PanelHi].
  */
-internal val GlassTintDay = Color(0xFFE2E5EA)
-internal val GlassTintNight = Color(0xFF171C26)
-internal val GlassTintOled = Color(0xFF0B0C10)
 @Composable @ReadOnlyComposable
 internal fun glassTint(day: Boolean): Color = when {
     isEmberX -> EmberXColors.Surface
-    // Shadow Ember (#139): charcoal glass, not the default navy grey.
-    isShadowEmber -> if (day) Color(0xFFE3E5E8) else if (Ui.isOled) Color(0xFF0B0B0C) else Color(0xFF1A1B1E)
-    // Android TV (#150): Google TV's slate navy.
-    isModernEmber -> if (day) ModernEmberColors.DaySurface else if (Ui.isOled) ModernEmberColors.OledSurface else Color(0xFF232937)
-    day -> GlassTintDay
-    // #155: Ember, Blue, Green and Rose glass carries a touch of the theme, like their panels.
-    else -> AccentTones.glass(LocalAccentIndex.current, Ui.isOled) ?: if (Ui.isOled) GlassTintOled else GlassTintNight
+    day -> ThemeLadders.of(LocalAccentIndex.current, true, false).raised
+    else -> nightLadder.card
 }
 
+/** Secondary text: an opaque grey from the theme's text and panel colours. */
 val Mute: Color
     @Composable @ReadOnlyComposable
     get() = when {
         LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.Muted
         isEmberX -> EmberXColors.Secondary
         LocalSlate.current -> lerp(if (dayHere) Color(0xFF5B5F66) else Color(0xFFC8CCD4), MaterialTheme.colorScheme.primary, 0.18f)
-        dayHere -> Color(0xFF5F6368)
-        isShadowEmber -> ShadowEmberColors.Muted
-        isModernEmber -> ModernEmberColors.Muted
-        else -> Color(0xFFA9ADB4)
+        else -> ladderHere.secondary
     }
 
 /** Main text and icon colour. */
@@ -161,23 +139,23 @@ val Fg: Color
     get() = when {
         LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.Text
         isEmberX -> EmberXColors.Text
-        dayHere -> Color(0xFF1F1F1F)
-        else -> Color(0xFFE8EAED)
+        else -> ladderHere.text
     }
 
-/** Faint fill for unselected pills and round buttons, and a stronger one for the selected one. */
+/** Text and icons on a disabled control. */
+val DisabledInk: Color
+    @Composable @ReadOnlyComposable
+    get() = if (dayHere && !isEmberX) ThemeLadders.DayDisabled else ThemeLadders.NightDisabled
+
+/** Fill for unselected pills and round buttons (the secondary-button wash): the theme's wash, or its accent with Stronger colours. */
 val Wash: Color
     @Composable @ReadOnlyComposable
-    get() = if(isEmberX)Color.White.copy(alpha=.07f) else if(isModernEmber) {
-        if(dayHere)ModernEmberColors.DayPrimary.copy(alpha=.10f) else ModernEmberColors.PaleBlue.copy(alpha=.11f)
-    } else if (dayHere) Color(0x14000000) else Color(0x1AFFFFFF)
-/** A chosen pill (selected tab, chip or button): tinted with the accent colour, so every look shows it. */
+    get() = if(isEmberX)Color.White.copy(alpha=.07f) else ladderHere.washBase(Ui.strong).copy(alpha=ThemeLadders.HOVER)
+/** A chosen pill (selected tab, chip or button): a stronger wash; the title's colour wins on its own page (#695). */
 val WashHi: Color
     @Composable @ReadOnlyComposable
-    get() = if(isEmberX)EmberXColors.Selected else
-        // Android TV marks what's chosen in Google blue (#146, #150); the title's colour wins on its own page (#695).
-        (LocalArtworkAccent.current ?: if(isModernEmber && !dayHere)ModernEmberColors.Blue else MaterialTheme.colorScheme.primary)
-            .copy(alpha = if (dayHere) 0.24f else 0.34f)
+    get() = if(isEmberX)EmberXColors.Selected else LocalArtworkAccent.current?.copy(alpha = if (dayHere) 0.24f else 0.34f)
+        ?: ladderHere.washBase(Ui.strong).copy(alpha = if (dayHere) ThemeLadders.PRESSED else ThemeLadders.CHOSEN)
 
 /** #697: the accent as a colour to draw with (WashHi without its transparency): Google blue in the Android TV look. */
 val AccentInk: Color
@@ -185,25 +163,36 @@ val AccentInk: Color
     get() = LocalArtworkAccent.current ?: if(isEmberX)EmberXColors.Accent
         else if(isModernEmber && !dayHere)ModernEmberColors.Blue else MaterialTheme.colorScheme.primary
 
-/** A focused pill: white with dark text at night, dark with white text by day. */
+/** A focused pill and the primary button: the theme's pale focus colour, or its full accent with Stronger colours. */
 val PillColor: Color
     @Composable @ReadOnlyComposable
     get() = when {
         LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.Focus
         isEmberX -> Color.White
-        isShadowEmber -> if(dayHere)ShadowEmberColors.DayPrimary else ShadowEmberColors.Focus
-        isModernEmber -> if(dayHere)ModernEmberColors.DayPrimary else ModernEmberColors.Focus
-        dayHere -> Color(0xFF202124)
-        // Light look: focused buttons and pills take the accent colour.
-        Ui.light -> MaterialTheme.colorScheme.primary
-        else -> Color(0xFFF1F3F4)
+        else -> ladderHere.focus(Ui.strong)
     }
 val OnPillColor: Color
     @Composable @ReadOnlyComposable
     get() = when {
         LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.OnFocus
-        isModernEmber && !isEmberX && !dayHere -> ModernEmberColors.OnFocus
-        else -> readablePillText(PillColor)
+        isEmberX -> readablePillText(PillColor)
+        else -> ladderHere.onFocus(Ui.strong)
+    }
+/** Secondary text on a focused pill. */
+val OnPillMuted: Color
+    @Composable @ReadOnlyComposable
+    get() = when {
+        LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.FocusedMuted
+        isEmberX -> OnPillColor.copy(alpha = .75f)
+        else -> ladderHere.focusSecondary(Ui.strong)
+    }
+/** Icons on a focused pill. */
+val OnPillIcon: Color
+    @Composable @ReadOnlyComposable
+    get() = when {
+        LocalAndroidTvDashboard.current -> AndroidTvDashboardColors.FocusedIcon
+        isEmberX -> OnPillColor
+        else -> ladderHere.focusIcon(Ui.strong)
     }
 
 internal fun readablePillText(surface:Color):Color =
@@ -212,17 +201,12 @@ internal fun readablePillText(surface:Color):Color =
 internal val usesAndroidTvNavigationColors: Boolean
     @Composable @ReadOnlyComposable get() = isModernEmber && !isEmberX && !dayHere
 
-/** The modern focus outline. */
+/** The card focus outline: the same colour as a focused pill. */
 val Ring: Color
     @Composable @ReadOnlyComposable
     get() = when {
         isEmberX -> Color.White
-        isShadowEmber -> if(dayHere)ShadowEmberColors.DayPrimary else ShadowEmberColors.Focus
-        isModernEmber -> if(dayHere)ModernEmberColors.DayPrimary else ModernEmberColors.Focus
-        dayHere -> Color(0xFF202124)
-        // Light look: the focus outline is the accent colour.
-        Ui.light -> MaterialTheme.colorScheme.primary
-        else -> Color.White
+        else -> ladderHere.focus(Ui.strong)
     }
 
 /**
@@ -234,6 +218,10 @@ val EmberTypography: androidx.tv.material3.Typography = androidx.tv.material3.Ty
     t.copy(bodyLarge = t.bodyLarge.even(), bodyMedium = t.bodyMedium.even(), bodySmall = t.bodySmall.even(),
         labelLarge = t.labelLarge.even(), labelMedium = t.labelMedium.even(), labelSmall = t.labelSmall.even())
 }
+
+/** A text badge's fill and text, by what it says. */
+@Composable @ReadOnlyComposable
+internal fun textBadgeColors(text: String): Pair<Color, Color> = TextBadgeColors.of(text, dayHere && !isEmberX)
 
 /** The "LIVE" badge and the guide's now-line. */
 val LiveRed = Color(0xFFE53935)
@@ -260,11 +248,11 @@ object Tint {
         isEmberX -> EmberXColors.Surface
         isShadowEmber -> shadowSurfaceTint(amount,dayHere,Ui.isOled)
         // Android TV (#150): slate navy, not violet.
-        isModernEmber && dayHere -> lerp(ModernEmberColors.DayBackground,Color(0xFF8FA3C8),amount*.6f)
-        isModernEmber -> lerp(if(Ui.isOled)Color.Black else ModernEmberColors.Background,Color(0xFF4A5E86),amount)
-        dayHere -> lerp(Color(0xFFF4F5F7), MaterialTheme.colorScheme.primary, amount * 0.8f)
+        isModernEmber && dayHere -> lerp(ladderHere.page,Color(0xFF8FA3C8),amount*.6f)
+        isModernEmber -> lerp(ladderHere.page,Color(0xFF4A5E86),amount)
+        dayHere -> lerp(ladderHere.page, MaterialTheme.colorScheme.primary, amount * 0.8f)
         Ui.isOled -> lerp(Color.Black, MaterialTheme.colorScheme.primary, amount * 0.55f)
-        else -> lerp(Color(0xFF15161A), MaterialTheme.colorScheme.primary, amount)
+        else -> lerp(ladderHere.page, MaterialTheme.colorScheme.primary, amount)
     }
 
     /** Text colour with a touch of the accent. */
@@ -274,10 +262,10 @@ object Tint {
 
     /** The focused card in the side list and on switch rows, and its text. */
     @Composable @ReadOnlyComposable
-    fun card(): Color = if (dayHere) lerp(Color(0xFF26272C), MaterialTheme.colorScheme.primary, 0.22f) else lerp(Color.White, MaterialTheme.colorScheme.primary, 0.12f)
+    fun card(): Color = PillColor
 
     @Composable @ReadOnlyComposable
-    fun cardText(): Color = if (dayHere) Color.White else Color(0xFF2B2D33)
+    fun cardText(): Color = OnPillColor
 
     /** The round icon behind a focused entry. */
     @Composable @ReadOnlyComposable
