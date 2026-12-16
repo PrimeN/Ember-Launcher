@@ -1,7 +1,7 @@
 package app.ember.tv.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -21,6 +21,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +54,7 @@ internal fun SidebarMenu(tabs: List<String>, current: String, onTab: (String) ->
     val scope = rememberCoroutineScope()
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val motion = PolishMotion.duration(TvTokens.Motion.Rail, LocalRenderOptions.current, LocalReduceMotion.current)
-    val panel by animateDpAsState(if (expanded) 268.dp else SidebarRailWidth, tween(motion), label = "sidebar")
+    val reveal = animateFloatAsState(if (expanded) 1f else 0f, tween(motion, easing = PanelEaseOut), label = "sidebar")
     val entries = (NavbarStyles.entries(tabs) + NavTabs.QUICK)
     val profileRow = remember { FocusRequester() }
     fun toPage(page: String) {
@@ -63,10 +64,17 @@ internal fun SidebarMenu(tabs: List<String>, current: String, onTab: (String) ->
         }
     }
     BackHandler(enabled = hasFocus && !profileOpen) { toPage(current) }
+    Box(Modifier.fillMaxHeight().width(SidebarRailWidth)
+        .background(Brush.horizontalGradient(listOf(Ink.copy(alpha = .6f), Color.Transparent))))
+    Box(Modifier.fillMaxHeight().width(268.dp).padding(12.dp)
+        .graphicsLayer {
+            alpha = reveal.value
+            translationX = (if (rtl) 1 else -1) * 18.dp.toPx() * (1f - reveal.value)
+        }
+        .matteMenuSurface(RoundedCornerShape(22.dp))
+        .then(if (expanded) Modifier.testTag("sidebar_open") else Modifier))
     Box(
-        Modifier.fillMaxHeight().width(panel).testTag("sidebar")
-            .background(if (expanded) Brush.horizontalGradient(listOf(Color.Black.copy(alpha = .45f), Color.Transparent))
-                else Brush.horizontalGradient(listOf(Ink.copy(alpha = .6f), Color.Transparent)))
+        Modifier.fillMaxHeight().width(if (expanded) 268.dp else SidebarRailWidth).testTag("sidebar")
             .onFocusChanged { hasFocus = it.hasFocus }
             .onPreviewKeyEvent { if (!profileOpen && isBackKey(it)) { if (it.type == KeyEventType.KeyUp) toPage(current); true } else false }
             // Arriving from the page always lands on the current page's row, whichever row is nearest.
@@ -74,25 +82,24 @@ internal fun SidebarMenu(tabs: List<String>, current: String, onTab: (String) ->
             .focusGroup(),
     ) {
         Column(
-            Modifier.fillMaxHeight().width(if (expanded) 256.dp else SidebarRailWidth)
-                .padding(if (expanded) PaddingValues(start = 12.dp, top = 12.dp, bottom = 12.dp) else PaddingValues(0.dp))
-                .then(if (expanded) Modifier.matteMenuSurface(RoundedCornerShape(22.dp)).testTag("sidebar_open") else Modifier)
-                .padding(horizontal = if (expanded) 10.dp else 20.dp, vertical = 14.dp),
+            Modifier.fillMaxHeight().width(256.dp).padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ProfileMenuButton(profile, if (expanded) Modifier.fillMaxWidth() else Modifier, size = if (expanded) 34.dp else 44.dp,
-                onFallback = onProfile, row = expanded,
-                anchorModifier = Modifier.testTag("sidebar_profile").focusRequester(profileRow).focusProperties {
-                    if (owner != null) {
-                        down = owner.tab(entries.first())
-                        if (rtl) left = owner.content(current) else right = owner.content(current)
-                    }
-                }, onOpenChanged = { profileOpen = it })
-            if (expanded) Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).height(1.dp).background(Fg.copy(alpha = .12f)))
+            Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.CenterStart) {
+                ProfileMenuButton(profile, if (expanded) Modifier.fillMaxWidth() else Modifier, size = if (expanded) 34.dp else 44.dp,
+                    onFallback = onProfile, row = expanded,
+                    anchorModifier = Modifier.testTag("sidebar_profile").focusRequester(profileRow).focusProperties {
+                        if (owner != null) {
+                            down = owner.tab(entries.first())
+                            if (rtl) left = owner.content(current) else right = owner.content(current)
+                        }
+                    }, onOpenChanged = { profileOpen = it })
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = reveal.value }.background(Fg.copy(alpha = .12f)))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
                 entries.forEachIndexed { index, id ->
                     key(id) {
-                        SidebarRow(id, id == active || (id == NavTabs.QUICK && current == NavTabs.SETTINGS), expanded,
+                        SidebarRow(id, id == active || (id == NavTabs.QUICK && current == NavTabs.SETTINGS), expanded, reveal,
                             Modifier.then(if (owner != null) Modifier.navigationTabTarget(owner, id).focusProperties {
                                 up = entries.getOrNull(index - 1)?.let(owner::tab) ?: profileRow
                                 down = entries.getOrNull(index + 1)?.let(owner::tab) ?: FocusRequester.Cancel
@@ -107,28 +114,36 @@ internal fun SidebarMenu(tabs: List<String>, current: String, onTab: (String) ->
             Text(rememberLauncherTime(), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Fg, style = OverArt, maxLines = 1,
                 modifier = if (expanded) Modifier.padding(start = 12.dp) else Modifier.width(44.dp),
                 textAlign = if (expanded) null else androidx.compose.ui.text.style.TextAlign.Center)
-            if (expanded && !weather.isNullOrBlank()) Text(weather, fontSize = 13.sp, color = Mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp))
+            if (!weather.isNullOrBlank()) {
+                Box(Modifier.height(20.dp)) {
+                    if (expanded) Text(weather, fontSize = 13.sp, color = Mute, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 12.dp).graphicsLayer { alpha = reveal.value })
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SidebarRow(id: String, selected: Boolean, expanded: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun SidebarRow(id: String, selected: Boolean, expanded: Boolean, reveal: State<Float>, modifier: Modifier, onClick: () -> Unit) {
     val title = tabTitle(id)
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     Focusable(
         onClick = onClick,
-        modifier = (if (expanded) modifier.fillMaxWidth().height(48.dp) else modifier.size(44.dp)).testTag("sidebar_tab_$id")
+        modifier = (if (expanded) modifier.fillMaxWidth() else modifier.width(44.dp)).height(48.dp).testTag("sidebar_tab_$id")
             .semantics { this.selected = selected; role = Role.Tab; contentDescription = title },
         radius = if (expanded) TvTokens.Shape.Card else TvTokens.Shape.Pill,
         container = if (selected) Fg.copy(alpha = .14f) else Color.Transparent,
         focusedContainer = PillColor, focusedContent = OnPillColor, outline = false,
         focusedScale = if (expanded) TvTokens.Focus.None else TvTokens.Focus.Control,
     ) {
-        Row(Modifier.fillMaxSize().padding(start = if (expanded) 14.dp else 12.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxSize().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { NavGlyph(id, LocalContentColor.current) }
-            if (expanded) Text(title, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            if (expanded) Text(title, modifier = Modifier.graphicsLayer {
+                alpha = reveal.value
+                translationX = (if (rtl) 1 else -1) * 8.dp.toPx() * (1f - reveal.value)
+            }, fontSize = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }

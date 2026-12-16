@@ -70,13 +70,13 @@ internal class MenuBackdropTarget(
 }
 
 /** Configuration changes update an existing lease so they never reorder nested menus. */
-internal class MenuBackdropLease(private val target: MenuBackdropTarget) {
+internal class MenuBackdropLease(private val target: MenuBackdropTarget, initialDimAmount: Float = FloatingPanelStyle.scrim.alpha) {
     private var active = false
     private var closed = false
     private var wanted = false
     private var allowed = false
     private var radius = 0
-    private var dimAmount = FloatingPanelStyle.scrim.alpha
+    private var dimAmount = initialDimAmount
     private var stopBlur: (() -> Unit)? = null
     private val release = MenuBackdrops.attach(target.host) { active = it; render() }
     private fun render() { if (!closed) target.apply(active, wanted && allowed, radius, dimAmount) }
@@ -129,26 +129,31 @@ private fun Context.menuHost(): Window? {
 }
 
 @Composable
-private fun MenuBackdrop(target: MenuBackdropTarget?, dimAmount: Float = FloatingPanelStyle.scrim.alpha) {
+private fun MenuBackdrop(target: MenuBackdropTarget?, dimAmount: Float = FloatingPanelStyle.scrim.alpha,
+    progress: State<Float>? = null) {
     val blur = GlassPolicy.mode(LocalRenderOptions.current,Build.VERSION.SDK_INT,pressured=RuntimeBudgets.pressured) == GlassMode.LIQUID
     // Backdrop softness is independent of the compact menu's text/layout scale.
     val radius = (LocalView.current.resources.displayMetrics.density * 20).toInt().coerceAtLeast(1)
     var lease by remember(target) { mutableStateOf<MenuBackdropLease?>(null) }
     DisposableEffect(target) {
-        val attached = target?.let(::MenuBackdropLease)
+        val attached = target?.let { MenuBackdropLease(it, dimAmount * (progress?.value ?: 1f)) }
         lease = attached
         onDispose { attached?.close() }
     }
-    SideEffect { lease?.update(blur, radius, dimAmount) }
+    if (progress == null) SideEffect { lease?.update(blur, radius, dimAmount) }
+    else LaunchedEffect(lease, blur, radius, dimAmount, progress) {
+        val current = lease ?: return@LaunchedEffect
+        snapshotFlow { progress.value }.collect { current.update(blur, radius, dimAmount * it) }
+    }
 }
 
 @Composable
-internal fun DialogBackdrop(window: Window?, dimAmount: Float) {
+internal fun DialogBackdrop(window: Window?, dimAmount: Float, progress: State<Float>? = null) {
     val target = remember(window) { window?.let {
         MenuBackdropTarget(it.context.menuHost() ?: it, it.windowManager, it.context,
             { it.attributes }, { params -> it.attributes = params })
     } }
-    MenuBackdrop(target, dimAmount)
+    MenuBackdrop(target, dimAmount, progress)
 }
 
 /** Popups are separate Android windows but do not expose a DialogWindowProvider. */

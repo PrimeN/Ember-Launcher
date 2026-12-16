@@ -4,10 +4,7 @@ import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -146,7 +143,7 @@ internal fun CornerSheet(s: ControlsState, a: ControlsActions) {
     val shown = remember(kind) { MutableTransitionState(false).apply { targetState = true } }
     BoxWithConstraints(Modifier.fillMaxSize().guardOpeningPress().background(Color(0x40000000)), contentAlignment = Alignment.BottomEnd) {
         val height = maxHeight * .8f
-        AnimatedVisibility(shown, enter = slideInVertically { it / 3 } + fadeIn()) {
+        AnimatedVisibility(shown, enter = playerMenuEntrance()) {
             Column(
                 Modifier.padding(end = 28.dp, bottom = 28.dp).width(if (kind == SUBTITLE_SHEET) 290.dp else 300.dp).heightIn(max = height)
                     .clip(RoundedCornerShape(24.dp)).background(SheetColor)

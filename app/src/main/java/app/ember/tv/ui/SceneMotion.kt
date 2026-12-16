@@ -2,22 +2,49 @@ package app.ember.tv.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
-/** Animate only the incoming draw layer: no duplicate outgoing page or delayed focus registration. */
-@Composable internal fun Modifier.sceneEnter(scene:Any?,panel:Boolean=false):Modifier {
-    val duration=PolishMotion.duration(if(panel)TvTokens.Motion.Panel else TvTokens.Motion.Page,LocalRenderOptions.current,LocalReduceMotion.current)
-    if(duration==0)return this
-    return key(scene) {
-        var entered by remember{mutableStateOf(false)}
-        LaunchedEffect(Unit){entered=true}
-        val progress by animateFloatAsState(if(entered)1f else 0f,tween(duration),label="sceneEnter")
-        graphicsLayer {alpha=progress}
+internal val PanelEaseOut = CubicBezierEasing(.12f, 1f, .4f, 1f)
+
+@Composable
+internal fun rememberEntranceProgress(identity: Any?, duration: Int): State<Float> {
+    if (duration == 0) return rememberUpdatedState(1f)
+    return key(identity) {
+        var entered by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { entered = true }
+        animateFloatAsState(if (entered) 1f else 0f, tween(duration, easing = PanelEaseOut), label = "entrance")
     }
+}
+
+/** Draw the incoming scene over its stable backdrop and let focus register immediately. */
+@Composable internal fun Modifier.sceneEnter(scene:Any?, panel:Boolean=false, direction: Int = 0):Modifier {
+    val duration = PolishMotion.duration(if (panel) TvTokens.Motion.Panel else TvTokens.Motion.Page,
+        LocalRenderOptions.current, LocalReduceMotion.current)
+    if (duration == 0) return this
+    // Capture direction for the lifetime of this entrance, including when focus returns from a tab.
+    val travel = remember(scene) { direction }
+    val progress = rememberEntranceProgress(scene, duration)
+    return graphicsLayer {
+        alpha = .82f + .18f * progress.value
+        translationX = travel * 16.dp.toPx() * (1f - progress.value)
+    }
+}
+
+@Composable
+internal fun EdgePanelMotion(dim: Float, progress: State<Float>) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val motion = PolishMotion.duration(TvTokens.Motion.EdgePanel, LocalRenderOptions.current, LocalReduceMotion.current) > 0
+    DisposableEffect(window, motion) {
+        window?.setWindowAnimations(if (motion) app.ember.tv.R.style.EmberEdgePanelMotion else 0)
+        onDispose { }
+    }
+    DialogBackdrop(window, dim, progress)
 }
 
 /**

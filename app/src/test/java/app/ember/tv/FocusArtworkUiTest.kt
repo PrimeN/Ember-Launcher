@@ -226,6 +226,42 @@ class FocusArtworkUiTest {
         assertEquals(Color.Black, topEdge(cardPixels()))
     }
 
+    @Test fun cinematicCarouselOpensTheVisibleTitleWhileNewArtworkIsPending() {
+        val waiting = AtomicBoolean(false)
+        val pending = CompletableDeferred<Unit>()
+        val opened = AtomicReference<String>()
+        load = { url ->
+            if (url.endsWith("carousel-next")) {
+                waiting.set(true)
+                pending.await()
+            }
+            image(android.graphics.Color.BLUE)
+        }
+        val titles = listOf(
+            app.ember.tv.data.Meta(id = "carousel-first", type = "movie", name = "First title", background = "fixture://carousel-first"),
+            app.ember.tv.data.Meta(id = "carousel-next", type = "movie", name = "Next title", background = "fixture://carousel-next"),
+        )
+        compose.setContent {
+            EmberTheme(0) {
+                WidgetCarousel("artwork-regression", titles, 200.dp, { false }, { opened.set(it.id) },
+                    rotating = false, onFocus = {})
+            }
+        }
+        val widget = compose.onNodeWithTag("widget_carousel")
+        widget.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.mainClock.autoAdvance = false
+        widget.performKeyInput { pressKey(Key.DirectionRight) }
+        compose.mainClock.advanceTimeBy(96)
+        compose.waitUntil(5_000) { waiting.get() }
+        widget.assertIsFocused().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        assertEquals("carousel-first", opened.get())
+
+        compose.mainClock.advanceTimeBy(550)
+        widget.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+        assertEquals("carousel-next", opened.get())
+        pending.complete(Unit)
+    }
+
     @Test fun homePanelHoldsThePreviousTitleUntilTheNewArtworkOrFallbackIsReady() {
         val release = CompletableDeferred<Unit>()
         load = { url ->

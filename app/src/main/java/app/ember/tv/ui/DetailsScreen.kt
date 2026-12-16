@@ -1,8 +1,6 @@
 package app.ember.tv.ui
 
-import kotlinx.coroutines.isActive
 
-import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
@@ -356,35 +354,16 @@ fun DetailsScreen(
             if (scene != null && tallHeader) navigation?.register(scene, "details-heading", headingFocus)
             onDispose { if (scene != null) navigation?.unregister(scene, "details-heading", headingFocus) }
         }
-        LaunchedEffect(headerActionsFocused, headingFocused, headerHeightPx, viewportHeight) {
-            withFrameNanos { }
-            if (shouldRevealDetailsHeader(headerHeightPx, viewportHeight, topPadding,
-                    headerActionsFocused, headingFocused,
-                    listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) {
-                listState.animateScrollToItem(0)
-            }
-        }
-        // #668: Down from the hero goes all the way to the glass view, not just far enough to show the next row.
-        var listFocused by remember { mutableStateOf(false) }
-        LaunchedEffect(heroPage, listFocused, headerActionsFocused, headingFocused) {
-            // #750: the focused row's own bring-into-view scroll can start just after and cancel this one, leaving
-            // the page halfway; once scrolling stops, finish the move (a few tries at most).
-            repeat(3) {
-                if (!(heroPage && listFocused && !headerActionsFocused && !headingFocused && listState.firstVisibleItemIndex == 0)) return@LaunchedEffect
-                try {
-                    listState.animateScrollToItem(1)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    if (!kotlin.coroutines.coroutineContext.isActive) throw e
-                }
-                androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.first { !it }
-            }
+        val pageScroll = remember(listState, bringSpec, heroPage) {
+            DetailsPageScrollSpec(listState, bringSpec, heroPage,
+                { headerActionsFocused }, { headingFocused }, { sourcesHeadingFocused })
         }
         Row(Modifier.fillMaxSize()) {
         // Rows sit in the page-margin columns; they may draw out to the screen edge.
-        CompositionLocalProvider(LocalRowBleed provides ROW_BLEED) {
+        CompositionLocalProvider(LocalRowBleed provides ROW_BLEED, LocalBringIntoViewSpec provides pageScroll) {
         LazyColumn(
             state = listState,
-            modifier = modifier.weight(1f).fillMaxSize().clipToBounds().onFocusChanged { listFocused = it.hasFocus }.focusGroup(),
+            modifier = modifier.weight(1f).fillMaxSize().clipToBounds().focusGroup(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -396,11 +375,13 @@ fun DetailsScreen(
                                 DetailsPlaybackTarget.SOURCE -> best?.let(onPlay)
                                 DetailsPlaybackTarget.SERVICE -> service?.let(onOpenOffer)
                                 DetailsPlaybackTarget.CHOOSE -> scope.launch {
-                                    panelSources=true
-                                    repeat(2) {
-                                        if(!split)listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails,heroPage))
+                                    panelSources = true
+                                    if (split) {
+                                        panelNeedsFocus = true
+                                    } else {
+                                        listState.animateScrollToItem(detailsSourceHeaderIndex(latestDetails, heroPage))
                                         withFrameNanos { }
-                                        if(runCatching {sourcesFocus.requestFocus()}.getOrDefault(false))return@launch
+                                        runCatching { sourcesFocus.requestFocus() }
                                     }
                                 }
                             }}
@@ -543,6 +524,7 @@ fun DetailsScreen(
             }
             if (d.seasons.size > 1) {
                 item(key = "seasons") {
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides bringSpec) {
                     Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) {
                         val seasonRow: @Composable () -> Unit = {
                             LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
@@ -554,10 +536,12 @@ fun DetailsScreen(
                         // #687: the Ember page's buttons already say "Season n"; no heading above them.
                         if (heroPage) seasonRow() else Section(stringResource(R.string.ui_season)) { seasonRow() }
                     }
+                    }
                 }
             }
             if (d.episodes.isNotEmpty()) {
                 item(key = "episodes") {
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides bringSpec) {
                     val inSeason = d.episodes.filter {it.season==d.season}.distinctBy {it.id}
                     val state = rememberLazyListState()
                     LaunchedEffect(d.season) {
@@ -602,6 +586,7 @@ fun DetailsScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -610,7 +595,9 @@ fun DetailsScreen(
             val people = d.credits?.people.orEmpty()
             // #653: Cast and crew, More like this, Collection and Trailer as tabs over one row.
             item(key="related") {
-                DetailsTabs(people,{ person = it },d.related,meta,filterPersonTitles,unfinished,onOpenPersonTitle,d.credits?.trailer,onPlayTrailer)
+                CompositionLocalProvider(LocalBringIntoViewSpec provides bringSpec) {
+                    DetailsTabs(people,{ person = it },d.related,meta,filterPersonTitles,unfinished,onOpenPersonTitle,d.credits?.trailer,onPlayTrailer)
+                }
             }
 
             if(!split)sourceItems()

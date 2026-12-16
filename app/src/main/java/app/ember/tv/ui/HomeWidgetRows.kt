@@ -81,6 +81,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.animateContentSize
@@ -247,8 +249,8 @@ internal fun WidgetActions(vm: HomeViewModel, widget: app.ember.tv.data.HomeWidg
  * (Standard, or Fanart when chosen and available), falling back to the card's own picture.
  */
 @Composable
-private fun WidgetArt(meta: Meta, modifier: Modifier) {
-    LandscapeImage(rememberHeroDecoration(meta).applyTo(meta), modifier)
+private fun WidgetArt(meta: Meta, modifier: Modifier, onImage: (android.graphics.drawable.Drawable, String) -> Unit = { _, _ -> }) {
+    LandscapeImage(rememberHeroDecoration(meta).applyTo(meta), modifier, onImage)
 }
 /**
  * Where a hero banner or carousel widget was when a title was opened from it (#169), so coming back
@@ -270,6 +272,8 @@ private fun WidgetPosition(index: Int, count: Int, color: Color) {
         Box(Modifier.size(width = if (i == index) 16.dp else 4.dp, height = 3.dp).clip(CircleShape).background(if (i == index) color else color.copy(alpha = .4f)))
     }
 }
+private data class WidgetCarouselFrame(val index: Int, val title: Meta, val artwork: ReadyArtwork)
+
 /**
  * The Cinematic carousel widget (#167, #174): one giant panel showing a single title: its artwork
  * filling the panel, its logo (or name) and a details line centred at the bottom, and a sliver of
@@ -281,17 +285,32 @@ private fun WidgetPosition(index: Int, count: Int, color: Color) {
 internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: (Meta) -> Boolean, onOpen: (Meta) -> Unit, rotating: Boolean, onFocus: () -> Unit,
     title: String = "", bleed: Dp = 0.dp, onFocusState: (Boolean) -> Unit = {}) {
     if (items.isEmpty()) return
-    val reduceMotion = LocalReduceMotion.current
-    var index by remember(items.map { it.mediaKey() }) { androidx.compose.runtime.mutableIntStateOf(WidgetPlace.index(id, items)) }
+    val duration = PolishMotion.duration(TvTokens.Motion.Hero, LocalRenderOptions.current, LocalReduceMotion.current)
+    val titleKeys = remember(items) { items.map { it.mediaKey() } }
+    var index by remember(titleKeys) { androidx.compose.runtime.mutableIntStateOf(WidgetPlace.index(id, items)) }
     var focused by remember { mutableStateOf(false) }
     val safe = HeroBanner.index(index, items.size)
-    val meta = items[safe]
+    val requested = items[safe]
+    val revision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+    val profile = LocalFocusProfile.current
+    val fallback = WidgetCarouselFrame(safe, requested, ReadyArtwork(requested, null))
+    var target by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
+    var presented by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
+    val currentRequest by rememberUpdatedState(requested.mediaKey())
+    val matching = target.title.mediaKey() == requested.mediaKey()
+    LaunchedEffect(profile, revision, requested.mediaKey(), matching) {
+        if (!matching) {
+            delay(500)
+            target = fallback
+        }
+    }
+    val meta = presented.title
     val actions = LocalTitleActions.current
     val sideNav = LocalSideNavigation.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val inFront = rememberInFront() // #766
-    LaunchedEffect(items, focused, safe, rotating, reduceMotion, inFront) {
-        if (inFront && items.size > 1 && !focused && rotating && !reduceMotion) { delay(8000); index = HeroBanner.next(safe, items.size) }
+    LaunchedEffect(items, focused, safe, rotating, duration, inFront) {
+        if (inFront && items.size > 1 && !focused && rotating && duration > 0) { delay(8000); index = HeroBanner.next(safe, items.size) }
     }
     CompositionLocalProvider(LocalNight provides true) {
         Focusable(
@@ -314,17 +333,26 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
                 },
             radius = TvTokens.Shape.None, container = PanelHi, focusedScale = TvTokens.Focus.None,
         ) {
-            Box(Modifier.fillMaxSize().clearAndSetSemantics { }) {
-                val millis = if (reduceMotion) 0 else 420
-                AnimatedContent(targetState = safe, modifier = Modifier.fillMaxSize(), label = "widgetCarousel", transitionSpec = {
-                    // The new title comes in from the side you are heading to; with Reduce motion it simply appears.
-                    val fromEnd = WidgetLook.carouselForward(initialState, targetState, items.size) != rtl
-                    (slideInHorizontally(tween(millis)) { full -> if (reduceMotion) 0 else if (fromEnd) full else -full } + fadeIn(tween(millis)))
-                        .togetherWith(slideOutHorizontally(tween(millis)) { full -> if (reduceMotion) 0 else if (fromEnd) -full / 3 else full / 3 } + fadeOut(tween(millis)))
-                }) { at ->
-                    val shown = items.getOrNull(at) ?: meta
-                    Box(Modifier.fillMaxSize()) {
-                        WidgetArt(shown, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().clipToBounds().clearAndSetSemantics { }) {
+                // Use the normal widget image request so its rating provider and fallback order are preserved.
+                key(profile, revision, requested.mediaKey()) {
+                    WidgetArt(requested, Modifier.matchParentSize().graphicsLayer { alpha = 0f }) { drawable, url ->
+                        if (currentRequest == requested.mediaKey()) {
+                            target = WidgetCarouselFrame(safe, requested, ReadyArtwork(requested, drawable, source = url))
+                        }
+                    }
+                }
+                ReadyPictureFade(
+                    target, crossfade = duration > 0, artwork = { it.artwork },
+                    identity = { it.title.mediaKey() }, onPresented = { presented = it },
+                    presentDominantLayer = true,
+                    slideDirection = { from, to ->
+                        if (WidgetLook.carouselForward(from.index, to.index, items.size) != rtl) 1 else -1
+                    },
+                ) { frame ->
+                    val shown = frame.title
+                    Box(Modifier.fillMaxSize().background(PanelHi)) {
+                        if (frame.artwork.drawable != null) FramedHeroImage(frame.artwork, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99000000), .18f to Color.Transparent, .5f to Color.Transparent, 1f to Color(0xF0000000))))
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.6f).padding(bottom = 44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             HeroTitle(shown, centered = true)
@@ -341,7 +369,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
                 if (WidgetLook.carouselStep(safe, items.size, forward = false) != null) Text("‹", Modifier.align(Alignment.CenterStart).padding(start = 14.dp), fontSize = 34.sp, color = Color.White.copy(alpha = .8f))
                 if (WidgetLook.carouselStep(safe, items.size, forward = true) != null) Text("›", Modifier.align(Alignment.CenterEnd).padding(end = 14.dp), fontSize = 34.sp, color = Color.White.copy(alpha = .8f))
                 if (items.size > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WidgetPosition(safe, items.size, Color.White)
+                    WidgetPosition(presented.index, items.size, Color.White)
                 }
             }
         }

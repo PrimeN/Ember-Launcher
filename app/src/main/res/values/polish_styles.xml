@@ -3,4 +3,8 @@
         <item name="android:windowEnterAnimation">@anim/ember_panel_enter</item>
         <item name="android:windowExitAnimation">@anim/ember_panel_exit</item>
     </style>
+    <style name="EmberEdgePanelMotion">
+        <item name="android:windowEnterAnimation">@null</item>
+        <item name="android:windowExitAnimation">@anim/ember_panel_exit</item>
+    </style>
 </resources>

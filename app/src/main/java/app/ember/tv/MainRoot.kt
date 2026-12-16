@@ -478,6 +478,13 @@ private fun RootContent(
       pageState.SaveableStateProvider("main") {
         val tabs = vm.visibleTabs
         val current = app.ember.tv.ui.resolveNavigationPage(tab,tabs,vm.profiles.personalOn)
+        var lastScene by remember { mutableStateOf(current) }
+        val currentTabIndex = tabs.indexOf(current)
+        val previousTabIndex = tabs.indexOf(lastScene)
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val pageDirection = if (currentTabIndex < 0 || previousTabIndex < 0) 0
+            else currentTabIndex.compareTo(previousTabIndex) * if (rtl) -1 else 1
+        androidx.compose.runtime.SideEffect { lastScene = current }
         LaunchedEffect(current) {
             when (current) {
                 NavTabs.DISCOVER -> Unit // Discover owns section visibility and starts only its visible section.
@@ -579,7 +586,7 @@ private fun RootContent(
             if (current == NavTabs.SEARCH || current == NavTabs.LIVE) app.ember.tv.ui.SearchBackdrop()
         app.ember.tv.ui.LauncherNavbarFrame(vm.look.navbarStyle,vm.look.uiStyle,vm.look.menuPosition,tabs,current,
             vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true}) { side ->
-            Box(Modifier.fillMaxSize().sceneEnter(current).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
+            Box(Modifier.fillMaxSize().sceneEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
                 app.ember.tv.ui.ArtworkPageContent {
                 key(current) { pageState.SaveableStateProvider("page:$current") {
                 androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides current) {

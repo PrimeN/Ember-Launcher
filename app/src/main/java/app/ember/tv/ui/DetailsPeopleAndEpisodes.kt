@@ -126,14 +126,19 @@ internal fun CrewLines(crew: List<Person>, onPerson: (Person) -> Unit) {
 @Composable
 internal fun PersonCard(p: Person, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.06f else 1f, label = "cast portrait")
+    val motion = PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)
+    val scale = androidx.compose.animation.core.animateFloatAsState(
+        if (focused && motion > 0) 1.06f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(motion, easing = PanelEaseOut),
+        label = "cast portrait",
+    )
     // Fixed width and two text lines keep long names from resizing the row.
     Focusable(onClick = onClick, modifier = Modifier.width(150.dp).onFocusChanged { focused = it.isFocused || it.hasFocus },
         radius = TvTokens.Shape.Card, container = androidx.compose.ui.graphics.Color.Transparent, focusedContainer = androidx.compose.ui.graphics.Color.Transparent,
         focusedContent = Fg, outline = false, focusedScale = TvTokens.Focus.None) {
         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                modifier = Modifier.size(126.dp).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(PanelHi)
+                modifier = Modifier.size(126.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(CircleShape).background(PanelHi)
                     .then(if (focused) Modifier.border(3.dp, androidx.compose.ui.graphics.Color.White, CircleShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {

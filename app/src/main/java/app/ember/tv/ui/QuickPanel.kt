@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -103,7 +104,10 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
     val info = snapshot?.info ?: QuickActions.Info("—", "", false, "Loading…", "Display", "Audio", emptyList())
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompactPanelContent {
-            DialogMotion(dimAmount = if (androidTvColors) AndroidTvDashboardColors.Scrim.alpha else FloatingPanelStyle.scrim.alpha)
+            val duration = PolishMotion.duration(TvTokens.Motion.EdgePanel, LocalRenderOptions.current, LocalReduceMotion.current)
+            val progress = rememberEntranceProgress(Unit, duration)
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+            EdgePanelMotion(if (androidTvColors) AndroidTvDashboardColors.Scrim.alpha else FloatingPanelStyle.scrim.alpha, progress)
             // A little smaller than the pages, so more fits in the panel.
             CompositionLocalProvider(
                 LocalFloating provides true,
@@ -118,6 +122,10 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             .padding(horizontal=12.dp,vertical=12.dp)
                             .width(MenuSizing.panelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
                             .fillMaxHeight()
+                            .graphicsLayer {
+                                alpha = progress.value
+                                translationX = (if (rtl) -1 else 1) * 28.dp.toPx() * (1f - progress.value)
+                            }
                             .floatingPanelSurface()
                             .verticalScroll(rememberMenuScrollState())
                             .padding(bottom = 20.dp),

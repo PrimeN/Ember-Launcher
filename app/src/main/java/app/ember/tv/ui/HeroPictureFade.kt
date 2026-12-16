@@ -40,6 +40,7 @@ internal fun <T : Any> ReadyPictureFade(
     identity: (T) -> Any?,
     onPresented: ((T) -> Unit)? = null,
     presentDominantLayer: Boolean = false,
+    slideDirection: ((T, T) -> Int)? = null,
     content: @Composable (T) -> Unit,
 ) {
     val options = LocalRenderOptions.current
@@ -78,17 +79,22 @@ internal fun <T : Any> ReadyPictureFade(
 
         blend.snapTo(0f)
         incoming = latest
-        blend.animateTo(1f, tween(HeroFadeTiming.duration(artwork(latest).loadElapsedMs), easing = HeroFadeTiming.Easing))
+        val duration = if (slideDirection == null) HeroFadeTiming.duration(artwork(latest).loadElapsedMs) else 280
+        blend.animateTo(1f, tween(duration, easing = HeroFadeTiming.Easing))
         base = incoming ?: latest
         incoming = null
     }
 
     Box(Modifier.fillMaxSize()) {
         val overlay = incoming
+        val direction = if (overlay == null) 0 else slideDirection?.invoke(base, overlay) ?: 0
         for (picture in listOfNotNull(base, overlay)) key(identity(picture)) {
             Box(Modifier.fillMaxSize().graphicsLayer {
                 compositingStrategy = CompositingStrategy.ModulateAlpha
                 this.alpha = if (picture === overlay) blend.value else 1f
+                if (picture === overlay && direction != 0) {
+                    translationX = direction * size.width * .08f * (1f - blend.value)
+                }
             }) { content(picture) }
         }
     }

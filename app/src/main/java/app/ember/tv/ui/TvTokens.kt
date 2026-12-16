@@ -31,7 +31,7 @@ internal object TvTokens {
         /** Small round icons, avatars, round app tiles and the player transport. */
         const val Round=1.08f
     }
-    object Motion {const val Image=120;const val Page=160;const val Panel=140;const val PanelExit=100;const val Hero=240;const val Text=180;const val Rail=180}
+    object Motion {const val Image=120;const val Page=160;const val Panel=140;const val EdgePanel=260;const val PanelExit=100;const val Hero=240;const val Text=180;const val Rail=180}
 }
 
 /** New cosmetic effects never spend a frame budget on Low/Economy or reduced motion. */

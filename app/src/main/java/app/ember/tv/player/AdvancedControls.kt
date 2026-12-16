@@ -257,8 +257,14 @@ fun AdvancedControls(s: ControlsState, a: ControlsActions) {
         if (s.menu == null && s.sheet == null) SkipPill(s, a)
         // #529: Sound, Subtitles and Episodes open from the corner like the settings menu; the controls fade out under them.
         val corner = s.sheet in CORNER_SHEETS
-        val controlsAlpha by androidx.compose.animation.core.animateFloatAsState(if (corner) 0f else 1f, label = "controls")
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha }) {
+        val motion = app.ember.tv.ui.PolishMotion.duration(app.ember.tv.ui.TvTokens.Motion.Panel,
+            app.ember.tv.ui.LocalRenderOptions.current, app.ember.tv.ui.LocalReduceMotion.current)
+        val controlsAlpha = androidx.compose.animation.core.animateFloatAsState(
+            if (corner) 0f else 1f,
+            animationSpec = androidx.compose.animation.core.tween(motion, easing = app.ember.tv.ui.PanelEaseOut),
+            label = "controls",
+        )
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = controlsAlpha.value }) {
             if(isEmberX)EmberXControls(s,a) else if(s.design==PlayerInterfaces.STREAMING)StreamingControls(s,a) else PlaybackOverlay(s,a)
         }
         if (corner) CornerSheet(s, a)

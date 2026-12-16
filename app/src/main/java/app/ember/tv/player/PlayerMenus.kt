@@ -130,6 +130,18 @@ private fun open(s: ControlsState, row: OptionRow) {
     }
 }
 
+@Composable
+internal fun playerMenuEntrance(horizontal: Boolean = false): androidx.compose.animation.EnterTransition {
+    val duration = app.ember.tv.ui.PolishMotion.duration(app.ember.tv.ui.TvTokens.Motion.Panel,
+        app.ember.tv.ui.LocalRenderOptions.current, app.ember.tv.ui.LocalReduceMotion.current)
+    if (duration == 0) return androidx.compose.animation.EnterTransition.None
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val fade = fadeIn(androidx.compose.animation.core.tween(duration, easing = app.ember.tv.ui.PanelEaseOut))
+    val slide = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(duration, easing = app.ember.tv.ui.PanelEaseOut)
+    return fade + if (horizontal) slideInHorizontally(slide) { (if (rtl) -it else it) / 6 }
+        else slideInVertically(slide) { it / 6 }
+}
+
 // ---- the small menu, bottom right ----
 
 @Composable
@@ -138,7 +150,7 @@ fun QuickMenu(s: ControlsState, a: ControlsActions) {
     val openRow = list.firstOrNull { it.title == s.menuRow }
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
     Box(Modifier.fillMaxSize().guardOpeningPress().background(Color(0x40000000)), contentAlignment = Alignment.BottomEnd) {
-        AnimatedVisibility(shown, enter = slideInVertically { it / 3 } + fadeIn()) {
+        AnimatedVisibility(shown, enter = playerMenuEntrance()) {
         Column(
             Modifier.padding(end = 28.dp, bottom = 28.dp).width(PlayerMenuLayout.QUICK_WIDTH.dp).heightIn(max = 340.dp)
                 .clip(RoundedCornerShape((if(app.ember.tv.ui.isEmberX)8 else 20).dp)).background(MenuPanel)
@@ -251,7 +263,7 @@ fun OptionsPage(s: ControlsState, a: ControlsActions) {
         Modifier.fillMaxSize().guardOpeningPress().background(Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color(0x99000000))),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        AnimatedVisibility(shown, enter = slideInHorizontally { it / 2 } + fadeIn()) {
+        AnimatedVisibility(shown, enter = playerMenuEntrance(horizontal = true)) {
             Column(
                 // #478: as tall as its rows, up to 72% of the screen; no empty panel under a short list.
                 Modifier.padding(24.dp).width(PlayerMenuLayout.PANEL_WIDTH.dp).heightIn(max = 390.dp)

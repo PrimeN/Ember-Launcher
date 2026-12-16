@@ -2,6 +2,7 @@ package app.ember.tv.ui
 
 import app.ember.tv.data.toHex
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.lazy.LazyListState
 
 /** A focused action can be visible while the non-focusable title is still above the viewport. */
 internal fun shouldRevealDetailsHeader(headerHeight: Int, viewportHeight: Int, topPadding: Int,
@@ -24,6 +25,37 @@ internal class DetailsBringIntoViewSpec(private val margin: Float) : BringIntoVi
             offset + size > containerSize - m -> offset + size - containerSize + m
             else -> 0f
         }
+    }
+}
+
+/** The vertical page uses the same focus animation for whole-section and ordinary moves. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal class DetailsPageScrollSpec(
+    private val state: LazyListState,
+    private val normal: DetailsBringIntoViewSpec,
+    private val fullHero: Boolean,
+    private val actionsFocused: () -> Boolean,
+    private val headingFocused: () -> Boolean,
+    private val sourcesFocused: () -> Boolean,
+) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val distance = normal.calculateScrollDistance(offset, size, containerSize)
+        val layout = state.layoutInfo
+        val items = layout.visibleItemsInfo
+        if (sourcesFocused()) {
+            return items.firstOrNull { it.key == "sourcesHeader" }?.offset?.toFloat() ?: distance
+        }
+        val header = items.firstOrNull { it.key == "header" } ?: return distance
+        val headerFocused = actionsFocused() || headingFocused()
+        if (headerFocused) {
+            val reveal = shouldRevealDetailsHeader(header.size, containerSize.toInt(), layout.beforeContentPadding,
+                actionsFocused(), headingFocused(), scrolled = true)
+            return if (reveal) header.offset.toFloat() else distance
+        }
+        if (!fullHero || header.offset + header.size <= layout.viewportStartOffset) return distance
+        val content = items.firstOrNull { it.key == "glassTitle" }?.offset
+            ?: (header.offset + header.size + layout.mainAxisItemSpacing)
+        return maxOf(content.toFloat(), distance)
     }
 }
 
