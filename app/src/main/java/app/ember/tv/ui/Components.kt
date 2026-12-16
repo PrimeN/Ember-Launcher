@@ -138,7 +138,8 @@ fun Focusable(
     val reduced=reduceFeedback || !render.animationsEnabled
     val style=LocalCardFocusStyle.current
     val motion=card && app.ember.tv.data.CardFocusStyle.animated(style,render.lowPower,reduced)
-    val pulse=cardPulse(card && outline && app.ember.tv.data.CardFocusStyle.pulse(style,render.lowPower,reduced,cardFocused,LocalSceneInteractive.current))
+    val pulseOutline = enabled && card && outline &&
+        app.ember.tv.data.CardFocusStyle.pulse(style, render.lowPower, reduced, cardFocused, LocalSceneInteractive.current)
     // #466: a wide row or button grows only a few dp past its edges, so lists and panels that clip
     // never cut it off; small controls and cards keep their full zoom.
     var widthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -171,9 +172,8 @@ fun Focusable(
         scale = ClickableSurfaceDefaults.scale(focusedScale = if(card)cardScale else minOf(render.focusScale(focusedScale,reduced), cap),
             pressedScale=if(card && cardScale>1f){if(render.lowPower || render.automaticEffectsReduced).99f else .98f} else 1f),
         border = ClickableSurfaceDefaults.border(
-            // Owned by Surface so the border and image share shape, scale and pressed geometry.
-            focusedBorder = if(card || outline) Border(
-                border=BorderStroke(2.dp,if(card)ring.copy(alpha=1f-pulse.value*.55f) else ControlStateCue.edge(focusedContainer)),
+            focusedBorder = if (!pulseOutline && (card || outline)) Border(
+                border = BorderStroke(2.dp, if (card) ring.copy(alpha = 1f) else ControlStateCue.edge(focusedContainer)),
                 shape=shape,
             ) else Border.None,
         ),
@@ -190,7 +190,11 @@ fun Focusable(
     ) {
         // #759: the glint, when one is chosen, over the focused item only.
         val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }
-        androidx.compose.foundation.layout.Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) { content() }
+        Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) { content() }
+        if (pulseOutline) {
+            // The overlay inherits the Surface's focus and press scale and takes no layout space.
+            PulseOutline(ring, radiusPx, Modifier.matchParentSize())
+        }
     }
 }
 

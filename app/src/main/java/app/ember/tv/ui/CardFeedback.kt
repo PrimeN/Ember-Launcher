@@ -1,5 +1,12 @@
 package app.ember.tv.ui
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -53,10 +60,32 @@ internal object AppGlowCache {
 internal val LocalTileLabelsOff=compositionLocalOf {emptySet<String>()}
 @Composable internal fun tileLabelShown(kind:String)=app.ember.tv.data.TileLabels.shown(LocalTileLabelsOff.current,kind)
 
-@Composable internal fun cardPulse(enabled:Boolean):State<Float> {
-    if(!enabled)return rememberUpdatedState(0f)
-    return rememberInfiniteTransition(label="cardPulse").animateFloat(.12f,.85f,
-        infiniteRepeatable(tween(1400,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="focusOutline")
+@Composable
+internal fun PulseOutline(color: Color, radiusPx: Float, modifier: Modifier) {
+    val pulse = rememberInfiniteTransition(label = "cardPulse").animateFloat(
+        initialValue = .12f,
+        targetValue = .85f,
+        animationSpec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "focusOutline",
+    )
+    Box(modifier.drawWithCache {
+        val width = 2.dp.toPx().coerceAtMost(size.minDimension)
+        val inset = width / 2f
+        // The Surface clips its content to the card shape, so draw the stroke just inside it.
+        val stroke = Stroke(width)
+        val topLeft = Offset(inset, inset)
+        val strokeSize = Size(size.width - width, size.height - width)
+        val corner = CornerRadius((radiusPx - inset).coerceAtLeast(0f))
+        onDrawBehind {
+            drawRoundRect(
+                color = color.copy(alpha = 1f - pulse.value * .55f),
+                topLeft = topLeft,
+                size = strokeSize,
+                cornerRadius = corner,
+                style = stroke,
+            )
+        }
+    })
 }
 
 /** How far a row may draw into the page margin (#521): 0 = none. */

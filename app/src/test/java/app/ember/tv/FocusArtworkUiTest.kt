@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -170,6 +171,60 @@ class FocusArtworkUiTest {
 
     private fun paletteKey(source: String) =
         PaletteKey("test", app.ember.tv.data.ArtworkCaches.revision.value, source)
+
+    @Test fun pulseAnimatesOnlyTheFocusedOutlineAndRespectsReduceMotion() {
+        val card = FocusRequester()
+        val next = FocusRequester()
+        var reduced by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalCardFocusStyle provides app.ember.tv.data.CardFocusStyle.PULSE,
+                LocalRenderOptions provides RenderOptions(),
+                LocalReduceMotion provides reduced,
+                LocalAppFocusGlow provides false,
+            ) {
+                EmberTheme(0) {
+                    Row(Modifier.padding(8.dp)) {
+                        Focusable(
+                            onClick = {},
+                            modifier = Modifier.size(96.dp).focusRequester(card).testTag("pulse"),
+                            container = Color.Black,
+                            focusedScale = 1f,
+                            card = true,
+                            glowColor = Color.White,
+                        ) {}
+                        Box(Modifier.size(96.dp).focusRequester(next).focusable())
+                    }
+                }
+            }
+        }
+
+        fun cardPixels() = compose.onNodeWithTag("pulse").captureToImage().toPixelMap()
+        fun topEdge(pixels: androidx.compose.ui.graphics.PixelMap) = pixels[pixels.width / 2, 0]
+        fun center(pixels: androidx.compose.ui.graphics.PixelMap) = pixels[pixels.width / 2, pixels.height / 2]
+
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { card.requestFocus() }
+        compose.mainClock.advanceTimeBy(96)
+        compose.onNodeWithTag("pulse").assertIsFocused()
+        val bright = cardPixels()
+        compose.mainClock.advanceTimeBy(1_280)
+        val dim = cardPixels()
+        assertTrue(topEdge(bright).red - topEdge(dim).red > .1f)
+        assertEquals(Color.Black, center(bright))
+        assertEquals(center(bright), center(dim))
+
+        compose.runOnIdle { reduced = true }
+        compose.mainClock.advanceTimeBy(96)
+        val steady = topEdge(cardPixels())
+        assertTrue(steady.red > topEdge(dim).red)
+        compose.mainClock.advanceTimeBy(1_280)
+        assertEquals(steady, topEdge(cardPixels()))
+
+        compose.runOnIdle { next.requestFocus() }
+        compose.mainClock.advanceTimeBy(96)
+        assertEquals(Color.Black, topEdge(cardPixels()))
+    }
 
     @Test fun homePanelHoldsThePreviousTitleUntilTheNewArtworkOrFallbackIsReady() {
         val release = CompletableDeferred<Unit>()
