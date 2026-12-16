@@ -278,9 +278,9 @@ class FocusArtworkUiTest {
         landscape.assertIsFocused()
     }
 
-    @Test fun cinematicCarouselUsesPreviousBeforeTheSidebarInLtr() = carouselReturnsAtLeadingEdge(false)
+    @Test fun cinematicCarouselOpensTheSideMenuFromAnyTitleInLtr() = carouselReturnsAtLeadingEdge(false)
 
-    @Test fun cinematicCarouselUsesPreviousBeforeTheSidebarInRtl() = carouselReturnsAtLeadingEdge(true)
+    @Test fun cinematicCarouselOpensTheSideMenuFromAnyTitleInRtl() = carouselReturnsAtLeadingEdge(true)
 
     private fun carouselReturnsAtLeadingEdge(rtl: Boolean) {
         val titles = listOf(
@@ -315,10 +315,7 @@ class FocusArtworkUiTest {
         widget.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
         assertEquals("edge-second", opened.get())
 
-        widget.performKeyInput { pressKey(previous) }
-        compose.mainClock.advanceTimeBy(650)
-        widget.assertIsFocused().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
-        assertEquals("edge-first", opened.get())
+        // With the side menu, the edge toward it opens it from the second title too.
         widget.performKeyInput { pressKey(previous) }
         compose.onNodeWithTag("sidebar").assertIsFocused()
     }
