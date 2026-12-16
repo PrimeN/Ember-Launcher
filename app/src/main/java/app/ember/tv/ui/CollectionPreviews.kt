@@ -71,7 +71,7 @@ internal fun FolderPreview(f: CollectionFolder, height: Dp, modifier: Modifier =
         if (cover != null) CollectionImage(cover, f.title, Modifier.fillMaxSize(), tile = true)
         else Text(CollectionPreviews.mark(f.title, f.coverEmoji), color = Fg, fontSize = if (height < 70.dp) 16.sp else 26.sp, fontWeight = FontWeight.SemiBold)
         if (showTitle && !f.hideTitle && f.title.isNotBlank() && cover != null) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f)))).padding(horizontal = 5.dp, vertical = 3.dp)) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Scrims.Medium))).padding(horizontal = 5.dp, vertical = 3.dp)) {
                 Text(f.title, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

@@ -356,7 +356,7 @@ private fun CreditCard(credit:ExploreRepository.PersonCredit,open:(Meta)->Unit) 
                 if(meta.poster!=null)ArtworkImage(meta.poster,meta.name,Modifier.fillMaxSize())
                 else Text(meta.name,fontSize=13.sp,color=Mute,maxLines=4,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(8.dp))
                 if(credit.votes>=20)Text("★ %.1f".format(Locale.US,credit.rating),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Color.White,
-                    modifier=Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xCC000000)).padding(horizontal=6.dp,vertical=2.dp))
+                    modifier=Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Scrims.Strong).padding(horizontal=6.dp,vertical=2.dp))
             }
         }
         Text(meta.name,fontSize=13.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)

@@ -168,8 +168,8 @@ internal fun WidgetHero(id: String, items: List<Meta>, height: Dp, isSaved: (Met
                 .togetherWith(slideOutHorizontally(tween(millis)) { full -> if (reduceMotion) 0 else if (fromEnd) -full / 3 else full / 3 } + fadeOut(tween(millis)))
         }) { at -> WidgetArt(items.getOrNull(at) ?: meta, Modifier.fillMaxSize()) }
         // Text sits on the left and bottom, so the shade is strongest there.
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE6000000), .55f to Color(0x66000000), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color(0xB3000000))))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Scrims.Strong, .55f to Scrims.Light, 1f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Scrims.Medium)))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(.56f).padding(start = 22.dp, bottom = 26.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroTitle(meta, expanded = false)
             Text(TitleInfoLine.text(meta.type, meta.releaseInfo, meta.genres, null), fontSize = 13.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -362,7 +362,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
                     val shown = frame.title
                     Box(Modifier.fillMaxSize().background(PanelHi)) {
                         if (frame.artwork.drawable != null) FramedHeroImage(frame.artwork, Modifier.fillMaxSize())
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x99000000), .18f to Color.Transparent, .5f to Color.Transparent, 1f to Color(0xF0000000))))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Scrims.Medium, .18f to Color.Transparent, .5f to Color.Transparent, 1f to Scrims.Strong)))
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth(.6f).padding(bottom = 44.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             HeroTitle(shown, centered = true)
                             WidgetLook.carouselLine(shown).takeIf { it.isNotBlank() }?.let {
@@ -401,7 +401,7 @@ internal fun RankCorner(rank: Int, width: Dp, height: Dp) {
     val font = with(androidx.compose.ui.platform.LocalDensity.current) { RankNumerals.size(width.value, width > height).dp.toSp() }
     Box(Modifier.width(width).height(height).clearAndSetSemantics { }, contentAlignment = Alignment.BottomStart) {
         Box(Modifier.fillMaxWidth(.7f).fillMaxHeight(.5f).clip(RoundedCornerShape(bottomStart = TvTokens.Shape.Card.dp))
-            .drawWithContent { drawRect(Brush.radialGradient(listOf(Color(0xD9000000), Color.Transparent), center = Offset(0f, size.height), radius = size.maxDimension)) })
+            .drawWithContent { drawRect(Brush.radialGradient(listOf(Scrims.Strong, Color.Transparent), center = Offset(0f, size.height), radius = size.maxDimension)) })
         Text(rank.toString(), Modifier.padding(start = 8.dp, bottom = 2.dp), fontSize = font, lineHeight = font, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1, softWrap = false,
             style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 2f), 8f)))
     }

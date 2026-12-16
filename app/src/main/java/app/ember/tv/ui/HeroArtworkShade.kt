@@ -15,9 +15,9 @@ internal fun HeroArtworkShade(background: Color, shade: Float, joinPage: Boolean
     val scrim=if(day)Color(0xFF111215) else background
     val opacity=shade.coerceIn(0f,1f)
     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-        0f to scrim.copy(alpha=.82f*opacity),
-        .26f to scrim.copy(alpha=.66f*opacity),
-        .46f to scrim.copy(alpha=.30f*opacity),
+        0f to scrim.copy(alpha=Scrims.STRONG*opacity),
+        .26f to scrim.copy(alpha=Scrims.MEDIUM*opacity),
+        .46f to scrim.copy(alpha=Scrims.LIGHT*opacity),
         .72f to Color.Transparent)))
     // Only the very bottom joins the Day page; the image itself remains full colour.
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(

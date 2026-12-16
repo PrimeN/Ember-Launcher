@@ -34,7 +34,7 @@ internal object AndroidTvDashboardColors {
     val Muted = Color(0xFF989CA3)
     val FocusedMuted = Color(0xFF445664)
     val FocusedIcon = Color(0xFF004A77)
-    val Scrim = Color(0xCC000000)
+    val Scrim = Scrims.Strong
 }
 
 internal val LocalAndroidTvDashboard = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -192,6 +192,19 @@ internal object ThemeLadders {
         val i=ColorThemes.normalize(index)
         return when { day->days[i]; oled->oleds[i]; else->nights[i] }
     }
+}
+
+/**
+ * #847: the black behind text on artwork comes in Google TV's three fixed strengths, so text reads
+ * the same on the hero, title pages, cards and panels.
+ */
+internal object Scrims {
+    const val LIGHT = .30f
+    const val MEDIUM = .72f
+    const val STRONG = .80f
+    val Light = Color.Black.copy(alpha = LIGHT)
+    val Medium = Color.Black.copy(alpha = MEDIUM)
+    val Strong = Color.Black.copy(alpha = STRONG)
 }
 
 /** Text badges coloured by what they say, the same in every theme; other tags take a neutral wash. */

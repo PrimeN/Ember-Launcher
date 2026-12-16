@@ -195,7 +195,7 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.fillMaxSize().clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {
                 LandscapeImage(meta, Modifier.fillMaxSize(), onImage = backdrop::loaded)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xD9000000))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Scrims.Strong)))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = if (small) 8.dp else 12.dp, end = 8.dp, bottom = if (meta.safeProgress != null) 12.dp else 8.dp)) {
                     LandscapeTitle(meta, if (small) 12.sp else 15.sp, logoHeight = height * 0.34f, logoWidth = width * 0.62f)
                     (meta.safeProgress?.let { p -> listOfNotNull(
@@ -341,7 +341,7 @@ internal fun LiveFeaturedCard(channel:Channel,programme:app.ember.tv.iptv.Progra
                     if(channel.logo!=null && !logoFailed)AsyncImage(channel.logo,null,Modifier.fillMaxSize().padding(24.dp),contentScale=ContentScale.Fit,onError={logoFailed=true})
                     else Text(channel.name,color=LiveColors.Text,fontSize=20.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(18.dp))
                 }
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent,1f to Color(0x88000000))))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent,1f to Scrims.Medium)))
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start=12.dp,end=12.dp,bottom=20.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(stringResource(R.string.tx_live),color=TextBadgeColors.Live.second,fontSize=TvTokens.Type.Caption.sp,fontWeight=FontWeight.Bold,modifier=Modifier.clip(RoundedCornerShape(3.dp)).background(TextBadgeColors.Live.first).padding(horizontal=6.dp,vertical=2.dp))
                     Spacer(Modifier.weight(1f))

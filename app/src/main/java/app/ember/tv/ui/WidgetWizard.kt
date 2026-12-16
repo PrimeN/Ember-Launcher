@@ -497,7 +497,7 @@ private fun WidgetPreview(draft: HomeWidget, check: WidgetSteps.Check, titles: L
                 when (draft.style) {
                     HomeWidgets.CAROUSEL, HomeWidgets.HERO -> Box(Modifier.width(420.dp).height(236.dp).clip(RoundedCornerShape(10.dp)).background(PanelHi).testTag("widget_preview")) {
                         LandscapeImage(few.first(), Modifier.fillMaxSize())
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color(0xE6000000))))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Scrims.Strong)))
                         Text(few.first().name, Modifier.align(if (draft.style == HomeWidgets.HERO) Alignment.BottomStart else Alignment.BottomCenter).padding(12.dp),
                             fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

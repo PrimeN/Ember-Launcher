@@ -815,7 +815,7 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
                         Box {
                             WideCard(m,saved=false,width=248.dp) {if(!here)open(m)}
                             if(here)Text("Now viewing",fontSize=12.sp,color=Color.White,modifier=Modifier.align(Alignment.TopStart).padding(8.dp)
-                                .background(Color(0xCC000000),RoundedCornerShape(8.dp)).padding(horizontal=6.dp,vertical=2.dp))
+                                .background(Scrims.Strong,RoundedCornerShape(8.dp)).padding(horizontal=6.dp,vertical=2.dp))
                         }
                     }
                 }
@@ -831,11 +831,11 @@ private fun TrailerCard(id:String,name:String,onClick:()->Unit) {
     Focusable(onClick=onClick,modifier=Modifier.width(248.dp).height(248.dp*9f/16f),radius=TvTokens.Shape.Card,container=PanelHi,outline=true,focusedScale=TvTokens.Focus.Card) {
         Box(Modifier.fillMaxSize()) {
             ArtworkImage("https://img.youtube.com/vi/$id/hqdefault.jpg","Trailer",Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)
-            Box(Modifier.align(Alignment.Center).size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCC000000)),contentAlignment=Alignment.Center) {
+            Box(Modifier.align(Alignment.Center).size(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Scrims.Strong),contentAlignment=Alignment.Center) {
                 androidx.compose.foundation.Image(Icons.Outlined.PlayArrow,null,colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(Color.White),modifier=Modifier.size(30.dp))
             }
             Text(name,maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp,color=Color.White,fontWeight=FontWeight.SemiBold,modifier=Modifier.align(Alignment.BottomStart).padding(10.dp)
-                .background(Color(0xCC000000),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=3.dp))
+                .background(Scrims.Strong,RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=3.dp))
         }
     }
 }

@@ -314,7 +314,7 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
             }
             val showShelf = shelfOn && shelfPkg != null && shelf.isNotEmpty() && !idle && heroInView
             if (showShelf) {
-                Box(Modifier.fillMaxWidth().height(heroHeight).background(Brush.verticalGradient(0f to Color(0x99000000), 1f to Color(0xCC000000))))
+                Box(Modifier.fillMaxWidth().height(heroHeight).background(Brush.verticalGradient(0f to Scrims.Medium, 1f to Scrims.Strong)))
                 Column(Modifier.align(Alignment.TopStart).height(heroHeight).fillMaxWidth().padding(bottom = 28.dp)
                     .onFocusChanged { shelfHasFocus = it.hasFocus }, verticalArrangement = Arrangement.Bottom) {
                     LightAppShelf(shelf, shelfFocus, Modifier.testTag("light_rows").lightArrows(onUp = ::goTop, onDown = ::rowsDown), onFocused = { shelfCard = it }) { card ->
