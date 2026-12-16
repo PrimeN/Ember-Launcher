@@ -47,7 +47,7 @@ internal object ScrollTiming {
             val took = SystemClock.uptimeMillis() - messageStart
             messageStart = 0L
             if (took >= LONG_MESSAGE_MS && samples.isNotEmpty()) {
-                val top = samples.entries.sortedByDescending { it.value }.take(4).joinToString("; ") { it.key }
+                val top = samples.entries.sortedByDescending { it.value }.take(3).joinToString("; ") { it.key }
                 add("  main thread busy $took ms in: $top")
             }
         }
@@ -67,47 +67,12 @@ internal object ScrollTiming {
     /** The innermost Ember frames on the main thread, as file:line, so a long stretch names its code. */
     private fun where(): String? {
         val trace = android.os.Looper.getMainLooper().thread.stackTrace
-        val ours = trace.filter { it.className.startsWith("app.ember") && it.fileName != "ScrollTiming.kt" }
-            .take(3).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" }
-        if (ours.isNotEmpty()) return ours
-        return trace.firstOrNull { !it.className.startsWith("java.") && !it.className.startsWith("dalvik.") }
-            ?.let { "${it.fileName ?: it.className}:${it.lineNumber}" }
-    }
-
-    fun start(activity: Activity) {
-        stop()
-        lines.clear()
-        startedAt = SystemClock.elapsedRealtime()
-        active = true
-        recording.value = true
-        val w = activity.window
-        val l = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> frame(metrics) }
-        runCatching { w.addOnFrameMetricsAvailableListener(l, Handler(thread.looper)) }
-        window = w; listener = l
-        frames = 0; renderSum = 0; gpuSum = 0; mainSum = 0
-        android.os.Looper.getMainLooper().setMessageLogging(printer)
-        watchdog.post(sampler)
-        add("Recording for ${RECORD_MS / 1000} s. Frames slower than ${SLOW_NS / 1_000_000} ms are listed.")
-    }
-
-    fun stop() {
-        val w = window; val l = listener
-        if (w != null && l != null) runCatching { w.removeOnFrameMetricsAvailableListener(l) }
-        window = null; listener = null
-        android.os.Looper.getMainLooper().setMessageLogging(null)
-        watchdog.removeCallbacks(sampler)
-        if (active && frames > 0) add("Summary: $frames frames. Average per frame: main thread ${mainSum / frames} ms, " +
-            "render ${renderSum / frames} ms, graphics chip ${gpuSum / frames} ms. Below 16 ms each keeps 60 fps.")
-        if (active) add("Stopped.")
-        active = false
-        recording.value = false
-    }
-
-    /** A key press or scroll, so slow frames can be read against what caused them. */
-    fun event(text: String) {
-        if (!active) return
-        if (SystemClock.elapsedRealtime() - startedAt > RECORD_MS) { stopOnMain(); return }
-        add(text)
+        fun name(e: StackTraceElement) = e.className.substringAfterLast('.').substringBefore("$") + "." +
+            e.methodName.substringBefore("$") + (if (e.lineNumber > 0) ":${e.lineNumber}" else "")
+        val ours = trace.filter { it.className.startsWith("app.ember") && !it.className.contains("ScrollTiming") }.take(3)
+        val system = trace.firstOrNull { !it.className.startsWith("java.") && !it.className.startsWith("dalvik.") }
+        val parts = (listOfNotNull(system?.takeIf { !it.className.startsWith("app.ember") }) + ours).map(::name).distinct()
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" < ")
     }
 
     private fun frame(m: FrameMetrics) {

@@ -5,6 +5,10 @@
 -keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 -renamesourcefileattribute SourceFile
 
+# Temporary, for Settings > Storage & diagnostics > Scroll timing: Ember's own class and method names stay readable
+# so its samples name the code (R8 still shrinks and optimises it). Remove once scrolling is settled.
+-keepnames class app.ember.tv.** { *; }
+
 # kotlinx.serialization: our @Serializable models and their generated serializers.
 -keepclassmembers @kotlinx.serialization.Serializable class app.ember.tv.** {
     *** Companion;
