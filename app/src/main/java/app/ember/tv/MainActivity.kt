@@ -28,7 +28,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
 import androidx.lifecycle.lifecycleScope
 import android.view.KeyEvent
 import android.widget.Toast
@@ -263,17 +262,9 @@ class MainActivity : ComponentActivity() {
             val profile = vm.profiles.profileId
             val startingTab = tab
             vm.submitSearch(query)
-            val searchGeneration = vm.search.generation
-            // Keep a short window for other catalogs to expose titles with the same name.
-            kotlinx.coroutines.withTimeoutOrNull(3_000) {
-                androidx.compose.runtime.snapshotFlow {
-                    !vm.search.searching || vm.search.generation != searchGeneration || vm.profiles.profileId != profile
-                }.first { it }
-            }
-            if (vm.profiles.profileId != profile || vm.search.generation != searchGeneration ||
-                vm.details != null || tab != startingTab
-            ) return@launch
-            val match = app.ember.tv.ui.VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })
+            val request = app.ember.tv.ui.VoiceMatch.Request(said, vm.search.generation, profile)
+            val match = app.ember.tv.ui.VoiceMatch.awaitMatch(request, vm.search) { vm.profiles.profileId }
+            if (!request.isCurrent(vm.search, vm.profiles.profileId) || vm.details != null || tab != startingTab) return@launch
             if (match != null) vm.openDetails(match) else if (searchShown) tab = NavTabs.SEARCH
         }
         return true

@@ -22,23 +22,25 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     onAppOptions: (AppEntry) -> Unit, autoFocus: Boolean = true, navigationUp: FocusRequester? = null,
     localApps: List<AppEntry> = emptyList(), localShortcuts: List<SearchShortcut> = emptyList()) {
     var voiceProfile by remember { mutableStateOf<String?>(null) }
-    // #724: what was said, until the search for it finishes and can open one clear match.
-    var spoken by remember { mutableStateOf<String?>(null) }
+    var voiceGeneration by remember { mutableLongStateOf(-1) }
+    var spoken by remember { mutableStateOf<VoiceMatch.Request?>(null) }
+    val latestOpen by rememberUpdatedState(onOpen)
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         app.ember.tv.MainActivity.ownVoiceUntil = 0L
-        if (result.resultCode == Activity.RESULT_OK && voiceProfile == vm.profiles.profileId) {
+        if (result.resultCode == Activity.RESULT_OK && voiceProfile == vm.profiles.profileId &&
+            voiceGeneration == vm.search.generation
+        ) {
             result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-                ?.let { said -> vm.submitSearch(VoiceMatch.query(said)); spoken = said }
+                ?.takeIf { it.isNotBlank() }?.let { said ->
+                    vm.submitSearch(VoiceMatch.query(said))
+                    spoken = VoiceMatch.Request(said, vm.search.generation, vm.profiles.profileId)
+                }
         }
     }
-    // #724: as Google TV does, one clear match ("Dune: Part Two", or "Dune 2021") opens its page; several stay as results.
     LaunchedEffect(spoken) {
-        val said = spoken ?: return@LaunchedEffect
-        kotlinx.coroutines.withTimeoutOrNull(20_000) {
-            kotlinx.coroutines.withTimeoutOrNull(3_000) { androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { it } }
-            androidx.compose.runtime.snapshotFlow { vm.search.searching }.first { !it }
-            VoiceMatch.pick(said, vm.search.searchRows.flatMap { it.items })?.let(onOpen)
-        }
+        val request = spoken ?: return@LaunchedEffect
+        val match = VoiceMatch.awaitMatch(request, vm.search) { vm.profiles.profileId }
+        if (match != null && request.isCurrent(vm.search, vm.profiles.profileId) && vm.details == null) latestOpen(match)
         spoken = null
     }
     val startVoice = {
@@ -47,6 +49,7 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
             .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search movies, shows and apps")
         try {
             voiceProfile = vm.profiles.profileId
+            voiceGeneration = vm.search.generation
             app.ember.tv.MainActivity.ownVoiceUntil = android.os.SystemClock.elapsedRealtime() + 30_000 // #738
             voice.launch(intent)
         } catch (_: ActivityNotFoundException) {
@@ -107,6 +110,19 @@ private fun aiRow(vm: HomeViewModel): SearchAi? {
 
 /** #724: turning what was said into a search, and finding the one title it clearly names. */
 internal object VoiceMatch {
+    data class Request(val spoken: String, val generation: Long, val profile: String) {
+        fun isCurrent(search: app.ember.tv.state.SearchState, profile: String): Boolean =
+            this.profile == profile && generation == search.generation
+    }
+
+    /** Give late catalogs a short window to identify conflicting matches. */
+    suspend fun awaitMatch(request: Request, search: app.ember.tv.state.SearchState, profile: () -> String): Meta? {
+        kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            androidx.compose.runtime.snapshotFlow { !request.isCurrent(search, profile()) || !search.searching }.first { it }
+        }
+        return if (request.isCurrent(search, profile())) pick(request.spoken, search.searchRows.flatMap { it.items }) else null
+    }
+
     private val lead = Regex("^(?:play|watch|open|find|search for|search|show me|put on)\\s+", RegexOption.IGNORE_CASE)
     private val nonWord = Regex("[^\\p{L}\\p{N}]+")
 
