@@ -154,9 +154,10 @@ class HomeHeroScrollTest {
         compose.mainClock.advanceTimeBy(32)
         compose.runOnIdle {
             val position = state.firstVisibleItemIndex * stride + state.firstVisibleItemScrollOffset
-            // Mid-glide the row already moves about a tenth of a card a frame; a burst would be far more.
+            // The key press itself takes 50 ms, so this spans about 80 ms of a glide moving roughly a twentieth of
+            // a card a frame. A burst (a jump to the new card) would cover most of a card.
             assertTrue("Retargeting should continue the scroll without a burst of speed, moved ${position - beforeNextTap} of $stride",
-                position - beforeNextTap in 1 until stride / 4)
+                position - beforeNextTap in 1 until stride / 2)
         }
         compose.mainClock.advanceTimeBy(600)
         assertAligned(2)
