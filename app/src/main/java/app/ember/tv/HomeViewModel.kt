@@ -1,5 +1,6 @@
 package app.ember.tv
 
+import app.ember.tv.data.ServerPresentation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import app.ember.tv.data.LibraryLists
 
@@ -362,7 +363,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val serverBrowser = ServerBrowserState(app, servers, viewModelScope)
     var serverRows by mutableStateOf<List<CatalogRow>>(emptyList()); internal set
     val serverSections: List<app.ember.tv.data.ServerSection> by derivedStateOf { LocalLibrary.version
-        app.ember.tv.data.ServerPresentation.sections(serverRows.map { row ->
+        ServerPresentation.sections(serverRows.map { row ->
             val list = if (row.inProgress) "continue" else if (row.catalogKey?.endsWith(":watchlist") == true) "watchlist" else null
             if (list == null) row else row.copy(items = row.items.filterNot { LocalLibrary.isListHidden(list, it) })
         }, serverLibraries)
