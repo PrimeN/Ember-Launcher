@@ -4,13 +4,13 @@ import androidx.core.graphics.scale
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -198,12 +198,31 @@ private object FocusColors {
     if (tile == null) return
     if (mode == FocusBackground.GLOW || (glow && mode == FocusBackground.OFF)) { if (!glow) SearchBackdrop(); return }
     val render = LocalRenderOptions.current
-    val tint = animateColorAsState(color?.let(::Color) ?: base,
-        tween(render.animationMillis(if (render.lowPower) 0 else 240, LocalReduceMotion.current)), label = "tileColor")
+    val millis = render.animationMillis(if (render.lowPower) 0 else 240, LocalReduceMotion.current)
     val strength = if (Ui.isDay) .22f else .55f
+    val glowColor = lerp(base, color?.let(::Color) ?: base, strength)
+    // #846: as on Google TV, each colour's gradient is painted once and then only faded and settled in
+    // scale over the previous one, so a focus change moves a finished picture instead of repainting it.
+    var shown by remember(state, base) { mutableStateOf(glowColor) }
+    var under by remember(state, base) { mutableStateOf(glowColor) }
+    var blending by remember(state, base) { mutableStateOf(false) }
+    val reveal = remember(state, base) { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(glowColor, millis) {
+        if (glowColor == shown) return@LaunchedEffect
+        // A change mid-fade starts from what is on screen now.
+        under = if (blending) lerp(under, shown, reveal.value) else shown
+        shown = glowColor
+        blending = true
+        reveal.snapTo(0f)
+        try { reveal.animateTo(1f, tween(millis)) } finally { if (reveal.value >= 1f) { under = shown; blending = false } }
+    }
     Box(Modifier.fillMaxSize().background(base)) {
-        // A gradient is cheaper than another large image or a full-screen blur. The colour change only redraws.
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(lerp(base, tint.value, strength), base), radius = 1800f)) })
+        if (blending) BackdropGlow(under, base, Modifier)
+        BackdropGlow(shown, base, Modifier.graphicsLayer {
+            alpha = reveal.value
+            val settle = 1f + SETTLE_SCALE * (1f - reveal.value)
+            scaleX = settle; scaleY = settle
+        })
         if (mode == FocusBackground.ARTWORK) artwork?.let { selected ->
             FocusArtworkBackdrop(selected, image.takeIf { selected == tile })
         }
@@ -211,6 +230,17 @@ private object FocusColors {
         val join = remember(base) { Brush.verticalGradient(0f to Color.Transparent,.70f to Color.Transparent,.88f to base.copy(alpha=.24f),1f to base) }
         Box(Modifier.fillMaxSize().background(join))
     }
+}
+
+/** How much larger a new backdrop colour starts before it settles, as Google TV's background motion. */
+private const val SETTLE_SCALE = .03f
+
+/** One colour's backdrop gradient, recorded once for that colour. */
+@Composable private fun BackdropGlow(color: Color, base: Color, modifier: Modifier) {
+    Box(modifier.fillMaxSize().drawWithCache {
+        val brush = Brush.radialGradient(listOf(color, base), radius = 1800f)
+        onDrawBehind { drawRect(brush) }
+    })
 }
 
 @Composable internal fun FocusBackgroundSettings(vm: HomeViewModel) {
