@@ -129,7 +129,7 @@ class HomeHeroScrollTest {
         compose.mainClock.autoAdvance = false
         poster(0).performKeyInput { pressKey(forward) }
         poster(1).assertIsFocused()
-        compose.mainClock.advanceTimeBy(64)
+        compose.mainClock.advanceTimeBy(32)
         compose.runOnIdle {
             val stride = state.layoutInfo.visibleItemsInfo.first().size + state.layoutInfo.mainAxisItemSpacing
             assertEquals(0, state.firstVisibleItemIndex)
@@ -142,7 +142,7 @@ class HomeHeroScrollTest {
         assertAligned(0)
 
         poster(0).performKeyInput { pressKey(forward) }
-        compose.mainClock.advanceTimeBy(240)
+        compose.mainClock.advanceTimeBy(120)
         var beforeNextTap = 0
         var stride = 0
         compose.runOnIdle {
