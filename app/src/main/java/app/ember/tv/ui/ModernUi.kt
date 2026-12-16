@@ -42,7 +42,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -297,6 +300,15 @@ internal fun ModernHome(
     val defaultBring=androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
     // Reserve row space from focus immediately. Only presentation waits for scrolling to settle.
     val panelShown = vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null
+    val render = LocalRenderOptions.current
+    val reduceMotion = LocalReduceMotion.current
+    val reduceScrollMotion = reduceMotion || !render.animationsEnabled
+    val panelDuration = PolishMotion.duration(TvTokens.Motion.Text, render, reduceMotion)
+    val panelTransition = updateTransition(panelShown, label = "Home details panel")
+    val panelVisible = panelShown || panelTransition.currentState || panelTransition.isRunning
+    val panelClip = panelTransition.animateFloat(transitionSpec = { tween(panelDuration) }, label = "Home list clip") {
+        if (it) 1f else 0f
+    }
     val latestPanelSubject by androidx.compose.runtime.rememberUpdatedState(panelSubject)
     var settledPanelSubject by remember(vm.profiles.profileId) { mutableStateOf<HomePanelSubject?>(null) }
     LaunchedEffect(state, panelShown, panelSubject?.key) {
@@ -332,19 +344,22 @@ internal fun ModernHome(
             }
         }
         androidx.compose.runtime.SideEffect {
-            panelBackdrop.subject = if (panelShown) decoratedSubject else null
+            if (panelShown && decoratedSubject != null) panelBackdrop.subject = decoratedSubject
+            else if (!panelVisible) panelBackdrop.subject = null
             panelBackdrop.bottomPx = homeTop + panelPx
         }
         val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
         androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
-        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
+        CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides HomeFocusScrollHandled,
             LocalRowBleed provides ROW_BLEED) {
         LazyColumn(
             state = state,
             // #708: rows that scroll up past the panel are hidden there, so its artwork shows through.
-            modifier = Modifier.fillMaxSize().clipToBounds().drawWithContent {
-                if (panelShown) clipRect(top = panelPx) { this@drawWithContent.drawContent() } else drawContent()
-            },
+            modifier = Modifier.fillMaxSize().homeFocusScroll(state, bring, vertical = true, reducedMotion = reduceScrollMotion)
+                .clipToBounds().drawWithContent {
+                    val inset = panelPx * panelClip.value
+                    if (inset > 0f) clipRect(top = inset) { this@drawWithContent.drawContent() } else drawContent()
+                },
             contentPadding = PaddingValues(start = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, end = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, top = 4.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -354,9 +369,11 @@ internal fun ModernHome(
                 // Only the vertical list clears the hero; horizontal rows keep their own pivot.
                 CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides defaultBring, LocalCardRow provides b.key) {
                 when (b) {
-                    is HomeViewModel.HomeBlock.Hero -> ModernHero(hero, heroIndex, onHeroIndex, heroHeight, vm::isSaved, vm::toggleWatchlist, onOpenTitle, presented = presentedHero, rotating = interactive && LocalSceneInteractive.current && heroVisible && !state.isScrollInProgress, onFocus = {
-                        onAmbient(null)
-                    },onFocusState={heroHasFocus=it})
+                    is HomeViewModel.HomeBlock.Hero -> Box(Modifier.homeFocusAnchor(heroHeight <= maxHeight)) {
+                        ModernHero(hero, heroIndex, onHeroIndex, heroHeight, vm::isSaved, vm::toggleWatchlist, onOpenTitle,
+                            presented = presentedHero, rotating = interactive && LocalSceneInteractive.current && heroVisible && !state.isScrollInProgress,
+                            onFocus = { onAmbient(null) }, onFocusState = { heroHasFocus = it })
+                    }
                     is HomeViewModel.HomeBlock.Apps -> ModernSection(stringResource(R.string.ui_your_apps)) {
                         HomeFolderLinks(vm)
                         AppsGrid(vm, shape = vm.look.appIcons, onLaunch = onLaunch, onAppOptions = onAppOptions, onFocus = { focusTitle(null) })
@@ -371,21 +388,24 @@ internal fun ModernHome(
                         DisposableEffect(b.key) {
                             onDispose { if (focusedCarousel == b.key) focusedCarousel = null }
                         }
-                        WidgetCarousel(b.key, b.row.items, maxHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp, vm::isSaved, onOpenTitle,
-                            rotating = interactive && LocalSceneInteractive.current,
-                            onFocus = { focusTitle(null) },
-                            onFocusState = { focused ->
-                                if (focused) focusedCarousel = b.key
-                                else if (focusedCarousel == b.key) focusedCarousel = null
-                            },
-                            title = b.row.displayTitle, bleed = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp)
+                        val carouselHeight = maxHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp
+                        Box(Modifier.homeFocusAnchor()) {
+                            WidgetCarousel(b.key, b.row.items, carouselHeight, vm::isSaved, onOpenTitle,
+                                rotating = interactive && LocalSceneInteractive.current,
+                                onFocus = { focusTitle(null) },
+                                onFocusState = { focused ->
+                                    if (focused) focusedCarousel = b.key
+                                    else if (focusedCarousel == b.key) focusedCarousel = null
+                                },
+                                title = b.row.displayTitle, bleed = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp)
+                        }
                     } else androidx.compose.runtime.CompositionLocalProvider(LocalDimWatched provides (vm.look.watchedOnHome == "dim" && (b.key.startsWith("addon:") || b.widget != null))) { ModernSection(b.row.displayTitle, b.row.addonName.takeIf { it.isNotBlank() && vm.look.rowAddonLabels }) {
                         // #161: one of your widgets draws in its own style and card shape.
                         val look = WidgetLook.of(b.widget, wide, b.shape)
                         val rowOnScreen by remember(state, b.key) {
                             derivedStateOf {
                                 val layout = state.layoutInfo
-                                !state.isScrollInProgress && layout.visibleItemsInfo.any {
+                                layout.visibleItemsInfo.any {
                                     it.key == b.key && it.offset < layout.viewportEndOffset &&
                                         it.offset + it.size > layout.viewportStartOffset
                                 }
@@ -457,8 +477,7 @@ internal fun ModernHome(
                 )
             }
         }
-        val panelDuration = PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)
-        androidx.compose.animation.AnimatedVisibility(panelShown,
+        panelTransition.AnimatedVisibility(visible = { it },
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(panelDuration)),
             exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(panelDuration)),
         ) {
@@ -612,7 +631,11 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val keeper = rememberFocusKeeper(keys)
         val defaultBring = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
         val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
-        val bring = if (homeScroll) remember(rowState, direction) { HomeMediaRowBringIntoViewSpec(rowState, direction) } else defaultBring
+        val scroll = if (homeScroll) {
+            val alignment = remember(rowState, direction) { HomeMediaRowBringIntoViewSpec(rowState, direction) }
+            Modifier.homeFocusScroll(rowState, alignment, vertical = false,
+                reducedMotion = LocalReduceMotion.current || !LocalRenderOptions.current.animationsEnabled, direction = direction)
+        } else Modifier
         val row = rowKey ?: LocalCardRow.current
         val profile = LocalFocusProfile.current
         val returning = rememberReturning(row)
@@ -654,11 +677,11 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         } else Modifier
         CompositionLocalProvider(
             LocalCardRow provides row,
-            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides bring,
+            androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides if (homeScroll) HomeFocusScrollHandled else defaultBring,
         ) {
         LazyRow(
             state=rowState,
-            modifier = Modifier.screenBleed().then(rowFocus).focusKeeperList(keeper),
+            modifier = Modifier.screenBleed().then(scroll).then(rowFocus).focusKeeperList(keeper),
             horizontalArrangement = Arrangement.spacedBy(gap),
             contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
         ) {

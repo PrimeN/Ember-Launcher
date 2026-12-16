@@ -1,10 +1,109 @@
 package app.ember.tv.ui
 
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.abs
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+
+/** The Home modifier below handles relocation. The lazy list still owns drag and accessibility scrolling. */
+internal val HomeFocusScrollHandled = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
+}
+
+internal object HomeScrollMotion {
+    const val DURATION_MS = 500
+    const val FAST_HORIZONTAL_MS = 260
+    val easing = Easing { fraction ->
+        val remaining = 1f - fraction
+        1f - remaining * remaining * remaining * remaining * remaining
+    }
+}
+
+internal fun Modifier.homeFocusScroll(
+    state: LazyListState,
+    alignment: BringIntoViewSpec,
+    vertical: Boolean,
+    reducedMotion: Boolean,
+    direction: LayoutDirection = LayoutDirection.Ltr,
+): Modifier = then(HomeFocusScrollElement(state, alignment, vertical, reducedMotion, direction))
+
+private data class HomeFocusScrollElement(
+    val state: LazyListState,
+    val alignment: BringIntoViewSpec,
+    val vertical: Boolean,
+    val reducedMotion: Boolean,
+    val direction: LayoutDirection,
+) : ModifierNodeElement<HomeFocusScrollNode>() {
+    override fun create() = HomeFocusScrollNode(this)
+    override fun update(node: HomeFocusScrollNode) { node.options = this }
+}
+
+private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        // Focus requests relocation before observers have reported which row or hero owns focus.
+        yield()
+        if (!isAttached || !childCoordinates.isAttached) return
+        val layout = requireLayoutCoordinates()
+        val bounds = boundsProvider() ?: return
+        val rect = bounds.translate(layout.localBoundingBoxOf(childCoordinates, clipBounds = false).topLeft)
+        val (state, alignment, vertical, reducedMotion, direction) = options
+        val offset = if (vertical) rect.top else rect.left
+        val size = if (vertical) rect.height else rect.width
+        val viewport = if (vertical) layout.size.height else layout.size.width
+        if (viewport <= 0) return
+        val distance = alignment.calculateScrollDistance(offset, size, viewport.toFloat())
+        val delta = if (!vertical && direction == LayoutDirection.Rtl) -distance else distance
+        val motion = if (!vertical && RepeatThrottle.fastSideways) HomeScrollMotion.FAST_HORIZONTAL_MS else HomeScrollMotion.DURATION_MS
+
+        coroutineScope {
+            // The parent can align the same card on its own axis while this list is moving.
+            launch {
+                bringIntoView {
+                    val current = boundsProvider() ?: return@bringIntoView rect
+                    if (!layout.isAttached || !childCoordinates.isAttached) return@bringIntoView rect
+                    current.translate(layout.localBoundingBoxOf(childCoordinates, clipBounds = false).topLeft)
+                }
+            }
+            // ScrollableState gives the latest move ownership and cancels the previous one. Measure
+            // once so layout and panel updates do not pull the target around mid-animation.
+            if (abs(delta) >= 0.5f || state.isScrollInProgress) launch {
+                if (reducedMotion || abs(delta) < 0.5f) state.scrollBy(delta)
+                else state.animateScrollBy(delta, tween(motion, easing = HomeScrollMotion.easing))
+            }
+        }
+    }
+}
+
+/** A banner enters as a unit even when the lazy list has only placed it for focus search. */
+internal fun Modifier.homeFocusAnchor(enabled: Boolean = true): Modifier =
+    if (enabled) then(HomeFocusAnchorElement) else this
+
+private data object HomeFocusAnchorElement : ModifierNodeElement<HomeFocusAnchorNode>() {
+    override fun create() = HomeFocusAnchorNode()
+    override fun update(node: HomeFocusAnchorNode) = Unit
+}
+
+private class HomeFocusAnchorNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        bringIntoView()
+    }
+}
 
 /** Manual scrolling must not leave a pinned, invisible hero button owning remote focus. */
 @Composable
@@ -40,15 +139,20 @@ internal class HomeBringIntoViewSpec(
             "hero"
         } else focusedCarousel()
         // Use the row bounds to align a full banner, even when its focused button is far below its top.
-        if (fullRow != null) return layout.visibleItemsInfo.firstOrNull { it.key == fullRow }?.offset?.toFloat() ?: distance
+        if (fullRow != null) {
+            return layout.visibleItemsInfo.firstOrNull { it.key == fullRow }?.offset?.toFloat()
+                ?: (offset - layout.beforeContentPadding)
+        }
         val inset = panelInset()
         if (inset > 0f) return offset - inset.coerceAtMost((containerSize - size).coerceAtLeast(0f))
         if (heroIndex < 0) return distance
-        val firstContent = layout.visibleItemsInfo.firstOrNull { it.index == heroIndex + 1 } ?: return distance
-        val top = (firstContent.offset - layout.viewportStartOffset).toFloat()
-        // Keep the same boundary after the hero leaves visibleItemsInfo. Falling back to the
-        // TV pivot at that point pulls the hero back in and repeatedly reverses the scroll.
-        return if (offset >= top - 1f) maxOf(distance, top) else distance
+        val firstContent = layout.visibleItemsInfo.firstOrNull { it.index == heroIndex + 1 }
+        // A focus search can place the destination beyond the reported viewport. When only the
+        // hero is visible, its trailing edge is enough to keep it out of the destination frame.
+        val top = firstContent?.offset ?: layout.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let { it.offset + it.size }
+            ?: return distance
+        val boundary = (top - layout.viewportStartOffset).toFloat()
+        return if (offset >= boundary - 1f) maxOf(distance, boundary) else distance
     }
 }
 

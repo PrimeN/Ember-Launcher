@@ -104,10 +104,11 @@ class HomeHeroScrollTest {
             val bring = remember(state, direction) { HomeMediaRowBringIntoViewSpec(state, direction) }
             CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalLayoutDirection provides direction,
-                LocalBringIntoViewSpec provides bring,
+                LocalBringIntoViewSpec provides HomeFocusScrollHandled,
             ) {
                 LazyRow(
-                    modifier = Modifier.width(320.dp),
+                    modifier = Modifier.width(320.dp).homeFocusScroll(state, bring, vertical = false,
+                        reducedMotion = false, direction = direction),
                     state = state,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -125,12 +126,61 @@ class HomeHeroScrollTest {
             assertTrue(state.firstVisibleItemScrollOffset <= 1)
         }
         poster(0).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.mainClock.autoAdvance = false
+        poster(0).performKeyInput { pressKey(forward) }
+        poster(1).assertIsFocused()
+        compose.mainClock.advanceTimeBy(64)
+        compose.runOnIdle {
+            val stride = state.layoutInfo.visibleItemsInfo.first().size + state.layoutInfo.mainAxisItemSpacing
+            assertEquals(0, state.firstVisibleItemIndex)
+            val offset = state.firstVisibleItemScrollOffset
+            assertTrue("Expected an intermediate position across a $stride px step, got $offset", offset in 1 until stride * 3 / 4)
+        }
+        poster(1).performKeyInput { pressKey(back) }
+        poster(0).assertIsFocused()
+        compose.mainClock.advanceTimeBy(600)
+        assertAligned(0)
+        compose.mainClock.autoAdvance = true
         for (index in 0..5) poster(index).performKeyInput { pressKey(forward) }
         poster(6).assertIsFocused()
         assertAligned(6)
         poster(6).performKeyInput { pressKey(back) }
         poster(5).assertIsFocused()
         assertAligned(5)
+    }
+
+    @Test fun verticalFocusScrollKeepsItsDestinationDuringLayoutChanges() {
+        lateinit var state: LazyListState
+        var inset = 40f
+        compose.setContent {
+            state = rememberLazyListState()
+            val normal = LocalBringIntoViewSpec.current
+            val alignment = remember { HomeBringIntoViewSpec(state, normal, { false }, { true }, -1, panelInset = { inset }) }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides HomeFocusScrollHandled) {
+                LazyColumn(
+                    Modifier.height(240.dp).homeFocusScroll(state, alignment, vertical = true, reducedMotion = false),
+                    state,
+                ) {
+                    items(12) { index -> Box(Modifier.size(100.dp).testTag("row-$index").focusable()) }
+                }
+            }
+        }
+
+        val first = compose.onNodeWithTag("row-0")
+        first.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.mainClock.autoAdvance = false
+        first.performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithTag("row-1").assertIsFocused()
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle {
+            assertEquals(0, state.firstVisibleItemIndex)
+            assertTrue(state.firstVisibleItemScrollOffset in 1..45)
+            inset = 85f
+        }
+        compose.mainClock.advanceTimeBy(600)
+        compose.runOnIdle {
+            assertEquals(40f, state.layoutInfo.visibleItemsInfo.first { it.index == 1 }.offset.toFloat(), 1f)
+        }
     }
 
     private fun checkScrolling(leading: Boolean=false, height: Int=400, tv: Boolean=false) {
@@ -145,14 +195,17 @@ class HomeHeroScrollTest {
             val normal=LocalBringIntoViewSpec.current
             val bring=remember {HomeBringIntoViewSpec(state,normal,{focused},{height<=500},if(leading)1 else 0)}
             EmberTheme(0) {
-                CompositionLocalProvider(LocalBringIntoViewSpec provides bring) {
-                    LazyColumn(state=state,modifier=Modifier.size(800.dp,500.dp).clipToBounds().testTag("home"),
+                CompositionLocalProvider(LocalBringIntoViewSpec provides HomeFocusScrollHandled) {
+                    LazyColumn(state=state,modifier=Modifier.size(800.dp,500.dp)
+                        .homeFocusScroll(state, bring, vertical = true, reducedMotion = false).clipToBounds().testTag("home"),
                         verticalArrangement=Arrangement.spacedBy(14.dp)) {
                         if(leading)item(key="before") {Spacer(Modifier.height(120.dp))}
                         item(key="hero") {
                             CompositionLocalProvider(LocalBringIntoViewSpec provides normal) {
                                 val titles=listOf(Meta(id="featured",type="movie",name="Featured title"))
-                                ModernHero(titles,0,{},height.dp,{false},{},{},{},false,onFocusState={focused=it})
+                                Box(Modifier.homeFocusAnchor(height <= 500)) {
+                                    ModernHero(titles,0,{},height.dp,{false},{},{},{},false,onFocusState={focused=it})
+                                }
                             }
                         }
                         item(key="cards") {
