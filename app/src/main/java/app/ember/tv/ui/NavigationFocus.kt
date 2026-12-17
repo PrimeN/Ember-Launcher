@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import app.ember.tv.data.NavTabs
+import kotlinx.coroutines.launch
 
 /** Stable requesters per scene keep hover navigation from stealing content focus. */
 class NavigationFocus {
@@ -112,12 +113,41 @@ internal fun Modifier.navigationFocusGroup(returnToActive: () -> Boolean): Modif
 }.focusGroup()
 
 /** Page tabs follow remote focus and pointer hover. Dialog/action buttons still use OK. */
+/** #858: how long focus rests on a tab before its page opens, and which tab has it. */
+internal object NavigationSettle {
+    const val MILLIS = 140L
+    var focused: String? = null
+}
+
 fun Modifier.openNavigationTab(id: String, selected: Boolean, enabled: Boolean = true, open: () -> Unit): Modifier {
     if (!enabled || id == NavTabs.QUICK) return this
     return composed {
         val currentSelected by rememberUpdatedState(selected)
         val currentOpen by rememberUpdatedState(open)
-        onFocusChanged { if (it.isFocused && !currentSelected) currentOpen() }
+        // #858: a page opens once focus rests on its tab, not on every tab passed on the way, so
+        // moving along the bar doesn't build (and throw away) a whole page per press. Leaving the tab
+        // for the page itself opens it at once, so a quick press down still lands in the new page.
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val pending = androidx.compose.runtime.remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+        onFocusChanged {
+            val waiting = pending[0]?.takeIf { job -> job.isActive }
+            if (it.isFocused) {
+                if (!currentSelected && waiting == null) pending[0] = scope.launch {
+                    kotlinx.coroutines.delay(NavigationSettle.MILLIS)
+                    if (!currentSelected) currentOpen()
+                }
+            } else if (waiting != null) {
+                waiting.cancel()
+                pending[0] = null
+                if (NavigationSettle.focused == id) NavigationSettle.focused = null
+                // Another tab taking focus starts its own wait; anything else opens this page now.
+                scope.launch {
+                    androidx.compose.runtime.withFrameNanos { }
+                    if (NavigationSettle.focused == null && !currentSelected) currentOpen()
+                }
+            }
+            if (it.isFocused) NavigationSettle.focused = id else if (NavigationSettle.focused == id) NavigationSettle.focused = null
+        }
             .pointerInput(id) {
                 awaitPointerEventScope {
                     while (true) {

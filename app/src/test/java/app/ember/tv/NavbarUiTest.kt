@@ -42,7 +42,8 @@ class NavbarUiTest {
     private var profiles=0
     private var sideSeen:Boolean?=null
     private lateinit var back:OnBackPressedDispatcher
-    private fun key(key:Key)=compose.onRoot().performKeyInput {pressKey(key)}
+    // #858: a tab's page opens once focus rests on it.
+    private fun key(key:Key) {compose.onRoot().performKeyInput {pressKey(key)};compose.mainClock.advanceTimeBy(NavigationSettle.MILLIS+50);compose.waitForIdle()}
     private fun click(tag:String)=compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick){it()}
     private fun up() {compose.runOnIdle {navigation.content(current).requestFocus()};key(Key.DirectionUp)}
     private fun snapshot(name:String) {
