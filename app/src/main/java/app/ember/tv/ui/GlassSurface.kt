@@ -1,5 +1,6 @@
 package app.ember.tv.ui
 
+import kotlinx.coroutines.flow.first
 import androidx.core.graphics.get
 
 import android.graphics.Bitmap
@@ -131,6 +132,8 @@ private class GlassNode(private var style: GlassElement) : Modifier.Node(), Draw
             if (next.fade && old != null && next.image != null && isAttached) {
                 previous = old; previousPainter = painter; painter = GlassPainter(); progress = 0f
                 fadeJob = coroutineScope.launch {
+                    // #874: while Home's rows glide the glass keeps showing its last picture; the new one fades in after.
+                    if (MotionActivity.moving) androidx.compose.runtime.snapshotFlow { MotionActivity.moving }.first { !it }
                     val anim = Animatable(0f)
                     anim.animateTo(1f, tween(GLASS_CROSSFADE_MS)) { progress = value; invalidateDraw() }
                     previous = null; previousPainter = null; progress = 1f; invalidateDraw()
