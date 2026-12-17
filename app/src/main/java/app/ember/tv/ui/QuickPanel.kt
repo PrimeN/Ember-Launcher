@@ -299,14 +299,8 @@ private fun HeaderButton(label: String, modifier: Modifier = Modifier, filled: C
         modifier = modifier.size(48.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
         radius = TvTokens.Shape.Pill, container = filled ?: if (dashboard) AndroidTvDashboardColors.Resting else WashHi,
         focusedContainer = filled ?: PillColor, focusedContent = OnPillColor, outline = filled != null, focusedScale = TvTokens.Focus.Round) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            if (dashboard && focused) {
-                CompositionLocalProvider(LocalContentColor provides AndroidTvDashboardColors.Text) {
-                    Box(Modifier.size(34.dp).background(AndroidTvDashboardColors.FocusedIcon, CircleShape),
-                        contentAlignment = Alignment.Center) { icon() }
-                }
-            } else icon()
-        }
+        // #872: focus is the button's own fill, as everywhere else; no inner disc inside a wide pale ring.
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon() }
     }
 }
 
