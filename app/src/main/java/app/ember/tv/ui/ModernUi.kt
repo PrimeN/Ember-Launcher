@@ -754,5 +754,6 @@ internal const val HERO_ENTRY = "hero-watch-now"
 /** #853: the cards wholly inside a row, leaving out the strip its edge fade covers. */
 internal fun wholeCards(layout: androidx.compose.foundation.lazy.LazyListLayoutInfo): List<androidx.compose.foundation.lazy.LazyListItemInfo> {
     val end = layout.viewportEndOffset - (layout.viewportSize.width * EDGE_FADE_FRACTION).toInt()
-    return layout.visibleItemsInfo.filter { it.offset >= layout.viewportStartOffset && it.offset + it.size <= end }
+    // A tenth of a card of slack absorbs scroll rounding; the card peeking in at the edge is cut by far more.
+    return layout.visibleItemsInfo.filter { it.offset >= layout.viewportStartOffset - it.size / 10 && it.offset + it.size <= end + it.size / 10 }
 }

@@ -128,10 +128,15 @@ fun Modifier.openNavigationTab(id: String, selected: Boolean, enabled: Boolean =
         // moving along the bar doesn't build (and throw away) a whole page per press. Leaving the tab
         // for the page itself opens it at once, so a quick press down still lands in the new page.
         val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val owner = LocalNavigationFocus.current
         val pending = androidx.compose.runtime.remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         onFocusChanged {
             val waiting = pending[0]?.takeIf { job -> job.isActive }
-            if (it.isFocused) {
+            if (it.isFocused && (owner == null || !owner.startup.established || owner.startup.replaying)) {
+                // Start-up: the first presses (queued before Home was ready) open their pages at once.
+                waiting?.cancel(); pending[0] = null
+                if (!currentSelected) currentOpen()
+            } else if (it.isFocused) {
                 if (!currentSelected && waiting == null) pending[0] = scope.launch {
                     kotlinx.coroutines.delay(NavigationSettle.MILLIS)
                     if (!currentSelected) currentOpen()

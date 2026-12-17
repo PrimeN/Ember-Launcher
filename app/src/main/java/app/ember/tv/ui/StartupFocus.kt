@@ -24,6 +24,8 @@ internal class StartupDirections {
 internal class InitialNavigationFocusState {
     var established by mutableStateOf(false);private set
     private var requesting=false
+    /** #858: presses made before start-up finished are being replayed; their tabs open at once, as before. */
+    var replaying=false
     fun ensure(ready:Boolean,hasFocus:Boolean,request:()->Boolean):Boolean {
         if(established)return true
         if(!ready || requesting)return false
@@ -92,12 +94,14 @@ internal fun Modifier.initialNavigationFocus(owner:NavigationFocus,tab:String,en
                 if(!active) {pending.clear();break}
                 if(!owner.tabReady(currentTab)) {pending.clear();break}
                 val direction=pending.take() ?: break
+                owner.startup.replaying=true
                 try {manager.moveFocus(direction)}
                 catch(error:IllegalStateException) {
                     app.ember.tv.data.CrashLog.note("Startup focus target changed during navigation",error)
                     pending.clear()
                     break
                 }
+                finally {owner.startup.replaying=false}
                 // A move may switch the page or open a dialog. Re-read readiness after layout.
                 if(pending.size>0)withFrameNanos { }
             }
