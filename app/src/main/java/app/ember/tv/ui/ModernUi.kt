@@ -129,6 +129,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.collectionInfo
+import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import app.ember.tv.HomeViewModel
@@ -452,7 +454,7 @@ internal fun ModernHome(
                             "Allow") { listingsPermission.launch(app.ember.tv.light.LightMediaProvider.PERMISSION) }
                     }
                     is HomeViewModel.HomeBlock.Pinned -> ModernSection("Your shortcuts") {
-                        LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=bleedPadding(6.dp,6.dp)) {
+                        BleedLazyRow(Modifier,horizontalArrangement=Arrangement.spacedBy(10.dp),contentPadding=bleedPadding(6.dp,6.dp)) {
                             items(b.items,key={it.id}) {shortcut->
                                 Focusable(onClick={vm.openHomeShortcut(shortcut)?.let(onList)},onLongClick={vm.homeShortcuts.toggle(shortcut)},modifier=Modifier.width(180.dp).height(68.dp)) {
                                     Column(Modifier.padding(10.dp)) {
@@ -617,7 +619,12 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val gap = if (wide) 16.dp else 14.dp
         val uniqueItems = remember(items) { items.distinctBy { it.mediaKey() } }
         val baseWidth = CardSizes.width(maxWidth, if(isEmberX && !wide)EmberXLayout.posterCount(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale) else LocalRenderOptions.current.count(wide), gap, 4.dp)
-        val rowState=androidx.compose.foundation.lazy.rememberLazyListState()
+        // #852: when Home builds this row ahead of a move down, it prepares every card that will show,
+        // not Compose's default of two, as Google TV fills its next row before focus arrives.
+        val across = kotlin.math.ceil(LocalRenderOptions.current.count(wide)).toInt() + 1
+        @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+        val rowState=androidx.compose.foundation.lazy.rememberLazyListState(
+            prefetchStrategy = remember(across) { androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = across) })
         val w = baseWidth
         var rowFocused by remember { mutableStateOf(false) }
         PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible, whileScrolling = homeScroll && rowFocused)
@@ -669,9 +676,16 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
                 if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up ||
                     requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down) {
                     val key = selected
-                    if (key != null && rowState.layoutInfo.visibleItemsInfo.any { it.key == key }) {
-                        runCatching { keeper.requesters[key]?.requestFocus() }
+                    // #853: as on Google TV, focus coming from the row above or below lands only on a card
+                    // that is wholly on screen, never on one cut off (and faded) at the edge.
+                    val whole = wholeCards(rowState.layoutInfo)
+                    val target = when {
+                        key == null -> null
+                        whole.any { it.key == key } -> key
+                        else -> rowState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { cut ->
+                            whole.minByOrNull { kotlin.math.abs(it.index - cut.index) }?.key }
                     }
+                    if (target != null) runCatching { keeper.requesters[target]?.requestFocus() }
                 }
             }
         } else Modifier
@@ -681,12 +695,15 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         ) {
         LazyRow(
             state=rowState,
-            modifier = Modifier.screenBleed().then(scroll).then(rowFocus).focusKeeperList(keeper),
+            // #857: TalkBack hears where it is: one row of so many titles, and each title's place in it.
+            modifier = Modifier.screenBleed(rowState).then(scroll).then(rowFocus).focusKeeperList(keeper)
+                .semantics { collectionInfo = androidx.compose.ui.semantics.CollectionInfo(rowCount = 1, columnCount = uniqueItems.size) },
             horizontalArrangement = Arrangement.spacedBy(gap),
             contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
         ) {
             itemsIndexed(uniqueItems, key = { _, m -> m.mediaKey() }) { index, m ->
-                Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index) { if (homeScroll) selected = m.mediaKey() }) {
+                Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index) { if (homeScroll) selected = m.mediaKey() }
+                    .semantics { collectionItemInfo = androidx.compose.ui.semantics.CollectionItemInfo(0, 1, index, 1) }) {
                     if (wide) {
                         WideCard(m, isSaved(m), width = w, onFocus = { onFocus(m) }) { onOpen(m) }
                     } else {
@@ -733,3 +750,9 @@ private val tmdbSized = Regex("""image\.tmdb\.org/t/p/w\d+/""")
 
 /** Home's default entry point from the menu: the hero's Watch now button (#66). */
 internal const val HERO_ENTRY = "hero-watch-now"
+
+/** #853: the cards wholly inside a row, leaving out the strip its edge fade covers. */
+internal fun wholeCards(layout: androidx.compose.foundation.lazy.LazyListLayoutInfo): List<androidx.compose.foundation.lazy.LazyListItemInfo> {
+    val end = layout.viewportEndOffset - (layout.viewportSize.width * EDGE_FADE_FRACTION).toInt()
+    return layout.visibleItemsInfo.filter { it.offset >= layout.viewportStartOffset && it.offset + it.size <= end }
+}

@@ -71,7 +71,7 @@ internal fun AppsContinueLoader(vm: HomeViewModel, refresh: Int) {
 @Composable
 internal fun RecentAppsRow(vm: HomeViewModel, apps: List<AppEntry>, onLaunch: (AppEntry) -> Unit, onAppOptions: (AppEntry) -> Unit, onFocus: () -> Unit) {
     var options by remember { mutableStateOf<AppEntry?>(null) }
-    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+    BleedLazyRow(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = bleedPadding(6.dp, glowRoom(6.dp))) {
         items(apps, key = { "recent:" + it.pkg }) { app ->
             AppBanner(app, onClick = { onLaunch(app) }, onLongClick = { options = app }, onFocus = onFocus)
@@ -96,7 +96,7 @@ internal fun AppMediaRow(vm: HomeViewModel, items: List<LightMedia>, onLaunch: (
         if (app != null && intent != null) onLaunch(app.copy(intent = intent))
         else vm.showNotice("This app no longer provides a playable link.")
     }
-    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
+    BleedLazyRow(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
         items(items, key = { "appmedia:" + it.pkg + ":" + it.id }) { item ->
             AppMediaCard(item, apps[item.pkg]?.label.orEmpty(), onClick = { open(item) }, onLongClick = { options = item }, onFocus = onFocus)
         }
@@ -152,7 +152,7 @@ internal fun TvInputsLoader(vm: HomeViewModel) {
 @Composable
 internal fun TvInputsRow(vm: HomeViewModel, inputs: List<app.ember.tv.device.DeviceInput>, onFocus: () -> Unit) {
     val context = LocalContext.current
-    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
+    BleedLazyRow(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
         items(inputs, key = { "input:" + it.id }) { input ->
             val plugged = input.connected
             Focusable(
@@ -189,7 +189,7 @@ internal object TvInputLook {
 @Composable
 internal fun LiveChannelsRow(vm: HomeViewModel, channels: List<app.ember.tv.iptv.Channel>, onFocus: () -> Unit) {
     val iptv = vm.iptv
-    LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
+    BleedLazyRow(Modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
         items(channels.size, key = { "channel:" + channels[it].key }) { index ->
             val channel = channels[index]
             val now = iptv.nowNext(channel).first

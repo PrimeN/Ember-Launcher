@@ -42,7 +42,10 @@ internal fun Modifier.gradientDither(): Modifier = drawWithContent { drawContent
  * going on past the screen. Only the thin strip at the trailing edge is drawn through a layer; the
  * rest of the row draws as before, so this costs a sliver, not a full-row layer.
  */
-internal fun Modifier.trailingEdgeFade(fraction: Float = .05f): Modifier = drawWithCache {
+/** The share of a row's width its trailing edge fades over. */
+internal const val EDGE_FADE_FRACTION = .05f
+
+internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, more: () -> Boolean = { true }): Modifier = drawWithCache {
     val rtl = layoutDirection == LayoutDirection.Rtl
     val strip = size.width * fraction
     // Focused cards scale up past the row's height; keep their tops and bottoms inside the strip.
@@ -57,7 +60,8 @@ internal fun Modifier.trailingEdgeFade(fraction: Float = .05f): Modifier = drawW
     val bounds = Rect(start, -reach, end, size.height + reach)
     val far = size.width * 4f + reach
     onDrawWithContent {
-        if (strip < 1f) { drawContent(); return@onDrawWithContent }
+        // #854: a row that ends on screen is not faded.
+        if (strip < 1f || !more()) { drawContent(); return@onDrawWithContent }
         // Everything but the strip, as usual.
         if (rtl) clipRect(left = end, top = -far, right = far, bottom = far) { this@onDrawWithContent.drawContent() }
         else clipRect(left = -far, top = -far, right = start, bottom = far) { this@onDrawWithContent.drawContent() }

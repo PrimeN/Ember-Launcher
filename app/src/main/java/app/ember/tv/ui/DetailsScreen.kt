@@ -530,7 +530,7 @@ fun DetailsScreen(
                     CompositionLocalProvider(LocalBringIntoViewSpec provides bringSpec) {
                     Column(Modifier.padding(horizontal = TvTokens.Space.Page.dp)) {
                         val seasonRow: @Composable () -> Unit = {
-                            LazyRow(Modifier.screenBleed(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
+                            BleedLazyRow(Modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = bleedPadding(6.dp, 6.dp)) {
                                 items(d.seasons, key = { it }) { s ->
                                     Chip(stringResource(R.string.ui_season_n, s), selected = s == d.season) { onSeason(s) }
                                 }
@@ -560,7 +560,7 @@ fun DetailsScreen(
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                             val episodeWidth=CardSizes.width(maxWidth,if(largeText)3.25f else 5.25f,14.dp,14.dp)
                             LazyRow(
-                                Modifier.screenBleed(),
+                                Modifier.screenBleed(state),
                                 state = state,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 // Room for a focused card's zoom at the row's ends.
@@ -796,7 +796,7 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
             if(shown=="Collection")related?.collectionName?.let {Text(it,color=Mute,fontSize=TvTokens.Type.Caption.sp,modifier=Modifier.padding(start=8.dp))}
         }
         when(shown) {
-            "Cast and crew"->LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=bleedPadding(4.dp,glowRoom(10.dp)),
+            "Cast and crew"->BleedLazyRow(Modifier,horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=bleedPadding(4.dp,glowRoom(10.dp)),
                 verticalAlignment=Alignment.Top) {
                 items(directors,key={"dir|${it.name}"}) {p->PersonCard(p) {onPerson(p)}}
                 if(directors.isNotEmpty() && cast.isNotEmpty())item(key="dir|line") {
@@ -804,12 +804,12 @@ private fun DetailsTabs(people:List<app.ember.tv.data.Person>,onPerson:(app.embe
                 }
                 items(cast,key={"cast|${it.name}|${it.role}"}) {p->PersonCard(p) {onPerson(p)}}
             }
-            "Trailer"->LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
+            "Trailer"->BleedLazyRow(Modifier,horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
                 items(trailers,key={"trailer:${it.first}"}) {(id,name)->TrailerCard(id,name) {playTrailer(id)}}
             }
             else->{
                 val list=if(shown=="Collection")collection else similar
-                LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
+                BleedLazyRow(Modifier,horizontalArrangement=Arrangement.spacedBy(16.dp),contentPadding=bleedPadding(4.dp,glowRoom(8.dp))) {
                     items(list,key={"related:$shown:${it.mediaKey()}"}) {m->
                         val here=m.tmdbId!=null && m.tmdbId==current.tmdbId
                         Box {

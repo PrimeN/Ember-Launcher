@@ -83,8 +83,8 @@ fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((Col
             val sizes = LocalRenderOptions.current
             val wide = CardSizes.width(maxWidth, sizes.count(true), 16.dp, 4.dp)
             val poster = CardSizes.width(maxWidth, sizes.count(false), 16.dp, 4.dp)
-            LazyRow(
-                Modifier.screenBleed(),
+            BleedLazyRow(
+                Modifier,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
             ) {

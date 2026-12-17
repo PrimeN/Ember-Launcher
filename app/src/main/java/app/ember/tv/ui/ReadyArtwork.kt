@@ -239,7 +239,9 @@ fun PrefetchRowArtwork(items: List<Meta>, state: androidx.compose.foundation.laz
     }
     val uhd = Art.uhd && !options.lowPower
     val software = tileNeedsSoftwarePixels()
-    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() }
+    // #851: the same focused size the visible cards decode at, so a preloaded picture serves them.
+    val zoom = options.cardFocusScale(TvTokens.Focus.Card, LocalCardFocusStyle.current, LocalReduceMotion.current)
+    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { width.toPx() * zoom }
     val posters = app.ember.tv.data.Posters.config
     val keyRevision = app.ember.tv.data.Posters.keyRev
     for (index in candidates) {

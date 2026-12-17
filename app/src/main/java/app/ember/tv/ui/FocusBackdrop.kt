@@ -91,12 +91,12 @@ internal class FocusTileBinding(private val state: FocusBackdropState?, private 
 }
 internal fun Modifier.focusBackdrop(binding: FocusTileBinding) = onFocusChanged { if (it.hasFocus) binding.focused() }
 
-/** Prefetch and visible cards must agree on whether palette sampling requires software pixels. */
-@Composable internal fun tileNeedsSoftwarePixels():Boolean {
-    val modes=LocalFocusImageModes.current
-    val mode=if(LocalMediaFocusKind.current==FocusTileKind.COLLECTION)modes.second else modes.first
-    return LocalRenderOptions.current.colorAnalysis && LocalFocusBackdrop.current!=null && mode==FocusBackground.COLORS
-}
+/**
+ * #849: card pictures stay graphics-chip (hardware) bitmaps, which are uploaded while they decode on a
+ * loader thread. A software bitmap is uploaded when it is first shown, and the image loader does that
+ * on the main thread, which stalled scrolling. Colours are read from a small copy instead ([FocusColors]).
+ */
+@Composable internal fun tileNeedsSoftwarePixels():Boolean = false
 
 /**
  * Software tile pixels can be sampled without copying a large hardware bitmap. Only collection
@@ -121,6 +121,8 @@ internal fun Modifier.focusBackdrop(binding: FocusTileBinding) = onFocusChanged 
 
 /** Colors only: bounded cache holds at most 128 integers, never full-size bitmaps. */
 private object FocusColors {
+    /** About a 1280 × 720 picture: larger graphics-chip pictures are not copied back to read a colour. */
+    private const val MAX_READBACK_PIXELS = 1280 * 720
     // #761: colours are a few bytes each; keeping more means going back along a row never works one out again.
     private val colors = object : LinkedHashMap<String, Int>(128, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 400
@@ -130,9 +132,13 @@ private object FocusColors {
         synchronized(colors) { colors[key] }?.let { return@withContext it }
         val small = runCatching {
             if (drawable is BitmapDrawable) {
-                // Tile requests explicitly disable hardware allocation; never copy a full hero here.
-                if (drawable.bitmap.config == Bitmap.Config.HARDWARE) return@runCatching null
-                drawable.bitmap.scale(48, 48)
+                val bitmap = drawable.bitmap
+                if (bitmap.config == Bitmap.Config.HARDWARE) {
+                    // #849: card-sized only; a full-screen picture is not read back.
+                    if (bitmap.width * bitmap.height > MAX_READBACK_PIXELS) return@runCatching null
+                    val copy = bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
+                    copy.scale(48, 48).also { if (it !== copy) copy.recycle() }
+                } else bitmap.scale(48, 48)
             } else drawable.constantState?.newDrawable()?.mutate()?.toBitmap(48, 48)
         }.getOrNull() ?: return@withContext null
         try {

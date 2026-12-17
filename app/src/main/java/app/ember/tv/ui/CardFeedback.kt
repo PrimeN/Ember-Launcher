@@ -99,15 +99,28 @@ internal val ROW_BLEED=16.dp
  * A row laid out [LocalRowBleed] wider on each side, so a focus zoom or glow is not cut off at the
  * page margin. Use with [bleedPadding].
  */
-@Composable internal fun Modifier.screenBleed():Modifier {
+@Composable internal fun Modifier.screenBleed(scroll:androidx.compose.foundation.gestures.ScrollableState?=null):Modifier {
     val bleed=LocalRowBleed.current
-    if(bleed==0.dp)return this.trailingEdgeFade()
+    // #854: the edge fades only while there is more of the row beyond it.
+    val more:()->Boolean = if(scroll==null) ({false}) else ({scroll.canScrollForward})
+    if(bleed==0.dp)return this.trailingEdgeFade(more=more)
     return this.layout {measurable,constraints->
         val extra=(bleed.roundToPx()*2)
         val placeable=measurable.measure(if(constraints.hasBoundedWidth)constraints.copy(minWidth=constraints.minWidth+extra,maxWidth=constraints.maxWidth+extra) else constraints)
         layout((placeable.width-extra).coerceAtLeast(0),placeable.height) {placeable.place(-bleed.roundToPx(),0)}
-    }.trailingEdgeFade()
+    }.trailingEdgeFade(more=more)
 }
+
+/** A LazyRow that bleeds into the page margin and fades its trailing edge while more of it lies beyond. */
+@Composable internal fun BleedLazyRow(
+    modifier:Modifier=Modifier,
+    state:androidx.compose.foundation.lazy.LazyListState=androidx.compose.foundation.lazy.rememberLazyListState(),
+    contentPadding:androidx.compose.foundation.layout.PaddingValues=androidx.compose.foundation.layout.PaddingValues(0.dp),
+    horizontalArrangement:androidx.compose.foundation.layout.Arrangement.Horizontal=androidx.compose.foundation.layout.Arrangement.Start,
+    verticalAlignment:androidx.compose.ui.Alignment.Vertical=androidx.compose.ui.Alignment.Top,
+    content:androidx.compose.foundation.lazy.LazyListScope.()->Unit,
+) = androidx.compose.foundation.lazy.LazyRow(modifier.screenBleed(state),state=state,contentPadding=contentPadding,
+    horizontalArrangement=horizontalArrangement,verticalAlignment=verticalAlignment,content=content)
 
 /** A bleeding row's padding: its own, plus the margin it reaches into. */
 @Composable internal fun bleedPadding(horizontal:androidx.compose.ui.unit.Dp,vertical:androidx.compose.ui.unit.Dp):androidx.compose.foundation.layout.PaddingValues {

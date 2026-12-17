@@ -311,7 +311,7 @@ fun LiveNowRow(iptv:IptvController,modifier:Modifier=Modifier,onOptions:(Channel
         Text(stringResource(R.string.tx_on_now),fontSize=16.sp,fontWeight=FontWeight.Medium,color=Fg,modifier=Modifier.padding(start=4.dp).semantics {heading()})
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width=CardSizes.width(maxWidth,3.25f,18.dp,6.dp)
-            LazyRow(Modifier.screenBleed(),horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=bleedPadding(6.dp,glowRoom(10.dp))) {
+            BleedLazyRow(Modifier,horizontalArrangement=Arrangement.spacedBy(18.dp),contentPadding=bleedPadding(6.dp,glowRoom(10.dp))) {
                 itemsIndexed(list,key={_,c->"now:"+c.key}) {index,channel ->
                     LiveFeaturedCard(channel,iptv.nowNext(channel).first,clock,providers[channel.sourceId].orEmpty(),width,
                         modifier=if(index==0 && firstFocus!=null)Modifier.focusRequester(firstFocus) else Modifier,
@@ -387,7 +387,7 @@ fun AppsGrid(
                 val moving = appMovingIndex(packages)
                 LaunchedEffect(moving) { moving?.let { i -> if (row.layoutInfo.visibleItemsInfo.none { it.index == i }) row.scrollToItem(i) } }
                 androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier.screenBleed(),
+                    modifier = Modifier.screenBleed(row),
                     state = row,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     // Room for App glow above and below, so the row doesn't cut it off.

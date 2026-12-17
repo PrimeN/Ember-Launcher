@@ -12,6 +12,8 @@ import androidx.compose.material.icons.outlined.Check
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
@@ -194,7 +196,10 @@ fun Focusable(
     ) {
         // #759: the glint, when one is chosen, over the focused item only.
         val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }
-        Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) { content() }
+        Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) {
+            // #851: card pictures decode at their focused size.
+            if (card) CompositionLocalProvider(LocalArtworkZoom provides cardScale, content = content) else content()
+        }
         if (pulseOutline) {
             // The overlay inherits the Surface's focus and press scale and takes no layout space.
             PulseOutline(ring, radiusPx, Modifier.matchParentSize())
@@ -397,20 +402,12 @@ fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 1
             Box(Modifier.clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {
                 PosterImage(meta, Modifier.width(width).height(width * meta.cardRatio), onImage = backdrop::loaded)
                 meta.safeProgress?.let { progress ->
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .background(Color(0x66000000)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .height(5.dp)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
+                    // #856: the track and its fill drawn as one piece.
+                    val fill = MaterialTheme.colorScheme.primary
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).drawBehind {
+                        drawRect(Color(0x66000000))
+                        drawRect(fill, size = size.copy(width = size.width * progress.coerceIn(0f, 1f)))
+                    })
                 }
                 // #476: the ribbon takes the top-right corner. #477: watched and saved are small icons top-left.
                 PosterRibbons(meta, Modifier.matchParentSize())
@@ -680,22 +677,40 @@ internal fun PosterRibbons(meta: Meta, modifier: Modifier = Modifier) {
     val (sash, tags) = rememberRibbons(meta) ?: return
     sash?.let { PosterRibbon(it, modifier) }
     if (tags.isEmpty()) return
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        val base = minOf(maxWidth, maxHeight)
-        val top = if (sash != null) base * .52f else 6.dp
-        val shown = if (maxWidth < 120.dp) tags.take(2) else tags
-        Column(Modifier.align(Alignment.TopEnd).padding(top = top, end = 6.dp).clearAndSetSemantics { },
-            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            shown.forEach { (kind, text) ->
-                val new = kind == app.ember.tv.data.PosterRibbons.Kind.NEW
-                Row(Modifier.clip(RoundedCornerShape(6.dp)).background(if (new) TextBadgeColors.New.first else Color(0xE6101114)), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(3.dp).height(20.dp).background(if (new) TextBadgeColors.New.second else ribbonEdge(kind)))
-                    Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (new) TextBadgeColors.New.second else Color.White, maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+    // #856: as on Google TV, the tags are drawn in the card's own drawing pass: one node per card instead
+    // of a measured box, a column and a row, bar and text per tag.
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val edges = tags.map { (kind, _) -> if (kind == app.ember.tv.data.PosterRibbons.Kind.NEW) TextBadgeColors.New.second else ribbonEdge(kind) }
+    val newFill = TextBadgeColors.New.first; val newInk = TextBadgeColors.New.second
+    val hasSash = sash != null
+    Box(modifier.clearAndSetSemantics { }.drawWithCache {
+        val base = minOf(size.width, size.height)
+        val shown = if (size.width < 120.dp.toPx()) tags.take(2) else tags
+        val edge = 3.dp.toPx(); val pad = 6.dp.toPx(); val gap = 4.dp.toPx(); val minHeight = 20.dp.toPx()
+        val corner = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
+        var y = if (hasSash) base * .52f else 6.dp.toPx()
+        val pills = shown.mapIndexed { index, (kind, text) ->
+            val new = kind == app.ember.tv.data.PosterRibbons.Kind.NEW
+            val layout = measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                color = if (new) newInk else Color.White), maxLines = 1, softWrap = false)
+            val width = edge + pad * 2 + layout.size.width
+            val height = maxOf(minHeight, layout.size.height + 4.dp.toPx())
+            val box = androidx.compose.ui.geometry.Rect(size.width - 6.dp.toPx() - width, y, size.width - 6.dp.toPx(), y + height)
+            y += height + gap
+            val shape = androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(box, corner)) }
+            Triple(Triple(box, shape, layout), if (new) newFill else Color(0xE6101114), edges[index])
+        }
+        onDrawBehind {
+            pills.forEach { (piece, fill, edgeColour) ->
+                val (box, shape, layout) = piece
+                androidx.compose.ui.graphics.drawscope.clipPath(shape) {
+                    drawRect(fill, box.topLeft, box.size)
+                    drawRect(edgeColour, box.topLeft, androidx.compose.ui.geometry.Size(edge, box.height))
                 }
+                drawText(layout, topLeft = androidx.compose.ui.geometry.Offset(box.left + edge + pad, box.top + (box.height - layout.size.height) / 2f))
             }
         }
-    }
+    })
 }
 
 /** Each ribbon's edge colour; "New" takes the theme's accent. */

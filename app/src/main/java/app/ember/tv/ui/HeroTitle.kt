@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.tv.material3.Text
 import app.ember.tv.data.Meta
 import app.ember.tv.data.PosterConfig
@@ -60,10 +61,13 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     // #680: a bigger logo box only while there is a logo to show; a name takes its own height.
     val height = if (logoHeight != null && (request == null || failed)) 0.dp else logoHeight ?: if(isEmberX && details)60.dp else if(details || expanded)78.dp else 64.dp
     Box(modifier.fillMaxWidth().heightIn(min=height).semantics { contentDescription=meta.name }, contentAlignment=place) {
-        Text(meta.name, fontSize=font.sp, lineHeight=line.sp, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
-            maxLines=if(details && largeText)3 else 2, overflow=TextOverflow.Ellipsis, color=Fg,
-            textAlign=if(centered)androidx.compose.ui.text.style.TextAlign.Center else null,
-            style=TextStyle(shadow=Shadow(if(Ui.isDay && !LocalNight.current)Color.White.copy(alpha=.6f) else Color.Black.copy(alpha=.8f),Offset(0f,1f),4f)),
+        // #855: as on Google TV, a long name steps down in size (to four fifths) before it is cut off with "…".
+        androidx.compose.foundation.text.BasicText(meta.name,
+            style=TextStyle(color=Fg, lineHeight=(line.toFloat()/font).em, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
+                textAlign=if(centered)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Unspecified,
+                shadow=Shadow(if(Ui.isDay && !LocalNight.current)Color.White.copy(alpha=.6f) else Color.Black.copy(alpha=.8f),Offset(0f,1f),4f)),
+            maxLines=if(details && largeText)3 else 2, overflow=TextOverflow.Ellipsis,
+            autoSize=androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize=(font*.8f).sp, maxFontSize=font.sp, stepSize=2.sp),
             modifier=Modifier.alpha(if(loaded && !failed)0f else 1f).clearAndSetSemantics { })
         if(request!=null && !failed)Box(Modifier.matchParentSize(),contentAlignment=place) {
             AsyncImage(request,null,contentScale=ContentScale.Fit,alignment=place,

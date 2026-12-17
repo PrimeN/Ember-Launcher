@@ -61,13 +61,13 @@ class EmberApp : Application(), coil.ImageLoaderFactory {
     }
 
     /**
-     * Images use the shared network stack. Posters and backdrops have no transparency, so they
-     * are kept at half the memory (RGB 565); Coil already decodes each at the size it is shown.
+     * Images use the shared network stack, in full colour as on Google TV (#850): 16-bit colour
+     * (RGB 565) made skies, skin and dark scenes blotchy. Only low-memory TVs keep the half-size form.
      */
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         // Coil keeps its own image cache, so the shared client's HTTP cache is left out here.
         .okHttpClient { app.ember.tv.data.Net.artworkClient() }
-        .allowRgb565(true)
+        .allowRgb565(getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true)
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(app.ember.tv.ui.ArtworkStorageBudget.disk(runCatching {android.os.StatFs(cacheDir.path).availableBytes}.getOrDefault(0))).build() }
         // Artwork retention is Ember's own (Settings > System > Cache management, enforced by
