@@ -495,11 +495,12 @@ internal fun ModernHome(
 
 @Composable
 fun ModernSection(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
-    // #889: with Tile glow on, a row keeps extra room above and below its cards for the glow. That room
-    // tucks under this title and under the next row instead of spacing rows apart: the row sits where it
-    // would without the glow, the title draws over it, and the glow passes under the text around it.
+    // #889: with Tile glow on, a row keeps extra room above its cards for the glow. That room tucks under
+    // this title: the title draws over the row and the glow passes under the text.
+    // #897: the title sits twice as far above the cards (28 dp), and below the cards the row keeps the
+    // same room as a collection row before the next title.
     val extra = with(androidx.compose.ui.platform.LocalDensity.current) { (glowRoom(12.dp) - 12.dp).coerceAtLeast(0.dp).roundToPx() }
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 2.dp.roundToPx() }
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
     androidx.compose.ui.layout.Layout(content = {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(start = 4.dp)) {
             Text(title, fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg)
@@ -511,7 +512,7 @@ fun ModernSection(title: String, subtitle: String? = null, content: @Composable 
         val header = measurables[0].measure(loose)
         val body = measurables[1].measure(loose)
         val bodyTop = header.height + gap - extra
-        val height = (bodyTop + body.height - extra).coerceAtLeast(header.height)
+        val height = (bodyTop + body.height).coerceAtLeast(header.height)
         layout(maxOf(header.width, body.width), height) {
             // The row first, then the title over it.
             body.place(0, bodyTop)
