@@ -72,10 +72,19 @@ internal fun Modifier.glassSurface(shape: Shape, panel: Boolean = false, dock: B
     return clip(shape)
         .then(GlassElement(shape, base, alpha, if (sampled) image else null, viewport, art.focus ?: HeroFocus(), LocalGlassOrigin.current,
             mode == GlassMode.LIQUID, options.colorAnalysis, day, fade, LocalGlassGroup.current))
+        // #883: the Tint style adds a faint wash of the theme's light tone over the glass, so the bar reads as a
+        // surface instead of nearly clear glass.
+        .then(if (mode == GlassMode.TINT && !panel && !dock) Modifier.background(themeWash(day), shape) else Modifier)
         // #758 (after Nuvio Arc's light line): light from the upper left. A fine line bright on the lit edge, a softer
         // one on the far edge, and almost nothing in between; worked out once per size, never per frame.
         .border(1.dp, light, shape)
 }
+
+/** #883: the theme's light wash at the strength of a selected surface (12%); by day a faint dark wash instead. */
+@Composable
+private fun themeWash(day: Boolean): Color =
+    if (day) ThemeLadders.DayText.copy(alpha = .06f)
+    else ThemeLadders.of(LocalAccentIndex.current, day = false, oled = false).wash.copy(alpha = .12f)
 
 /**
  * #754: glass surfaces that should look alike (the Ember page's ratings pill and its buttons) share one tint:
