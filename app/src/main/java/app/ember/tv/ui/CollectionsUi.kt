@@ -123,13 +123,19 @@ private fun tileSize(f: CollectionFolder, wide: Dp, poster: Dp): Pair<Dp, Dp> = 
  * A folder tile: its cover, swapped for the animated cover while focused (when the folder has
  * one), and the name underneath unless the folder hides it.
  */
+/** #902: how long focus rests on a collection tile before its cover moves. */
+private const val MOTION_SETTLE_MS = 600L
+
 @Composable
 private fun FolderTile(f: CollectionFolder, size: Pair<Dp, Dp>, glow: Boolean, animations: Boolean, owner: String, backdrop: String?, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val background = (f.heroBackdropUrl ?: backdrop ?: f.coverImageUrl)?.takeUnless { CollectionMotion.knownKind(it) == CollectionMediaKind.VIDEO }
     val focusBackground = rememberFocusTile(FocusTileKind.COLLECTION, "$owner/${f.id}", background)
     val (w, h) = size
-    val motion = CollectionMotion.allowed(animations, focused, collectionMotionActive(), LocalReduceMotion.current)
+    // #902: a cover starts moving once focus has rested on its tile, not on every tile passed along the way.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) { settled = false; if (focused) { kotlinx.coroutines.delay(MOTION_SETTLE_MS); settled = true } }
+    val motion = CollectionMotion.allowed(animations, focused && settled, collectionMotionActive(), LocalReduceMotion.current)
     Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Focusable(
             onClick = onClick,

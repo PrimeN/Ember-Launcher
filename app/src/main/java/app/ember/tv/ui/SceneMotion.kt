@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
+/** #902: the most a page entrance moves on in one frame, however long that frame took. */
+private const val ENTRANCE_MAX_STEP_MS = 34L
 internal val PanelEaseOut = CubicBezierEasing(.12f, 1f, .4f, 1f)
 /** A soft start and a long, gentle landing: the navbar's colours and the page entrance. */
 internal val SoftEase = CubicBezierEasing(.2f, .1f, 0f, 1f)
@@ -24,18 +26,26 @@ internal val SoftEase = CubicBezierEasing(.2f, .1f, 0f, 1f)
     val slide = PolishMotion.duration(TvTokens.Motion.PageSlide, LocalRenderOptions.current, LocalReduceMotion.current)
     if (slide == 0) return this
     val travel = remember(scene) { direction }
-    val move = remember(scene) { androidx.compose.animation.core.Animatable(0f) }
-    val fade = remember(scene) { androidx.compose.animation.core.Animatable(.35f) }
+    // #902: the entrance keeps its own clock, which moves at most two frames' worth per frame. A page
+    // whose first frames are slow to build then still slides and fades in fully, instead of the time
+    // spent building using up the animation so the page jumps into place.
+    val elapsed = remember(scene) { mutableFloatStateOf(0f) }
     LaunchedEffect(scene) {
-        kotlinx.coroutines.coroutineScope {
-            launch { move.animateTo(1f, tween(slide, easing = SoftEase)) }
-            // #879: visible from the first frame and fully in well before the slide ends, so a page never looks slow to arrive.
-            fade.animateTo(1f, tween(slide * 5 / 8, easing = SoftEase))
+        var last = -1L
+        while (elapsed.floatValue < slide) {
+            withFrameMillis { now ->
+                if (last >= 0) elapsed.floatValue = (elapsed.floatValue + (now - last).coerceIn(0L, ENTRANCE_MAX_STEP_MS)).coerceAtMost(slide.toFloat())
+                last = now
+            }
         }
     }
     return graphicsLayer {
-        alpha = fade.value
-        translationX = travel * size.width * .1f * (1f - move.value)
+        val t = elapsed.floatValue
+        val move = SoftEase.transform((t / slide).coerceIn(0f, 1f))
+        // #879: visible from the first frame and fully in well before the slide ends, so a page never looks slow to arrive.
+        val fade = SoftEase.transform((t / (slide * 5f / 8f)).coerceIn(0f, 1f))
+        alpha = .35f + .65f * fade
+        translationX = travel * size.width * .1f * (1f - move)
     }
 }
 
@@ -91,7 +101,11 @@ internal fun EdgePanelMotion(dim: Float, progress: State<Float>) {
 }
 
 /**
- * #891: a page kept built while another is shown. It isn't measured, placed or drawn, so it takes no
- * focus and costs nothing per frame; its state and loaded content wait for it to be opened again.
+ * #891: a page kept built while another is shown. It isn't placed or drawn, so it takes no focus.
+ * #902: it stays measured at full size, so its rows stay laid out with their cards built, and opening
+ * it again only has to draw it.
  */
-internal fun Modifier.parkedPage(): Modifier = this.then(Modifier.layout { _, _ -> layout(0, 0) {} })
+internal fun Modifier.parkedPage(): Modifier = this.then(Modifier.layout { measurable, constraints ->
+    measurable.measure(constraints)
+    layout(0, 0) {}
+})
