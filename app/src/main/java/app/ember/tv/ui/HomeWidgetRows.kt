@@ -33,15 +33,8 @@ import androidx.compose.material.icons.outlined.Person as IcProfile
 import androidx.compose.ui.res.stringResource
 import app.ember.tv.R
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -144,29 +137,55 @@ import kotlinx.coroutines.delay
 internal fun WidgetHero(id: String, items: List<Meta>, height: Dp, isSaved: (Meta) -> Boolean, onToggleSaved: (Meta) -> Unit, onOpen: (Meta) -> Unit,
     rotating: Boolean, onFocus: () -> Unit) {
     if (items.isEmpty()) return
-    val reduceMotion = LocalReduceMotion.current
-    var index by remember(items.map { it.mediaKey() }) { androidx.compose.runtime.mutableIntStateOf(WidgetPlace.index(id, items)) }
+    val duration = PolishMotion.duration(TvTokens.Motion.Hero, LocalRenderOptions.current, LocalReduceMotion.current)
+    val titleKeys = remember(items) { items.map { it.mediaKey() } }
+    var index by remember(titleKeys) { androidx.compose.runtime.mutableIntStateOf(WidgetPlace.index(id, items)) }
     var focused by remember { mutableStateOf(false) }
     val watchFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
     val safe = HeroBanner.index(index, items.size)
-    val meta = items[safe]
+    val requested = items[safe]
+    val revision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
+    val profile = LocalFocusProfile.current
+    val fallback = remember(safe, requested) { WidgetPicture(safe, requested, ReadyArtwork(requested, null)) }
+    var target by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
+    var presented by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
+    val currentRequest by rememberUpdatedState(requested.mediaKey())
+    val matching = target.title.mediaKey() == requested.mediaKey()
+    LaunchedEffect(profile, revision, requested.mediaKey(), matching) {
+        if (!matching) {
+            delay(500)
+            target = fallback
+        }
+    }
+    val meta = presented.title
     val sideNav = LocalSideNavigation.current
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val inFront = rememberInFront() // #766
-    LaunchedEffect(items, focused, safe, rotating, reduceMotion, inFront) {
-        if (inFront && items.size > 1 && !focused && rotating && !reduceMotion) { delay(9000); index = HeroBanner.next(safe, items.size) }
+    LaunchedEffect(items, focused, safe, rotating, duration, inFront) {
+        if (inFront && items.size > 1 && !focused && rotating && duration > 0) { delay(9000); index = HeroBanner.next(safe, items.size) }
     }
     CompositionLocalProvider(LocalNight provides true) {
     MaterialTheme(typography = app.ember.tv.ui.EmberTypography, colorScheme = emberColorScheme(LocalAccentIndex.current, false, Ui.isOled)) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp).height(height).clip(RoundedCornerShape(TvTokens.Shape.Panel.dp)).background(PanelHi).testTag("widget_hero")) {
-        // #187: the artwork slides the way you go, as the carousel's does.
-        val millis = if (reduceMotion) 0 else 420
-        AnimatedContent(targetState = safe, modifier = Modifier.fillMaxSize(), label = "widgetHeroArt", transitionSpec = {
-            val fromEnd = WidgetLook.carouselForward(initialState, targetState, items.size) != rtl
-            (slideInHorizontally(tween(millis)) { full -> if (reduceMotion) 0 else if (fromEnd) full else -full } + fadeIn(tween(millis)))
-                .togetherWith(slideOutHorizontally(tween(millis)) { full -> if (reduceMotion) 0 else if (fromEnd) -full / 3 else full / 3 } + fadeOut(tween(millis)))
-        }) { at -> WidgetArt(items.getOrNull(at) ?: meta, Modifier.fillMaxSize()) }
+        // Keep the displayed image, title and actions together until the next picture is ready.
+        key(profile, revision, requested.mediaKey()) {
+            WidgetArt(requested, Modifier.matchParentSize().graphicsLayer { alpha = 0f }) { drawable, url ->
+                if (currentRequest == requested.mediaKey()) {
+                    target = WidgetPicture(safe, requested, ReadyArtwork(requested, drawable, source = url))
+                }
+            }
+        }
+        ReadyPictureFade(
+            target, crossfade = duration > 0, artwork = { it.artwork },
+            identity = { it.title.mediaKey() }, onPresented = { presented = it },
+            presentDominantLayer = true,
+            slideDirection = { from, to -> if (WidgetLook.carouselForward(from.index, to.index, items.size) != rtl) 1 else -1 },
+        ) { frame ->
+            frame.artwork.drawable?.let {
+                DecodedHeroImage(it, Modifier.fillMaxSize(), ContentScale.Crop, Alignment.Center)
+            }
+        }
         // Text sits on the left and bottom, so the shade is strongest there.
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Scrims.Strong, .55f to Scrims.Light, 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.5f to Color.Transparent, 1f to Scrims.Medium)))
@@ -193,9 +212,9 @@ internal fun WidgetHero(id: String, items: List<Meta>, height: Dp, isSaved: (Met
                     }) { onToggleSaved(meta) }
             }
         }
-        Row(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 14.dp).clearAndSetSemantics { contentDescription = "Title ${safe + 1} of ${items.size}" },
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 14.dp).clearAndSetSemantics { contentDescription = "Title ${presented.index + 1} of ${items.size}" },
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            WidgetPosition(safe, items.size, Fg)
+            WidgetPosition(presented.index, items.size, Fg)
         }
     }
     } }
@@ -272,7 +291,7 @@ private fun WidgetPosition(index: Int, count: Int, color: Color) {
         Box(Modifier.size(width = if (i == index) 16.dp else 4.dp, height = 3.dp).clip(CircleShape).background(if (i == index) color else color.copy(alpha = .4f)))
     }
 }
-private data class WidgetCarouselFrame(val index: Int, val title: Meta, val artwork: ReadyArtwork)
+private data class WidgetPicture(val index: Int, val title: Meta, val artwork: ReadyArtwork)
 
 /**
  * The Cinematic carousel widget (#167, #174): one giant panel showing a single title: its artwork
@@ -301,7 +320,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
     val requested = items[safe]
     val revision by app.ember.tv.data.ArtworkCaches.revision.collectAsState()
     val profile = LocalFocusProfile.current
-    val fallback = remember(safe, requested) { WidgetCarouselFrame(safe, requested, ReadyArtwork(requested, null)) }
+    val fallback = remember(safe, requested) { WidgetPicture(safe, requested, ReadyArtwork(requested, null)) }
     var target by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
     var presented by remember(profile, revision, titleKeys) { mutableStateOf(fallback) }
     val currentRequest by rememberUpdatedState(requested.mediaKey())
@@ -347,7 +366,7 @@ internal fun WidgetCarousel(id: String, items: List<Meta>, height: Dp, isSaved: 
                 key(profile, revision, requested.mediaKey()) {
                     WidgetArt(requested, Modifier.matchParentSize().graphicsLayer { alpha = 0f }) { drawable, url ->
                         if (currentRequest == requested.mediaKey()) {
-                            target = WidgetCarouselFrame(safe, requested, ReadyArtwork(requested, drawable, source = url))
+                            target = WidgetPicture(safe, requested, ReadyArtwork(requested, drawable, source = url))
                         }
                     }
                 }

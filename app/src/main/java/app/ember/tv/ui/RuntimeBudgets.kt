@@ -4,10 +4,12 @@ import androidx.core.content.edit
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.FrameMetrics
 import android.view.Window
 import androidx.compose.runtime.*
@@ -32,15 +34,21 @@ internal object RuntimeBudgets {
         val prefs=context.getSharedPreferences("performance-runtime",0)
         slowAuto=prefs.getBoolean("slow",false) && System.currentTimeMillis()-prefs.getLong("at",0) in 0..7*86_400_000L
         if(BuildConfig.DEBUG)return {} // Debug overhead must not teach release Auto the wrong budget.
-        val rate=activity.window.decorView.display?.refreshRate?.takeIf {it.isFinite()&&it>0} ?: 60f
+        val display = activity.window.decorView.display
+        val fallbackBudget = frameIntervalNanos(display)
         val thread=HandlerThread("ember-frame-budget").apply {start()}
-        var evidence=FrameBudgetEvidence((1_000_000_000.0/rate).toLong())
+        var evidence=FrameBudgetEvidence(fallbackBudget)
         val attached=java.util.concurrent.atomic.AtomicBoolean(true)
         var seen=revision;val began=SystemClock.elapsedRealtime()
-        val listener=Window.OnFrameMetricsAvailableListener {_,metrics,_->
-            if(seen!=revision){seen=revision;evidence=FrameBudgetEvidence((1_000_000_000.0/rate).toLong())}
-            val now=SystemClock.elapsedRealtime()
-            if(attached.get() && now-began>2000 && now-lastInput in 0..1500 && !pressured && !slowAuto && evidence.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION))) {
+        val listener=Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+            if (seen != revision || dropped > 0) {
+                seen = revision
+                evidence = FrameBudgetEvidence(fallbackBudget)
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (dropped == 0 && attached.get() && now-began > 2000 && now-lastInput in 0..1500 &&
+                !pressured && !slowAuto && metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 0L &&
+                evidence.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION), frameDeadlineNanos(metrics, display))) {
                 val observedRevision=seen
                 main.post {if(attached.get() && revision==observedRevision){slowAuto=true;prefs.edit { putBoolean("slow",true); putLong("at",System.currentTimeMillis()) }}}
             }
@@ -58,4 +66,18 @@ internal object RuntimeBudgets {
         AppArtwork.clear();FrostCache.clear()
     }
     fun pressureLevel(level:Int)=level==10 || level==15 || level>=40
+}
+
+/** Use the system's deadline for this frame, with the active refresh interval on older TVs. */
+internal fun frameDeadlineNanos(metrics: FrameMetrics, display: Display?): Long {
+    if (Build.VERSION.SDK_INT >= 31) {
+        val deadline = metrics.getMetric(FrameMetrics.DEADLINE)
+        if (deadline > 0) return deadline
+    }
+    return frameIntervalNanos(display)
+}
+
+private fun frameIntervalNanos(display: Display?): Long {
+    val rate = display?.refreshRate?.takeIf { it.isFinite() && it > 0f } ?: 60f
+    return (1_000_000_000.0 / rate).toLong()
 }

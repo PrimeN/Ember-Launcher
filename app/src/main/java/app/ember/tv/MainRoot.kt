@@ -553,6 +553,9 @@ private fun RootContent(
             ambient = pendingAmbient
         }
         val light = app.ember.tv.ui.Ui.light
+        LaunchedEffect(current) {
+            if (app.ember.tv.ui.ScrollTiming.recording.value) app.ember.tv.ui.ScrollTiming.event("tab $current")
+        }
         // Floating Settings opens as a panel over the current page instead of switching to it.
         val tabClick: (String) -> Unit = { id ->
             when {
@@ -654,17 +657,20 @@ private fun RootContent(
             Box(Modifier.fillMaxSize().pageEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
                 app.ember.tv.ui.ArtworkPageContent {
                 // #891: the last few pages opened stay built, parked out of sight, so going back to one is instant
-                // instead of rebuilding it; a parked page doesn't lay out, draw, take focus or run its page work.
+                // instead of rebuilding it. Parked pages stay measured, but they are not placed or focused.
                 val recentPages = remember { ArrayDeque<String>() }
                 recentPages.remove(current); recentPages.addFirst(current)
-                while (recentPages.size > app.ember.tv.ui.LocalRenderOptions.current.keptPages) recentPages.removeLast()
+                val keptPages = if (app.ember.tv.ui.RuntimeBudgets.pressured) 1 else
+                    app.ember.tv.ui.LocalRenderOptions.current.keptPages
+                while (recentPages.size > keptPages) recentPages.removeLast()
                 val interactiveHere = app.ember.tv.ui.LocalSceneInteractive.current
                 recentPages.toList().forEach { page -> key(page) {
                 val active = page == current
                 Box(if (active) Modifier.fillMaxSize() else Modifier.parkedPage()) {
                 pageState.SaveableStateProvider("page:$page") {
                 androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides page,
-                    app.ember.tv.ui.LocalSceneInteractive provides (interactiveHere && active)) {
+                    app.ember.tv.ui.LocalSceneInteractive provides (interactiveHere && active),
+                    app.ember.tv.ui.LocalPageBackdrop provides pageBackdrop.takeIf { active }) {
                 when (page) {
                     NavTabs.HOME -> {
                         app.ember.tv.ui.ModernHome(

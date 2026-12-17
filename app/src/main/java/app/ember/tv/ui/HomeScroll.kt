@@ -37,16 +37,24 @@ internal object HomeScrollMotion {
     const val HORIZONTAL_BASE_MS = 250
     const val FAST_HORIZONTAL_BASE_MS = 180
     const val MAX_MS = 2_000
-    /** A late frame moves the scroll on by at most this much time: a busy moment delays the glide, never skips it. */
-    const val MAX_FRAME_NANOS = 20_000_000L
-    const val FRAME_NANOS = 16_666_667L
+    // Follow normal display intervals, but limit the jump after an exceptional main-thread stall.
+    const val MAX_FRAME_NANOS = 50_000_000L
     /** A follow-up request for the row that just arrived, this soon and this small, is a re-measure, not a move. */
     const val SETTLE_MS = 400L
     const val SETTLE_PX = 64f
     val easing = Easing { fraction -> val r = fraction - 1f; r * r * r * r * r + 1f }
 
     fun duration(distance: Float, viewport: Int, base: Int): Int =
-        ((kotlin.math.abs(distance) / viewport.coerceAtLeast(1) + 1f) * base).toInt().coerceAtMost(MAX_MS)
+        ((abs(distance) / viewport.coerceAtLeast(1) + 1f) * base).toInt().coerceAtMost(MAX_MS)
+
+    fun frameStep(previous: Long, current: Long): Long =
+        if (previous < 0L) 0L else (current - previous).coerceIn(0L, MAX_FRAME_NANOS)
+
+    fun retargetDuration(distance: Float, previousDistance: Float, previousMs: Int, limitMs: Int): Int {
+        val fraction = (abs(distance) / abs(previousDistance).coerceAtLeast(1f)).coerceAtMost(1f)
+        val correction = (fraction * previousMs).toInt().coerceAtLeast(80)
+        return if (fraction < 1f) minOf(correction, limitMs) else limitMs
+    }
 }
 
 internal fun Modifier.homeFocusScroll(
@@ -86,6 +94,7 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         val state: LazyListState,
         var anchor: RowAnchor?,
         var target: Float,
+        var duration: Int,
     ) {
         var position = 0f
     }
@@ -115,11 +124,11 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         if (viewport <= 0) return
         val distance = alignment.calculateScrollDistance(offset, size, viewport.toFloat())
         val delta = if (!vertical && direction == LayoutDirection.Rtl) -distance else distance
-        val motion = HomeScrollMotion.duration(delta, viewport, when {
+        val baseDuration = when {
             vertical -> HomeScrollMotion.VERTICAL_BASE_MS
             RepeatThrottle.fastSideways -> HomeScrollMotion.FAST_HORIZONTAL_BASE_MS
             else -> HomeScrollMotion.HORIZONTAL_BASE_MS
-        })
+        }
         val anchor = if (vertical) rowAnchor(state, offset) else null
         val now = android.os.SystemClock.uptimeMillis()
         if (activeScroll == null && anchor != null && anchor.key == settledKey && now - settledAt < HomeScrollMotion.SETTLE_MS &&
@@ -128,7 +137,7 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
             return
         }
         if (ScrollTiming.recording.value && abs(delta) >= 0.5f)
-            ScrollTiming.event("  ${if (vertical) "Home" else "row"} scroll ${delta.toInt()} px${if (activeScroll != null) " (retarget)" else ""}")
+            ScrollTiming.event("  ${if (vertical) "Home vertical" else "Home horizontal"} scroll ${delta.toInt()} px${if (activeScroll != null) " (retarget)" else ""}")
 
         coroutineScope {
             // The parent can align the same card on its own axis while this list is moving.
@@ -143,7 +152,7 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
                 scrollJob?.cancel()
                 activeScroll = null
                 if (abs(delta) >= 0.5f) state.scrollBy(delta)
-            } else updateScroll(state, anchor, delta, motion)?.join()
+            } else updateScroll(state, anchor, delta, viewport, baseDuration)?.join()
         }
     }
 
@@ -158,7 +167,8 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         state: LazyListState,
         anchor: RowAnchor?,
         delta: Float,
-        duration: Int,
+        viewport: Int,
+        baseDuration: Int,
     ): Job? {
         val current = activeScroll
         if (current != null && current.state === state) {
@@ -168,7 +178,10 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
             if (anchor == null || previous?.key != anchor.key || abs(previous.offset - anchor.offset) >= 0.5f) {
                 current.anchor = anchor
                 val target = current.position + delta
-                if (abs(target - current.target) >= 0.5f) current.target = target
+                if (abs(target - current.target) >= 0.5f) {
+                    current.target = target
+                    current.duration = HomeScrollMotion.duration(delta, viewport, baseDuration)
+                }
             }
             return scrollJob
         }
@@ -176,30 +189,32 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         activeScroll = null
         if (abs(delta) < 0.5f) return null
 
-        val scroll = Scroll(state, anchor, delta)
+        val scroll = Scroll(state, anchor, delta, HomeScrollMotion.duration(delta, viewport, baseDuration))
         activeScroll = scroll
         scrollJob = coroutineScope.launch {
             MotionActivity.started()
             try {
                 state.scroll {
                     val durationScale = coroutineContext[MotionDurationScale]
-                    var animation = scrollAnimation(scroll.position, scroll.target, duration, HomeScrollMotion.easing)
+                    var animation = scrollAnimation(scroll.position, scroll.target, scroll.duration, HomeScrollMotion.easing)
                     var frame = -1L
                     var playTime = 0L
                     while (true) {
-                        // The first step lands on the next frame, together with the focus highlight.
+                        // Anchor the tween to the first vsync. Focus feedback is independent of relocation.
                         val nextFrame = withFrameNanos { it }
                         if (animation.targetValue != scroll.target) {
                             val distance = scroll.target - scroll.position
                             if (abs(distance) < 0.5f) break
                             val velocity = animation.getVelocityVectorFromNanos(playTime).value
-                            animation = scrollAnimation(scroll.position, scroll.target, duration,
-                                retargetEasing(distance, velocity, duration))
+                            val correctionMs = HomeScrollMotion.retargetDuration(distance,
+                                animation.targetValue - animation.initialValue,
+                                (animation.durationNanos / 1_000_000L).toInt(), scroll.duration)
+                            animation = scrollAnimation(scroll.position, scroll.target, correctionMs,
+                                retargetEasing(distance, velocity, correctionMs))
                             playTime = 0L
                         }
                         val scale = durationScale?.scaleFactor ?: 1f
-                        val elapsed = if (frame < 0) HomeScrollMotion.FRAME_NANOS
-                            else (nextFrame - frame).coerceAtMost(HomeScrollMotion.MAX_FRAME_NANOS)
+                        val elapsed = HomeScrollMotion.frameStep(frame, nextFrame)
                         playTime = if (scale > 0f) playTime + (elapsed / scale).toLong()
                             else animation.durationNanos
                         frame = nextFrame

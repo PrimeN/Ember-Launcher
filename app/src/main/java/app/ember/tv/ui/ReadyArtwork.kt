@@ -23,6 +23,8 @@ import app.ember.tv.data.mediaKey
 import app.ember.tv.data.ApiKeys
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlin.math.roundToInt
 
 data class ReadyArtwork(val meta: Meta?, val drawable: Drawable?,val focus:HeroFocus?=null,val viewport:HeroViewport?=null,val source:String?=null, val requestSize: Pair<Int, Int>? = null, val loadElapsedMs: Long = 0)
@@ -220,10 +222,14 @@ fun PrefetchHeroArtwork(items: List<Meta>, index: Int, enabled: Boolean = true,
     }
 }
 
+// Focused rows can use either slot. Unfocused rows together can occupy only one.
+private val rowArtworkSlots = Semaphore(2)
+private val unfocusedRowArtworkSlots = Semaphore(1)
+
 /** Warm the leading edge of a visible row, including during horizontal movement while focused. */
 @Composable
 fun PrefetchRowArtwork(items: List<Meta>, state: androidx.compose.foundation.lazy.LazyListState, wide: Boolean,
-    width: androidx.compose.ui.unit.Dp, visible: Boolean = true, whileScrolling: Boolean = false) {
+    width: androidx.compose.ui.unit.Dp, visible: Boolean = true, whileScrolling: Boolean = false, focused: Boolean = false) {
     val context = LocalContext.current
     val identity = LocalNavigationFocus.current
     val options = LocalRenderOptions.current
@@ -249,11 +255,14 @@ fun PrefetchRowArtwork(items: List<Meta>, state: androidx.compose.foundation.laz
         val url = rowArtworkUrl(meta, wide, uhd, posters) ?: continue
         val size = rowArtworkSize(widthPx, wide, meta)
         androidx.compose.runtime.key(meta.mediaKey()) {
-            DisposableEffect(context, identity, url, size, software, keyRevision) {
-                val request = context.imageLoader.enqueue(ImageRequest.Builder(context).data(url)
+            LaunchedEffect(context, identity, url, size, software, keyRevision, focused) {
+                val request = ImageRequest.Builder(context).data(url)
                     .size(size.first, size.second).scale(coil.size.Scale.FILL).precision(coil.size.Precision.INEXACT)
-                    .allowHardware(!software).build())
-                onDispose { request.dispose() }
+                    .allowHardware(!software).build()
+                if (focused) rowArtworkSlots.withPermit { context.imageLoader.execute(request) }
+                else unfocusedRowArtworkSlots.withPermit {
+                    rowArtworkSlots.withPermit { context.imageLoader.execute(request) }
+                }
             }
         }
     }

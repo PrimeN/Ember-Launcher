@@ -36,6 +36,7 @@ internal fun ServerOverview(vm:HomeViewModel,onOpen:(Meta)->Unit) {
     val selected=hero.getOrNull(HeroBanner.index(heroIndex,hero.size))
     val backdrop=if(hero.isNotEmpty() && atTop)selected else ambient ?: selected ?: sections.firstOrNull()?.items?.firstOrNull()
     val host=LocalPageBackdrop.current
+    val interactive = LocalSceneInteractive.current
     val browsingLibrary=browsing && vm.serverBrowser.library!=null
     val showBackdrop=!browsingLibrary && LocalFocusBackdrop.current?.tile==null && FocusBackground.idleArtwork(hero.isNotEmpty()&&atTop,vm.look.mediaFocusBackground)
     val selection=if(showBackdrop)PageBackdropSelection(backdrop,if(hero.isNotEmpty()&&atTop)0f else .55f,
@@ -46,7 +47,7 @@ internal fun ServerOverview(vm:HomeViewModel,onOpen:(Meta)->Unit) {
     if(browsingLibrary) {ServerLibraryScreen(vm,onOpen){browsing=false};return}
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val height=HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
-        if(host==null && selection!=null)
+        if(host==null && interactive && selection!=null)
             ModernBackdrop(selection.meta,selection.dim,heightFraction=selection.heightFraction,onPresented={presented=it})
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal=TvTokens.Space.Page.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {

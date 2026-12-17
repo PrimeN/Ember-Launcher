@@ -400,7 +400,7 @@ internal fun ModernHome(
                     is HomeViewModel.HomeBlock.Row -> WidgetActions(vm, b.widget) { if (b.widget?.style == app.ember.tv.data.HomeWidgets.HERO) ModernSection(b.row.displayTitle) {
                         // #161: a banner of its own, with its own artwork; the main hero keeps the page backdrop.
                         WidgetHero(b.key, b.row.items, minOf(heroHeight * .82f, viewHeight * .7f), vm::isSaved, vm::toggleWatchlist, onOpenTitle,
-                            rotating = interactive && LocalSceneInteractive.current, onFocus = { focusTitle(null) })
+                            rotating = interactive && LocalSceneInteractive.current && widgetRotationReady(state, b.key), onFocus = { focusTitle(null) })
                     } else if (b.widget?.style == app.ember.tv.data.HomeWidgets.CAROUSEL) {
                         // #167, #201: the whole page, edge to edge, a title at a time; its name sits on the picture.
                         DisposableEffect(b.key) {
@@ -409,7 +409,7 @@ internal fun ModernHome(
                         val carouselHeight = viewHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp
                         Box(Modifier.homeFocusAnchor()) {
                             WidgetCarousel(b.key, b.row.items, carouselHeight, vm::isSaved, onOpenTitle,
-                                rotating = interactive && LocalSceneInteractive.current,
+                                rotating = interactive && LocalSceneInteractive.current && widgetRotationReady(state, b.key),
                                 onFocus = { focusTitle(null) },
                                 onFocusState = { focused ->
                                     if (focused) focusedCarousel = b.key
@@ -637,6 +637,20 @@ internal fun ModernHero(
     } }
 }
 
+@Composable
+private fun widgetRotationReady(state: LazyListState, key: String): Boolean {
+    val ready by remember(state, key) {
+        derivedStateOf {
+            if (state.isScrollInProgress || MotionActivity.moving) false
+            else {
+                val layout = state.layoutInfo
+                layout.visibleItemsInfo.firstOrNull { it.key == key }?.let { shownFraction(layout, it) >= .5f } == true
+            }
+        }
+    }
+    return ready
+}
+
 // ---------------------------------------------------------------- Cards
 
 /** A row of wide 16:9 cards, or of posters when Settings > Appearance says so. */
@@ -660,7 +674,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
             prefetchStrategy = remember(across) { androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = across) })
         val w = baseWidth
         var rowFocused by remember { mutableStateOf(false) }
-        PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible, whileScrolling = homeScroll && rowFocused)
+        PrefetchRowArtwork(uniqueItems, rowState, wide, w, prefetchVisible, focused = rowFocused, whileScrolling = homeScroll && rowFocused)
         // Remove from Continue Watching (or marking it watched) hands focus to the next card (#130).
         val seeAllKey = "seeall"
         val rememberSeeAll = homeScroll && onSeeAll != null

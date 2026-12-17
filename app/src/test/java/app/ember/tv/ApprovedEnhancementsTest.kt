@@ -23,6 +23,23 @@ class ApprovedEnhancementsTest {
         repeat(10){assertFalse(e.add(10))}
         repeat(10){assertFalse(e.add(30))}
     }
+    @Test fun frameEvidenceUsesEachFramesDeadline() {
+        val evidence = FrameBudgetEvidence(16_666_667L, window = 2)
+        repeat(4) { assertFalse(evidence.add(40_000_000L, 33_333_333L)) }
+        repeat(3) { assertFalse(evidence.add(40_000_000L, 16_666_667L)) }
+        assertTrue(evidence.add(40_000_000L, 16_666_667L))
+    }
+    @Test fun homeScrollClockUsesDisplayIntervalsAndBoundsLongStalls() {
+        assertEquals(0L, HomeScrollMotion.frameStep(-1L, 100_000_000L))
+        assertEquals(33_333_333L, HomeScrollMotion.frameStep(100_000_000L, 133_333_333L))
+        assertEquals(8_333_333L, HomeScrollMotion.frameStep(100_000_000L, 108_333_333L))
+        assertEquals(50_000_000L, HomeScrollMotion.frameStep(100_000_000L, 300_000_000L))
+    }
+    @Test fun homeScrollRetargetUsesTheRemainingDistance() {
+        assertEquals(100, HomeScrollMotion.retargetDuration(50f, 200f, 400, 340))
+        assertEquals(80, HomeScrollMotion.retargetDuration(-5f, 200f, 400, 340))
+        assertEquals(450, HomeScrollMotion.retargetDuration(400f, 200f, 400, 450))
+    }
     @Test fun observedSlowAutoKeepsHighImageQualityAndDimensions() {
         val options=deviceRenderOptions("dense",true,"high","auto",false,512,big,observedSlow=true)
         assertEquals("high",options.quality);assertEquals(1920,options.heroMaxWidth)

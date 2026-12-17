@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
  */
 internal object ScrollTiming {
     private const val RECORD_MS = 60_000L
-    private const val SLOW_NS = 20_000_000L
     private const val MAX_LINES = 400
 
     val lines = mutableStateListOf<String>()
@@ -32,10 +31,13 @@ internal object ScrollTiming {
     private class Recording(val generation: Long, val window: Window) {
         val startedAt = SystemClock.elapsedRealtime()
         val deadline = Runnable { if (current === this) stop() }
-        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> frame(this, metrics) }
+        val display = window.decorView.display
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, dropped -> frame(this, metrics, dropped) }
         @Volatile var messageStart = 0L
         val samples = java.util.concurrent.ConcurrentHashMap<String, Int>()
         @Volatile var frames = 0
+        @Volatile var missedFrames = 0
+        @Volatile var droppedReports = 0
         @Volatile var renderSum = 0L
         @Volatile var gpuSum = 0L
         @Volatile var mainSum = 0L
@@ -95,7 +97,7 @@ internal object ScrollTiming {
         main.looper.setMessageLogging(printer)
         main.postDelayed(session.deadline, RECORD_MS)
         watchdog.post(session.sampler)
-        add(session, "Recording for ${RECORD_MS / 1000} s. Frames slower than ${SLOW_NS / 1_000_000} ms are listed.")
+        add(session, "Recording for ${RECORD_MS / 1000} s. Frames that miss their deadlines are listed.")
     }
 
     fun stop(activity: Activity) {
@@ -111,8 +113,10 @@ internal object ScrollTiming {
         runCatching { session.window.removeOnFrameMetricsAvailableListener(session.listener) }
         main.looper.setMessageLogging(null)
         val frames = session.frames
-        if (frames > 0) add(session, "Summary: $frames frames. Average per frame: main thread ${session.mainSum / frames} ms, " +
-            "render ${session.renderSum / frames} ms, graphics chip ${session.gpuSum / frames} ms. Below 16 ms each keeps 60 fps.")
+        if (frames > 0) add(session, "Summary: ${session.missedFrames} deadline misses in $frames recorded frames. " +
+            "Average per frame: main thread ${session.mainSum / frames} ms, render ${session.renderSum / frames} ms, " +
+            "graphics chip ${session.gpuSum / frames} ms.")
+        if (session.droppedReports > 0) add(session, "Missing frame reports: ${session.droppedReports}.")
         add(session, "Stopped.")
     }
 
@@ -122,18 +126,22 @@ internal object ScrollTiming {
         if (session.expired()) main.post(session.deadline) else add(session, text)
     }
 
-    private fun frame(session: Recording, m: FrameMetrics) {
+    private fun frame(session: Recording, m: FrameMetrics, dropped: Int) {
         if (current !== session) return
         if (session.expired()) { main.post(session.deadline); return }
+        session.droppedReports += dropped
         val total = m.getMetric(FrameMetrics.TOTAL_DURATION)
+        if (total <= 0) return
+        val deadline = frameDeadlineNanos(m, session.display)
         fun ms(id: Int) = m.getMetric(id) / 1_000_000
         session.frames++
         session.mainSum += ms(FrameMetrics.ANIMATION_DURATION) + ms(FrameMetrics.LAYOUT_MEASURE_DURATION) + ms(FrameMetrics.DRAW_DURATION)
         session.renderSum += ms(FrameMetrics.COMMAND_ISSUE_DURATION) + ms(FrameMetrics.SWAP_BUFFERS_DURATION)
         if (android.os.Build.VERSION.SDK_INT >= 31) session.gpuSum += ms(FrameMetrics.GPU_DURATION)
-        if (total < SLOW_NS) return
+        if (total <= deadline) return
+        session.missedFrames++
         val gpu = if (android.os.Build.VERSION.SDK_INT >= 31) " gpu ${ms(FrameMetrics.GPU_DURATION)}" else ""
-        add(session, "slow frame ${total / 1_000_000} ms: waited ${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)}, " +
+        add(session, "slow frame ${total / 1_000_000} ms (deadline ${deadline / 1_000_000.0} ms): waited ${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)}, " +
             "input ${ms(FrameMetrics.INPUT_HANDLING_DURATION)}, compose/animation ${ms(FrameMetrics.ANIMATION_DURATION)}, " +
             "layout ${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)}, draw ${ms(FrameMetrics.DRAW_DURATION)}, " +
             "sync ${ms(FrameMetrics.SYNC_DURATION)}, render ${ms(FrameMetrics.COMMAND_ISSUE_DURATION) + ms(FrameMetrics.SWAP_BUFFERS_DURATION)}$gpu")

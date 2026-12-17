@@ -12,9 +12,9 @@ object EffectPresets {
 /** Two sustained slow windows are required; transient startup/one-off frames do not retune Auto. */
 internal class FrameBudgetEvidence(private val budgetNanos:Long,private val window:Int=120) {
     private var count=0;private var slow=0;private var slowWindows=0
-    fun add(duration:Long):Boolean {
+    fun add(duration:Long, deadlineNanos:Long=budgetNanos):Boolean {
         if(duration<=0 || duration>1_000_000_000L)return false
-        count++;if(duration>budgetNanos.coerceAtLeast(1)*2)slow++
+        count++;if(duration>deadlineNanos.coerceAtLeast(1)*2)slow++
         if(count<window.coerceAtLeast(1))return false
         slowWindows=if(slow.toDouble()/count>=.2)slowWindows+1 else 0
         count=0;slow=0
