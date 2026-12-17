@@ -218,7 +218,9 @@ class FocusArtworkUiTest {
         // The ring lands bright and eases to a tenth over 1.6 s.
         compose.mainClock.advanceTimeBy(1_500)
         val dim = areaPixels()
-        assertTrue("ring ${ring(bright)} then ${ring(dim)}; edge ${topEdge(cardPixels())}; area ${bright.width}x${bright.height}; column ${(0 until bright.height).joinToString { bright[bright.width / 2, it].red.toString().take(4) }}", ring(bright).red - ring(dim).red > .1f)
+        // Compare the whole colour: the ring is reddish, so red alone barely changes against the light page.
+        fun distance(a: Color, b: Color) = kotlin.math.abs(a.red - b.red) + kotlin.math.abs(a.green - b.green) + kotlin.math.abs(a.blue - b.blue)
+        assertTrue("ring ${ring(bright)} then ${ring(dim)}", distance(ring(bright), ring(dim)) > .2f)
         assertEquals(Color.Black, center(cardPixels()))
 
         compose.runOnIdle { reduced = true }
