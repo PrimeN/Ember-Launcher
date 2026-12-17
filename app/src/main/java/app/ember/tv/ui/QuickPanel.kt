@@ -120,9 +120,9 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                         Modifier
                             // Full height against the right edge, like the TV's own settings panel.
                             .align(Alignment.CenterEnd)
-                            // #863: a narrower card that floats clear of the screen's edges.
+                            // #863: the panel floats clear of the screen's edges; #869: wide enough for two columns of tiles.
                             .padding(horizontal=24.dp,vertical=16.dp)
-                            .width(MenuSizing.quickPanelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
+                            .width(MenuSizing.panelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
                             .fillMaxHeight()
                             // #859: Android 13+ moves a picture-in-picture video out of the panel's way.
                             .preferKeepClear()

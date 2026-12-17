@@ -24,8 +24,6 @@ internal object MenuSizing {
         val slots = profileCount.coerceIn(1, 2) + 1
         return 48.dp * slots + 6.dp * (slots - 1) + 8.dp
     }
-    /** #863: the quick panel, 272 dp wide (more for large text). */
-    fun quickPanelWidth(available: Dp, fontScale: Float): Dp = minOf(available, if (fontScale > 1.2f) 320.dp else 272.dp)
     fun panelWidth(available: Dp, fontScale: Float): Dp = minOf(available, if (fontScale > 1.2f) 440.dp else 384.dp)
     fun profileWidth(available: Dp, fontScale: Float): Dp = minOf(available, if (fontScale > 1.2f) 328.dp else 288.dp)
     /** The profile menu as wide as its content needs, no narrower than 200 dp and no wider than [profileWidth]. */
