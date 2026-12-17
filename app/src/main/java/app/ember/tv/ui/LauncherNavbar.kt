@@ -1,5 +1,8 @@
 package app.ember.tv.ui
 
+import androidx.compose.runtime.getValue
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -48,8 +51,12 @@ internal val LocalSideNavigation = androidx.compose.runtime.staticCompositionLoc
 @Composable
 internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,tabs:List<String>,current:String,
     weather:String?,profile:Profile,onTab:(String)->Unit,onProfile:()->Unit,modifier:Modifier=Modifier,
+    /** #873: the top bar slides up out of view (Home scrolled down, focus on the page). */
+    hidden:Boolean=false,
     content:@Composable (Boolean)->Unit) {
     val chosen=NavbarStyles.normalize(style)
+    val shown by androidx.compose.animation.core.animateFloatAsState(if(hidden)0f else 1f,
+        androidx.compose.animation.core.tween(PolishMotion.duration(TvTokens.Motion.EdgePanel,LocalRenderOptions.current,LocalReduceMotion.current),easing=SoftEase),label="navbarShown")
     val enabled=NavbarStyles.available(launcher) && current!=NavTabs.SETTINGS
     val side=NavbarStyles.side(chosen,launcher,current)
     val owner=LocalNavigationFocus.current
@@ -96,7 +103,12 @@ internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,ta
         val panelHeight=(maxHeight-76.dp).coerceAtLeast(100.dp)
         val panelWidth=minOf(240.dp*LocalDensity.current.fontScale.coerceIn(1f,1.5f),maxWidth-32.dp)
         Column(Modifier.fillMaxSize().padding(start=if(side)SidebarRailWidth else 0.dp)) {
-            if(enabled && !side) NavbarScope(chosen) {
+            if(enabled && !side) Box(Modifier.fillMaxWidth().layout { measurable,constraints ->
+                // #873: the bar slides up by its own height and the page below takes the room.
+                val placeable=measurable.measure(constraints)
+                val height=(placeable.height*shown).roundToInt()
+                layout(placeable.width,height) {placeable.placeRelative(0,height-placeable.height)}
+            }.graphicsLayer {alpha=shown}) { NavbarScope(chosen) {
                 when(chosen) {
                     NavbarStyles.EMBER -> ModernTopBar(tabs,current,onTab,weather,profile,onProfile=onProfile)
                     NavbarStyles.CINEMA -> CinemaNavbar(tabs,current,onTab,weather,profile,onProfile)
@@ -113,7 +125,7 @@ internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,ta
                         NavbarStatus(weather)
                     }
                 }
-            }
+            } }
             Box(Modifier.weight(1f).fillMaxWidth().testTag("navbar_content")) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideNavigation provides side) {content(side)}
             }

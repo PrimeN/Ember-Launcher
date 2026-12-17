@@ -379,6 +379,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (openVoiceSearch(intent)) return
+        // #873: Home pressed while Home is already in front goes back to its top.
+        if (tab == NavTabs.HOME && vm.details == null && vm.collections.open == null &&
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) vm.homeToTop++
         tab = NavTabs.HOME
         vm.closeDetails() // Home from a title screen goes all the way back to Home
         // ...and from a collection folder or any panel over the page.
