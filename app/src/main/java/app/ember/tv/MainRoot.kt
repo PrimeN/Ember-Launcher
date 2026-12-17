@@ -609,6 +609,7 @@ private fun RootContent(
             navigation.focused(NavTabs.HOME, app.ember.tv.ui.HERO_ENTRY)
             runCatching { navigation.content(NavTabs.HOME).requestFocus() }
         }
+        androidx.compose.runtime.SideEffect { app.ember.tv.ui.NotificationDot.on = vm.launcherExtras.options.notifications && !vm.profiles.profile.kids }
         app.ember.tv.ui.LauncherNavbarFrame(vm.look.navbarStyle,vm.look.uiStyle,vm.look.menuPosition,tabs,current,
             vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true},hidden=barHidden) { side ->
             Box(Modifier.fillMaxSize().pageEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {

@@ -56,3 +56,17 @@ internal object NotificationFeed {
 
     const val MAX=12
 }
+
+/**
+ * #876: when quick settings last showed the notifications, so the navbar can mark newer ones with a dot.
+ * Only a time is kept, never the notifications themselves.
+ */
+internal object NotificationsSeen {
+    private const val PREFS = "notifications_seen"
+    val revision = kotlinx.coroutines.flow.MutableStateFlow(0)
+    fun at(context: android.content.Context): Long = context.getSharedPreferences(PREFS, 0).getLong("at", 0L)
+    fun mark(context: android.content.Context, now: Long = System.currentTimeMillis()) {
+        context.getSharedPreferences(PREFS, 0).edit().putLong("at", now).apply(); revision.value++
+    }
+    fun unread(items: List<TvNotification>, seenAt: Long): Boolean = items.any { it.postedAt > seenAt }
+}

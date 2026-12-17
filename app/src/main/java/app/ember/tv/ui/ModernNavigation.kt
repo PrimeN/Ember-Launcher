@@ -76,6 +76,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
@@ -250,7 +251,12 @@ fun ModernTopBar(
                 Row(capsule.padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     NavigationAction(stringResource(R.string.ui_screensaver_now), Icons.Outlined.IcScreensaver) { onTab(NavTabs.SCREENSAVER) }
-                    NavigationAction(stringResource(R.string.ui_quick_settings), Icons.Outlined.IcSettings) { onTab(NavTabs.QUICK) }
+                    // #876: a dot while there are notifications newer than the last look at quick settings.
+                    Box {
+                        NavigationAction(stringResource(R.string.ui_quick_settings), Icons.Outlined.IcSettings) { onTab(NavTabs.QUICK) }
+                        if (rememberUnreadNotifications()) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(8.dp)
+                            .background(LiveRed, androidx.compose.foundation.shape.CircleShape))
+                    }
                 }
                 }
             }
@@ -414,4 +420,19 @@ fun NavGlyph(id: String, color: Color, size: Dp = 20.dp) {
         },
         color, size,
     )
+}
+
+/** #876: whether notifications are on for this profile (set by the page). */
+internal object NotificationDot { var on by mutableStateOf(false) }
+
+@Composable
+internal fun rememberUnreadNotifications(): Boolean {
+    if (!NotificationDot.on) return false
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val feed by app.ember.tv.home.NotificationFeed.changes.collectAsState()
+    val seen by app.ember.tv.home.NotificationsSeen.revision.collectAsState()
+    return remember(feed, seen) {
+        app.ember.tv.home.PlaybackAccess.granted(context) &&
+            app.ember.tv.home.NotificationsSeen.unread(app.ember.tv.home.NotificationFeed.current(context.packageName), app.ember.tv.home.NotificationsSeen.at(context))
+    }
 }

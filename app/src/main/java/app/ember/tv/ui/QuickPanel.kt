@@ -103,6 +103,8 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
     var audioPicker by remember { mutableStateOf(false) }
     var bell by remember { mutableStateOf(false) }
     val info = snapshot?.info ?: QuickActions.Info("—", "", false, "Loading…", "Display", "Audio", emptyList())
+    // #876: opening the panel shows the notifications, so the navbar's dot clears.
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.ember.tv.home.NotificationsSeen.mark(context) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompactPanelContent {
             val duration = PolishMotion.duration(TvTokens.Motion.EdgePanel, LocalRenderOptions.current, LocalReduceMotion.current)
