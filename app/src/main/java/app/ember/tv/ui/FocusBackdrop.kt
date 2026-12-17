@@ -228,9 +228,13 @@ private object FocusColors {
         reveal.snapTo(0f)
         try { reveal.animateTo(1f, tween(millis)) } finally { if (reveal.value >= 1f) { under = shown; blending = false } }
     }
-    Box(Modifier.fillMaxSize().background(base)) {
-        if (blending) BackdropGlow(under, base, Modifier)
-        BackdropGlow(shown, base, Modifier.graphicsLayer {
+    // #871: on a theme-background page the focused tile's colour washes over the theme's glows instead of
+    // covering them; artwork still takes the whole page.
+    val over = glow && mode != FocusBackground.ARTWORK
+    val edge = if (over) base.copy(alpha = 0f) else base
+    Box(Modifier.fillMaxSize().then(if (over) Modifier else Modifier.background(base))) {
+        if (blending) BackdropGlow(under, edge, Modifier)
+        BackdropGlow(shown, edge, Modifier.graphicsLayer {
             alpha = reveal.value
             val settle = 1f + SETTLE_SCALE * (1f - reveal.value)
             scaleX = settle; scaleY = settle
