@@ -20,6 +20,7 @@ internal object SettingsOptionSeed {
         E(SettingsTab.FEATURES, "Off unless you set them up", "Off unless you set them up", "Off unless you set them up"),
         E(SettingsTab.FEATURES, "setup-checklist", "Setup checklist", "Setup checklist"),
         E(SettingsTab.TOP_MENU, "navbar-tabs", "Navbar tabs", "Navbar tabs"),
+        E(SettingsTab.TOP_MENU, "remote-battery", "Remote battery", "Remote battery"),
         E(SettingsTab.DISCOVER, "Discover sections", "Discover sections", "Discover sections"),
         E(SettingsTab.DISCOVER, "spark", "Spark", "Spark"),
         E(SettingsTab.DISCOVER, "spark", "Spark", "Keep everything"),

@@ -259,6 +259,12 @@ fun ModernTopBar(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     EmberLogo(height = if (compact) 22.dp else 26.dp, tint = Fg)
                     Text(time, fontSize = if (compact) 14.sp else 16.sp, color = Fg, maxLines = 1, softWrap = false, style = OverArt)
+                    // #875: the remote's battery, after a thin divider, when a connected remote reports one.
+                    val battery = rememberRemoteBattery()
+                    if (battery != null) {
+                        Box(Modifier.width(2.dp).height(12.dp).background(Fg.copy(alpha = .35f), RoundedCornerShape(1.dp)))
+                        RemoteBatteryStatus(battery, Fg)
+                    }
                 }
                 weather?.takeIf { it.isNotBlank() }?.let {
                     Text(it, fontSize = 12.sp, color = Fg.copy(alpha = .85f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = OverArt)

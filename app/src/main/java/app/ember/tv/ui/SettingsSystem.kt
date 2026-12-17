@@ -337,6 +337,15 @@ internal fun TopMenuSection(vm: HomeViewModel) {
             Chip(stringResource(R.string.ui_reset_to_default)) { vm.resetTabs() }
         }
     }
+    // #875: Android 12 and later ask before Ember may see the paired remote's battery level.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var needsBluetooth by remember { mutableStateOf(app.ember.tv.data.RemoteBattery.needsPermission(context)) }
+    val askBluetooth = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { needsBluetooth = app.ember.tv.data.RemoteBattery.needsPermission(context) }
+    Section("Remote battery", "The connected remote's battery level, next to the clock in the top bar.", id = "remote-battery") {
+        if (needsBluetooth) Chip("Allow access to the paired remote") { askBluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
+        else Text("Shown when the connected remote reports its level.", color = Mute, fontSize = 13.sp)
+    }
 }
 
 /** Region and explanation for Where to watch; the service rows follow it in the list. */
