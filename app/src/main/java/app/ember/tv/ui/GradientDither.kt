@@ -9,7 +9,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
@@ -38,39 +40,27 @@ internal object GradientDither {
 internal fun Modifier.gradientDither(): Modifier = drawWithContent { drawContent(); drawRect(GradientDither.brush) }
 
 /**
- * #844: a row fades out over its last [fraction] of width, as Google TV's rows do, so it reads as
- * going on past the screen. Only the thin strip at the trailing edge is drawn through a layer; the
- * rest of the row draws as before, so this costs a sliver, not a full-row layer.
+ * #844: a row fades out over its last [fraction] of width, so it reads as going on past the screen.
+ * #862: the row draws into its own cached layer, faded once. A page scrolling up or down then only
+ * moves the finished picture; it is redrawn only when the row itself changes. (Fading a strip on
+ * every frame made the media page stutter.)
  */
 /** The share of a row's width its trailing edge fades over. */
 internal const val EDGE_FADE_FRACTION = .05f
 
-internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, more: () -> Boolean = { true }): Modifier = drawWithCache {
-    val rtl = layoutDirection == LayoutDirection.Rtl
-    val strip = size.width * fraction
-    // Focused cards scale up past the row's height; keep their tops and bottoms inside the strip.
-    val reach = 48.dp.toPx()
-    val start = if (rtl) 0f else size.width - strip
-    val end = start + strip
-    val fade = Brush.horizontalGradient(
-        if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
-        startX = start, endX = end,
-    )
-    val layer = Paint()
-    val bounds = Rect(start, -reach, end, size.height + reach)
-    val far = size.width * 4f + reach
-    onDrawWithContent {
-        // #854: a row that ends on screen is not faded.
-        if (strip < 1f || !more()) { drawContent(); return@onDrawWithContent }
-        // Everything but the strip, as usual.
-        if (rtl) clipRect(left = end, top = -far, right = far, bottom = far) { this@onDrawWithContent.drawContent() }
-        else clipRect(left = -far, top = -far, right = start, bottom = far) { this@onDrawWithContent.drawContent() }
-        // The strip, faded to nothing at the edge.
-        drawIntoCanvas { canvas ->
-            canvas.saveLayer(bounds, layer)
-            clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) { this@onDrawWithContent.drawContent() }
-            drawRect(fade, topLeft = Offset(start, bounds.top), size = Size(strip, bounds.height), blendMode = BlendMode.DstIn)
-            canvas.restore()
+internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, more: () -> Boolean = { true }): Modifier =
+    graphicsLayer { compositingStrategy = if (more()) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+        .drawWithCache {
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            val strip = size.width * fraction
+            val start = if (rtl) 0f else size.width - strip
+            val fade = Brush.horizontalGradient(
+                if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
+                startX = start, endX = start + strip,
+            )
+            onDrawWithContent {
+                drawContent()
+                // #854: a row that ends on screen is not faded.
+                if (strip >= 1f && more()) drawRect(fade, topLeft = Offset(start, 0f), size = Size(strip, size.height), blendMode = BlendMode.DstIn)
+            }
         }
-    }
-}

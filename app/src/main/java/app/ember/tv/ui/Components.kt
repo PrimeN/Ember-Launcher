@@ -190,9 +190,6 @@ fun Focusable(
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=appTint.copy(alpha=.55f),elevation=TILE_GLOW_ELEVATION))
         } else if(card && outline && motion && titleTint!=null) {
             ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=titleTint.copy(alpha=.16f),elevation=3.dp))
-        } else if(card) {
-            // #843: Google TV's flat look: a focused card lifts on a small 2dp shadow, not a wide glow.
-            ClickableSurfaceDefaults.glow(focusedGlow=androidx.tv.material3.Glow(elevationColor=Color.Black.copy(alpha=.45f),elevation=FLAT_FOCUS_ELEVATION))
         } else ClickableSurfaceDefaults.glow(),
     ) {
         // #759: the glint, when one is chosen, over the focused item only.
@@ -459,8 +456,6 @@ fun SeeAllCard(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.u
 /** How far an app's glow reaches; app rows keep this much room above and below so it isn't cut off. */
 internal val TILE_GLOW_ELEVATION = 24.dp
 
-/** #843: a focused card's own shadow, as Google TV's 2dp elevation. */
-internal val FLAT_FOCUS_ELEVATION = 2.dp
 
 /** A row's or grid's room above and below its cards: enough for Tile glow when it is on. */
 @Composable internal fun glowRoom(default: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
