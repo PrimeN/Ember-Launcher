@@ -199,7 +199,7 @@ fun Focusable(
         val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }
         Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) {
             // #851: card pictures decode at their focused size.
-            if (card) androidx.compose.runtime.CompositionLocalProvider(LocalArtworkZoom provides cardScale, content = content) else content()
+            if (card) androidx.compose.runtime.CompositionLocalProvider(LocalArtworkZoom provides cardScale) { content() } else content()
         }
         if (pulseOutline) {
             // The overlay inherits the Surface's focus and press scale and takes no layout space.
