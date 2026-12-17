@@ -159,8 +159,10 @@ internal object StartupHeroFocus {
 /** Gives [target] focus once, on first load, when nothing has been pressed yet (#100). */
 internal suspend fun claimStartupFocus(target: androidx.compose.ui.focus.FocusRequester): Boolean {
     // #877: keep trying while the window is open; the hero's button can take a while to be placed and focusable.
+    var tries = 0
     while (StartupHeroFocus.waiting()) {
-        withFrameNanos { }
+        // The first half second frame by frame, then every 100 ms, so the wait doesn't keep the screen redrawing.
+        if (tries++ < 30) withFrameNanos { } else kotlinx.coroutines.delay(100)
         if (!StartupHeroFocus.waiting()) return false
         if (runCatching { target.requestFocus() }.getOrDefault(false)) { StartupHeroFocus.claimed(); return true }
     }
