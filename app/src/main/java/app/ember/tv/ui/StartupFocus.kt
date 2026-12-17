@@ -139,7 +139,8 @@ internal fun returnsToNavigation(direction:FocusDirection,side:Boolean,rtl:Boole
  * pressed since Ember started (then your own focus stays where you put it).
  */
 internal object StartupHeroFocus {
-    const val WINDOW_MS = 8_000L
+    /** #877: a slow first load (catalogs, then the hero's artwork) can take well over eight seconds on a TV. */
+    const val WINDOW_MS = 20_000L
     @Volatile private var startedAt = 0L
     @Volatile private var acted = false
     @Volatile private var claimed = false
@@ -157,7 +158,8 @@ internal object StartupHeroFocus {
 
 /** Gives [target] focus once, on first load, when nothing has been pressed yet (#100). */
 internal suspend fun claimStartupFocus(target: androidx.compose.ui.focus.FocusRequester): Boolean {
-    for (frame in 0 until 30) {
+    // #877: keep trying while the window is open; the hero's button can take a while to be placed and focusable.
+    while (StartupHeroFocus.waiting()) {
         withFrameNanos { }
         if (!StartupHeroFocus.waiting()) return false
         if (runCatching { target.requestFocus() }.getOrDefault(false)) { StartupHeroFocus.claimed(); return true }
