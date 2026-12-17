@@ -227,7 +227,7 @@ private fun LiveChannelPreview(channel: Channel?, muted: Boolean, modifier: Modi
         update = { it.player = instance }, onRelease = { it.player = null }) }
 }
 
-/** Only while Ember is on screen and focused, so the full player never shares the decoder with the preview. */
+/** Only while the Live page shows and Ember is on screen and focused, so the full player never shares the decoder with the preview. */
 @Composable
 private fun livePreviewActive(): Boolean {
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -237,7 +237,8 @@ private fun livePreviewActive(): Boolean {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    return resumed && !RuntimeBudgets.pressured && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+    // #896: and only while the Live page is the one showing, not kept ready behind another tab.
+    return resumed && !RuntimeBudgets.pressured && LocalSceneInteractive.current && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
 }
 
 /** #715: channels previewed lately start without the full settle wait. */
