@@ -332,7 +332,7 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
     }
         "artwork" -> Section(SettingDefinitions.artwork.title, stringResource(R.string.st_navigation_dock_menus_and_media_buttons), id = "artwork") {
         ToggleRow(stringResource(R.string.st_glass), null, vm.look.navigationGlass) { vm.look.updateNavigationGlass(!vm.look.navigationGlass) }
-        // Google TV works with Glass on or off; the see-through styles turn it on (#147).
+        // Solid works with Glass on or off; the see-through styles turn it on (#147).
         // #223: the same panel over a colourful page in each glass style.
         PictureChoice("glass",app.ember.tv.data.GlassStyle.choices,app.ember.tv.data.GlassStyle.normalize(vm.look.navigationGlassMethod)) {value->
             vm.look.updateNavigationGlassMethod(value)
@@ -358,7 +358,7 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
 
 @Composable
 private fun glassModeLabel(options:RenderOptions):String = when(GlassPolicy.mode(options,android.os.Build.VERSION.SDK_INT,pressured=RuntimeBudgets.pressured)) {
-    GlassMode.TINT->if(options.solidSurfaces)"solid surfaces, like Google TV" else "tint and highlights"
+    GlassMode.TINT->if(options.solidSurfaces)"solid surfaces" else "tint and highlights"
     GlassMode.FROSTED->"cached frosted glass"
     GlassMode.LIQUID->"refractive glass"
 }

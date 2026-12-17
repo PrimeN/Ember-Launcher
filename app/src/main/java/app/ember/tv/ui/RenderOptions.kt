@@ -25,7 +25,7 @@ data class RenderOptions(val density: String = "standard", val glass: Boolean = 
         quality == "high" -> GLASS_LIVE
         else -> GLASS_CACHED
     }
-    /** Surfaces drawn solid, like stock Google TV (#147). */
+    /** Surfaces drawn solid (#147). */
     val solidSurfaces get() = glassMethod == app.ember.tv.data.GlassStyle.SOLID
     val expandHeroOnFocus get() = !lowPower
     val progressiveHero get() = custom?.progressiveArtwork ?: (!lowPower && quality != "economy")

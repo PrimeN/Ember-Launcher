@@ -195,7 +195,7 @@ internal object ThemeLadders {
 }
 
 /**
- * #847: the black behind text on artwork comes in Google TV's three fixed strengths, so text reads
+ * #847: the black behind text on artwork comes in three fixed strengths, so text reads
  * the same on the hero, title pages, cards and panels.
  */
 internal object Scrims {

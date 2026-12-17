@@ -61,7 +61,7 @@ class EmberApp : Application(), coil.ImageLoaderFactory {
     }
 
     /**
-     * Images use the shared network stack, in full colour as on Google TV (#850): 16-bit colour
+     * Images use the shared network stack, in full colour (#850): 16-bit colour
      * (RGB 565) made skies, skin and dark scenes blotchy. Only low-memory TVs keep the half-size form.
      */
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)

@@ -673,7 +673,7 @@ internal fun PosterRibbons(meta: Meta, modifier: Modifier = Modifier) {
     val (sash, tags) = rememberRibbons(meta) ?: return
     sash?.let { PosterRibbon(it, modifier) }
     if (tags.isEmpty()) return
-    // #856: as on Google TV, the tags are drawn in the card's own drawing pass: one node per card instead
+    // #856: the tags are drawn in the card's own drawing pass: one node per card instead
     // of a measured box, a column and a row, bar and text per tag.
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val edges = tags.map { (kind, _) -> if (kind == app.ember.tv.data.PosterRibbons.Kind.NEW) TextBadgeColors.New.second else ribbonEdge(kind) }

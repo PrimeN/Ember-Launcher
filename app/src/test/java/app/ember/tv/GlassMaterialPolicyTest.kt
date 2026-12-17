@@ -83,8 +83,8 @@ class GlassMaterialPolicyTest {
     }
 
     @Test fun googleTvStyleIsSolidAndCheapest() {
-        // #147: stock Google TV surfaces: opaque, no sample, highlight or edge.
-        assertTrue(GlassStyle.choices.any { it.first == GlassStyle.SOLID && it.second == "Google TV" })
+        // #147: stock solid surfaces: opaque, no sample, highlight or edge.
+        assertTrue(GlassStyle.choices.any { it.first == GlassStyle.SOLID && it.second == "Solid" })
         assertEquals(GlassStyle.SOLID, GlassStyle.normalize("solid"))
         for (glass in listOf(true, false)) {
             val options = RenderOptions(glass = glass, quality = "high", glassMethod = GlassStyle.SOLID)

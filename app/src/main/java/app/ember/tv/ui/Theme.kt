@@ -14,7 +14,7 @@ import androidx.tv.material3.MaterialTheme
 
 /**
  * Colour themes (Settings > Appearance). Ember is the logo's orange (the default); Charcoal uses
- * neutral charcoal and cool grey surfaces; Android TV follows Google TV's own system colours and
+ * neutral charcoal and cool grey surfaces; Android TV follows the TV system's own colours and
  * reuses the blue branding. Stored by position, so new ones go at the end. Renamed in #148 (were
  * Shadow Ember, Blue ember, Green flame, Rose ember, Modern Ember and Cinema red).
  */
@@ -157,7 +157,7 @@ val WashHi: Color
     get() = if(isEmberX)EmberXColors.Selected else LocalArtworkAccent.current?.copy(alpha = if (dayHere) 0.24f else 0.34f)
         ?: ladderHere.washBase(Ui.strong).copy(alpha = if (dayHere) ThemeLadders.PRESSED else ThemeLadders.CHOSEN)
 
-/** #697: the accent as a colour to draw with (WashHi without its transparency): Google blue in the Android TV look. */
+/** #697: the accent as a colour to draw with (WashHi without its transparency): the blue of the Android TV look. */
 val AccentInk: Color
     @Composable @ReadOnlyComposable
     get() = LocalArtworkAccent.current ?: if(isEmberX)EmberXColors.Accent

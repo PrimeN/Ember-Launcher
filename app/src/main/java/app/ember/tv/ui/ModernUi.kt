@@ -620,7 +620,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         val uniqueItems = remember(items) { items.distinctBy { it.mediaKey() } }
         val baseWidth = CardSizes.width(maxWidth, if(isEmberX && !wide)EmberXLayout.posterCount(maxWidth.value,androidx.compose.ui.platform.LocalDensity.current.fontScale) else LocalRenderOptions.current.count(wide), gap, 4.dp)
         // #852: when Home builds this row ahead of a move down, it prepares every card that will show,
-        // not Compose's default of two, as Google TV fills its next row before focus arrives.
+        // not Compose's default of two, so the next row is filled before focus arrives.
         val across = kotlin.math.ceil(LocalRenderOptions.current.count(wide)).toInt() + 1
         @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
         val rowState=androidx.compose.foundation.lazy.rememberLazyListState(
@@ -676,7 +676,7 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
                 if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up ||
                     requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Down) {
                     val key = selected
-                    // #853: as on Google TV, focus coming from the row above or below lands only on a card
+                    // #853: focus coming from the row above or below lands only on a card
                     // that is wholly on screen, never on one cut off (and faded) at the edge.
                     val layout = rowState.layoutInfo
                     val remembered = layout.visibleItemsInfo.firstOrNull { it.key == key }

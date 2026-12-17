@@ -31,7 +31,7 @@ internal val HomeFocusScrollHandled = object : BringIntoViewSpec {
 }
 
 internal object HomeScrollMotion {
-    // Google TV's Home: a fifth-power ease-out whose length grows with the distance, (distance / screen + 1) x base,
+    // A fifth-power ease-out whose length grows with the distance, (distance / screen + 1) x base,
     // capped at two seconds. The bases are set to the glide measured on its Home: about 450 ms for one row.
     const val VERTICAL_BASE_MS = 340
     const val HORIZONTAL_BASE_MS = 250
@@ -69,7 +69,7 @@ private data class HomeFocusScrollElement(
 }
 
 /**
- * #860: whether Home's rows are gliding. As on Google TV, work that only decorates the page (the
+ * #860: whether Home's rows are gliding. Work that only decorates the page (the
  * backdrop's colour or artwork) waits for the move to finish instead of running on its frames.
  */
 internal object MotionActivity {

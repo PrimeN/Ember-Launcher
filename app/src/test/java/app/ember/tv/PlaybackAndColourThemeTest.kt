@@ -164,7 +164,7 @@ class PlaybackAndColourThemeTest {
         return floatArrayOf((h+360f)%360f,if(max==0f)0f else d/max,max)
     }
 
-    @Test fun androidTvFollowsGoogleTvsSystemColours() {
+    @Test fun androidTvFollowsTheSystemColours() {
         // #802: Home and Dashboard use separate colors from the launcher resources.
         val c=emberColorScheme(ColorThemes.MODERN_EMBER,day=false,oled=false)
         assertEquals(Color(0xFF0E0E0F),c.background)
@@ -196,9 +196,9 @@ class PlaybackAndColourThemeTest {
         assertTrue("focus pill is near white",ModernEmberColors.Focus.luminance()>.75f)
         assertTrue(contrast(ModernEmberColors.OnFocus,ModernEmberColors.Focus)>=7.0)
         val blue=hsv(ModernEmberColors.Blue)
-        assertTrue("selection is Google blue: ${blue[0]}",blue[0] in 212f..228f)
+        assertTrue("selection is blue: ${blue[0]}",blue[0] in 212f..228f)
         assertEquals(ModernEmberColors.Blue,c.tertiary)
-        assertTrue("search glow stays navy",hsv(SearchGlow.GoogleNavy)[0] in 212f..228f)
+        assertTrue("search glow stays navy",hsv(SearchGlow.SlateNavy)[0] in 212f..228f)
         for(day in listOf(false,true))for(role in emberColorScheme(ColorThemes.MODERN_EMBER,day,false).let {listOf(it.secondary,it.secondaryContainer,it.tertiaryContainer)})
             assertTrue("no violet left: ${hsv(role)[0]}",hsv(role)[0] !in 245f..300f)
     }

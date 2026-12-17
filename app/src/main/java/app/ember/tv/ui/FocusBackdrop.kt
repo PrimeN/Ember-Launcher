@@ -210,7 +210,7 @@ private object FocusColors {
     val millis = render.animationMillis(if (render.lowPower) 0 else 240, LocalReduceMotion.current)
     val strength = if (Ui.isDay) .22f else .55f
     val glowColor = lerp(base, color?.let(::Color) ?: base, strength)
-    // #846: as on Google TV, each colour's gradient is painted once and then only faded and settled in
+    // #846: each colour's gradient is painted once and then only faded and settled in
     // scale over the previous one, so a focus change moves a finished picture instead of repainting it.
     var shown by remember(state, base) { mutableStateOf(glowColor) }
     var under by remember(state, base) { mutableStateOf(glowColor) }
@@ -241,7 +241,7 @@ private object FocusColors {
     }
 }
 
-/** How much larger a new backdrop colour starts before it settles, as Google TV's background motion. */
+/** How much larger a new backdrop colour starts before it settles. */
 private const val SETTLE_SCALE = .03f
 
 /** One colour's backdrop gradient, recorded once for that colour. */

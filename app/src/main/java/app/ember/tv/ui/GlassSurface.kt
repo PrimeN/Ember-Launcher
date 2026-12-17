@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun Modifier.glassSurface(shape: Shape, panel: Boolean = false, dock: Boolean = false, focused: Boolean = false): Modifier {
     val options = LocalRenderOptions.current
-    // Google TV (#147): solid surfaces in the theme's panel colour, no edge, highlight or sample.
+    // Solid (#147): surfaces in the theme's panel colour, no edge, highlight or sample.
     if (options.solidSurfaces) {
         if (focused) return clip(shape)
         val dayHere = Ui.isDay && !LocalFloating.current && !LocalNight.current

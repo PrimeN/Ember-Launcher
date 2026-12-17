@@ -61,7 +61,7 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     // #680: a bigger logo box only while there is a logo to show; a name takes its own height.
     val height = if (logoHeight != null && (request == null || failed)) 0.dp else logoHeight ?: if(isEmberX && details)60.dp else if(details || expanded)78.dp else 64.dp
     Box(modifier.fillMaxWidth().heightIn(min=height).semantics { contentDescription=meta.name }, contentAlignment=place) {
-        // #855: as on Google TV, a long name steps down in size (to four fifths) before it is cut off with "…".
+        // #855: a long name steps down in size (to four fifths) before it is cut off with "…".
         androidx.compose.foundation.text.BasicText(meta.name,
             style=TextStyle(fontFamily = EmberFont, color=Fg, lineHeight=(line.toFloat()/font).em, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
                 textAlign=if(centered)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Unspecified,

@@ -124,7 +124,7 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             .padding(horizontal=24.dp,vertical=16.dp)
                             .width(MenuSizing.quickPanelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
                             .fillMaxHeight()
-                            // #859: Android 13+ moves a picture-in-picture video out of the panel's way, as on Google TV.
+                            // #859: Android 13+ moves a picture-in-picture video out of the panel's way.
                             .preferKeepClear()
                             .graphicsLayer {
                                 alpha = progress.value

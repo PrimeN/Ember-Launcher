@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
- * #845: a fine, fixed noise laid over smooth colour fades, as Google TV does with its backdrops, so an
+ * #845: a fine, fixed noise laid over smooth colour fades, so an
  * 8-bit TV panel shows no stripes in dark gradients. Each pixel gains at most two shades: invisible
  * as noise, enough to break up the steps. One small tile, repeated, so it costs one textured rectangle.
  */
