@@ -174,15 +174,7 @@ fun ModernTopBar(
                 verticalAlignment = Alignment.CenterVertically) {
                 // Only the tabs scroll. Their pill wraps content until the status and
                 // action buttons leave insufficient room, then becomes a bounded viewport.
-                // The strip grows a little while focus is among its tabs (scaled at draw time only).
-                val stripFocus = remember { mutableStateOf(false) }
-                val stripScale = remember { androidx.compose.animation.core.Animatable(1f) }
-                val stripMillis = PolishMotion.duration(TvTokens.Motion.NavColour, LocalRenderOptions.current, LocalReduceMotion.current)
-                LaunchedEffect(stripFocus.value) {
-                    stripScale.animateTo(if (stripFocus.value) TvTokens.Focus.Bar else 1f, androidx.compose.animation.core.tween(stripMillis, easing = SoftEase))
-                }
-                FrostedPill(Modifier.weight(1f, fill = false).onFocusChanged { if (stripFocus.value != it.hasFocus) stripFocus.value = it.hasFocus }
-                    .graphicsLayer { scaleX = stripScale.value; scaleY = stripScale.value }) {
+                FrostedPill(Modifier.weight(1f, fill = false)) {
                 Row(
                     modifier = Modifier.then(capsule)
                         .clip(CircleShape).let { m -> val tabsScroll = rememberScrollState()
