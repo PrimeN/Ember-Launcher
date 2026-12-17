@@ -195,17 +195,11 @@ fun ModernTopBar(
                         val selected = activeTab == id
                         val androidTvColors = usesAndroidTvNavigationColors
                         var focused by remember { mutableStateOf(false) }
-                        // Colours fade between idle, current and focused instead of switching.
-                        val fade = androidx.compose.animation.core.tween<Color>(
-                            PolishMotion.duration(TvTokens.Motion.NavColour, LocalRenderOptions.current, LocalReduceMotion.current), easing = SoftEase)
-                        val idleText = if (androidTvColors) ModernEmberColors.NavigationIdleText else Fg
-                        val tabText by androidx.compose.animation.animateColorAsState(
-                            if (focused) (if (androidTvColors) ModernEmberColors.OnFocus else OnPillColor) else idleText, fade, label = "tabText")
-                        val tabFill by androidx.compose.animation.animateColorAsState(when {
-                            focused -> PillColor
-                            selected -> if (androidTvColors) ModernEmberColors.NavigationSelected else WashHi
-                            else -> PillColor.copy(alpha = 0f)
-                        }, fade, label = "tabFill")
+                        val tabText = when {
+                            !androidTvColors -> androidx.compose.ui.graphics.Color.Unspecified
+                            focused -> ModernEmberColors.OnFocus
+                            else -> ModernEmberColors.NavigationIdleText
+                        }
                         Focusable(
                             onClick = { onTab(id) },
                             modifier = Modifier.height(42.dp)
@@ -218,19 +212,20 @@ fun ModernTopBar(
                                 } else m }
                                 .semantics { this.selected = selected; role = Role.Tab }
                                 .onFocusChanged { focused = it.isFocused }
-                                .openNavigationTab(id, selected, enabled = openOnFocus) { onTab(id) }
-                                .drawBehind { drawRoundRect(tabFill, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)) },
+                                .openNavigationTab(id, selected, enabled = openOnFocus) { onTab(id) },
                             radius = TvTokens.Shape.Pill,
-                            container = Color.Transparent,
-                            focusedContainer = Color.Transparent,
-                            focusedContent = tabText,
+                            container = if (selected) {
+                                if (androidTvColors) ModernEmberColors.NavigationSelected else WashHi
+                            } else Color.Transparent,
+                            focusedContainer = PillColor,
+                            focusedContent = OnPillColor,
                             outline = false,
                             // The tab itself doesn't grow; the strip does.
                             focusedScale = TvTokens.Focus.None,
                         ) {
                             if (id == NavTabs.SEARCH) {
                                 Box(Modifier.size(42.dp).semantics { contentDescription = "Search" }, contentAlignment = Alignment.Center) {
-                                    SearchGlyph(tabText)
+                                    SearchGlyph(if (tabText == Color.Unspecified) androidx.tv.material3.LocalContentColor.current else tabText)
                                 }
                             } else {
                                 // Surface places bare content at the top. Match the icon
