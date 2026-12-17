@@ -101,8 +101,9 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
                         .onPreviewKeyEvent { e -> if (e.key == androidx.compose.ui.input.key.Key.DirectionLeft) { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) onExitSidebar() else true } else false }) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(channel.number?.toString().orEmpty(), color = if (chosen) ink else LiveColors.Muted, fontSize = 14.sp,
-                            modifier = Modifier.widthIn(min = 40.dp))
+                        // #886: a channel without a number starts with its logo, not an empty column.
+                        channel.number?.let { Text(it.toString(), color = if (chosen) ink else LiveColors.Muted, fontSize = 14.sp,
+                            modifier = Modifier.widthIn(min = 40.dp)) }
                         Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = .06f)), contentAlignment = Alignment.Center) {
                             if (channel.logo != null) AsyncImage(channel.logo, null, modifier = Modifier.size(34.dp))
                         }
@@ -119,9 +120,9 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
             val channel = current
             val programmes = remember(channel?.key, clock) { channel?.let(guideFor).orEmpty().filter { it.stop > clock }.sortedBy { it.start }.take(6) }
             val now = programmes.firstOrNull { clock in it.start until it.stop }
+            // #887: the preview is as wide as the schedule below it; the picture keeps its shape inside it.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(.58f)) {
-                val width = minOf(maxWidth, maxHeight * 16f / 9f)
-                Box(Modifier.width(width).height(width * 9f / 16f).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
                     channel?.logo?.let { AsyncImage(it, null, modifier = Modifier.align(Alignment.Center).size(96.dp).alpha(.5f)) }
                     LiveChannelPreview(channel, muted, Modifier.fillMaxSize())
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.45f)
