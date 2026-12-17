@@ -92,8 +92,11 @@ internal fun PulseOutline(color: Color, radiusPx: Float, modifier: Modifier) {
 /** How far a row may draw into the page margin (#521): 0 = none. */
 internal val LocalRowBleed=compositionLocalOf {0.dp}
 
-/** Rows reach this far into the page margin: enough for a focused card's zoom and full glow, not to the screen edge. */
-internal val ROW_BLEED=16.dp
+/**
+ * #880: rows reach across the whole page margin to the screen's edges, so a row that scrolls shows the
+ * cards on either side running off the screen.
+ */
+internal val ROW_BLEED=TvTokens.Space.Page.dp
 
 /**
  * A row laid out [LocalRowBleed] wider on each side, so a focus zoom or glow is not cut off at the
