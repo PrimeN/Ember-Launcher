@@ -121,7 +121,7 @@ internal fun LiveDetailedView(channels: List<Channel>, guideFor: (Channel) -> Li
             val programmes = remember(channel?.key, clock) { channel?.let(guideFor).orEmpty().filter { it.stop > clock }.sortedBy { it.start }.take(6) }
             val now = programmes.firstOrNull { clock in it.start until it.stop }
             // #887: the preview is as wide as the schedule below it; the picture keeps its shape inside it.
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(.58f)) {
+            Box(Modifier.fillMaxWidth().weight(.58f)) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
                     channel?.logo?.let { AsyncImage(it, null, modifier = Modifier.align(Alignment.Center).size(96.dp).alpha(.5f)) }
                     LiveChannelPreview(channel, muted, Modifier.fillMaxSize())

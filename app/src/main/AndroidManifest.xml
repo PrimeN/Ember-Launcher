@@ -13,6 +13,8 @@
     <!-- #875: the connected remote's battery level in the top bar. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Bluetooth is optional: TVs without it still install Ember. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <!-- System access (#408): granted by the TV's debugging service, never by a prompt; lets Ember set Private DNS and animation speed. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- #730: Capture Google's request reads the TV's log itself when the debugging link can't carry it; granted through System access. -->
