@@ -17,18 +17,19 @@ internal val SoftEase = CubicBezierEasing(.2f, .1f, 0f, 1f)
 
 /**
  * A page opened from the navbar slides in from a tenth of the screen's width in the direction of
- * travel and fades in a moment after it starts moving.
+ * travel while it fades in.
  */
 @Composable internal fun Modifier.pageEnter(scene: Any?, direction: Int = 0): Modifier {
     val slide = PolishMotion.duration(TvTokens.Motion.PageSlide, LocalRenderOptions.current, LocalReduceMotion.current)
     if (slide == 0) return this
     val travel = remember(scene) { direction }
     val move = remember(scene) { androidx.compose.animation.core.Animatable(0f) }
-    val fade = remember(scene) { androidx.compose.animation.core.Animatable(0f) }
+    val fade = remember(scene) { androidx.compose.animation.core.Animatable(.35f) }
     LaunchedEffect(scene) {
         kotlinx.coroutines.coroutineScope {
             launch { move.animateTo(1f, tween(slide, easing = SoftEase)) }
-            fade.animateTo(1f, tween(slide * 6 / 7, delayMillis = slide / 7, easing = SoftEase))
+            // #879: visible from the first frame and fully in well before the slide ends, so a page never looks slow to arrive.
+            fade.animateTo(1f, tween(slide * 5 / 8, easing = SoftEase))
         }
     }
     return graphicsLayer {
