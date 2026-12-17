@@ -50,7 +50,7 @@ class NavbarUiTest {
         val file=java.io.File("build/reports/ui/navbar-$name.png").apply {parentFile!!.mkdirs()}
         file.outputStream().use {compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
     }
-    private fun show(width:Int=960,scale:Float=1f,night:Boolean=true,page:Color=Color(0xFF101012)) {
+    private fun show(width:Int=960,scale:Float=1f,night:Boolean=true,page:Color=Color(0xFF101012),scrolled:(()->Float)?=null) {
         compose.setContent {
             back=LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             CompositionLocalProvider(LocalFixedLauncherTime provides "9:41 PM",LocalNavigationFocus provides navigation,LocalNight provides night,LocalReduceMotion provides true,
@@ -58,7 +58,7 @@ class NavbarUiTest {
                 EmberTheme(0,launcher) {
                     LauncherNavbarFrame(style,launcher,"top",tabs,current,"18°",Profile(id="main",name="Alex"),
                         onTab={if(it in setOf(NavTabs.QUICK,NavTabs.SCREENSAVER))actions.add(it) else current=it},onProfile={profiles++},
-                        modifier=Modifier.size(width.dp,540.dp).background(page)) {side->
+                        modifier=Modifier.size(width.dp,540.dp).background(page),scrolled=scrolled) {side->
                         sideSeen=LocalSideNavigation.current
                         Box(Modifier.fillMaxSize().sceneContent(current,navigationTabForPage(current,tabs),side)) {
                             Chip("Page action",modifier=Modifier.testTag("page_action")) {}
@@ -132,6 +132,42 @@ class NavbarUiTest {
         compose.onNodeWithContentDescription("Profile: Alex. Open profile menu").assertDoesNotExist()
         compose.onNodeWithTag("page_action").assertIsFocused()
     }
+    @Test fun aScrolledAwayNavbarRevealsItsFocusedTab() {
+        style = NavbarStyles.CINEMA
+        show(scrolled = { Float.MAX_VALUE })
+        compose.runOnIdle { assertTrue(navigation.tab(NavTabs.HOME).requestFocus()) }
+
+        val tab = compose.onNodeWithTag("navbar_tab_home").assertIsFocused().fetchSemanticsNode()
+        assertTrue(tab.boundsInRoot.height > 0f)
+    }
+
+    @Test fun movingFocusAwayCancelsThePendingTab() {
+        style = NavbarStyles.CINEMA
+        show()
+        navigation.startup.giveUp()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle {
+            assertTrue(navigation.tab(NavTabs.DISCOVER).requestFocus())
+            assertTrue(navigation.page(NavTabs.HOME).requestFocus())
+        }
+        compose.mainClock.advanceTimeBy(NavigationSettle.MILLIS + 50)
+        compose.runOnIdle { assertEquals(NavTabs.HOME, current) }
+    }
+
+    @Test fun downOnAnUnselectedTabRequestsItsOwnContent() {
+        style = NavbarStyles.CINEMA
+        show()
+        navigation.startup.giveUp()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { assertTrue(navigation.tab(NavTabs.DISCOVER).requestFocus()) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+
+        compose.runOnIdle {
+            assertEquals(NavTabs.DISCOVER, current)
+            assertEquals(NavTabs.DISCOVER, navigation.pendingContent)
+        }
+    }
+
     @Test fun collapsedActionsKeepTheirExistingRouting() {
         show();up()
         compose.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick){it()}

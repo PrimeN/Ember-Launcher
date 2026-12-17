@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -127,19 +128,17 @@ internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,ta
         val showBar=enabled && !side
         val overlay=showBar && scrolled!=null
         var barHeight by remember { mutableIntStateOf(0) }
+        var barFocused by remember { mutableStateOf(false) }
         val density=LocalDensity.current
         androidx.compose.ui.layout.Layout(modifier=Modifier.fillMaxSize().padding(start=if(side)SidebarRailWidth else 0.dp), content={
             Box(Modifier.testTag("navbar_content")) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideNavigation provides side,
                     LocalTopBarInset provides if(overlay) with(density) { barHeight.toDp() } else 0.dp) {content(side)}
             }
-            if(showBar) Box(Modifier.graphicsLayer {
-                val move=scrolled
-                if(move!=null && barHeight>0) {
-                    val shift=move().coerceIn(0f,barHeight.toFloat())
-                    translationY=-shift
-                    alpha=1f-shift/barHeight
-                }
+            if (showBar) Box(Modifier.onFocusChanged { barFocused = it.hasFocus }.focusGroup().graphicsLayer {
+                val shift = if (barFocused) 0f else scrolled?.invoke()?.coerceIn(0f, barHeight.toFloat()) ?: 0f
+                translationY = -shift
+                alpha = if (barHeight == 0) 1f else 1f - shift / barHeight
             }) { topBar() }
         }) { measurables, constraints ->
             val bar=if(measurables.size>1) measurables[1].measure(constraints.copy(minHeight=0)) else null

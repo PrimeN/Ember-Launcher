@@ -173,10 +173,11 @@ internal fun AddonDiscoverScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
             val shown = remember(vm.discover.discoverItems, vm.look.hideFinished, vm.look.hideInCinemas, vm.watchedIndex, app.ember.tv.data.InCinemas.ids) {
                 vm.unfinished(vm.discover.discoverItems)
             }
-            LaunchedEffect(shown.size, vm.discover.discoverItems.size, vm.discover.discoverLoading) {
-                if (vm.look.hideFinished && shown.size < 12 && !vm.discover.discoverLoading && !vm.discover.discoverEnd) vm.discover.loadMoreDiscover()
+            val canLoad = LocalSceneInteractive.current && !vm.discover.discoverLoading && !vm.discover.discoverEnd
+            LaunchedEffect(shown.size, vm.discover.discoverItems.size, canLoad, vm.look.hideFinished) {
+                if (canLoad && vm.look.hideFinished && shown.size < 12) vm.discover.loadMoreDiscover()
             }
-            AutoLoadMore(discoverGrid, shown.size, auto && !vm.discover.discoverLoading && !vm.discover.discoverEnd) { vm.discover.loadMoreDiscover() }
+            AutoLoadMore(discoverGrid, shown.size, auto && canLoad) { vm.discover.loadMoreDiscover() }
             if (shown.isEmpty() && vm.discover.discoverEnd) Note("You've finished everything in this catalog. Turn off \"Hide finished\" to see it all.")
             TitleGrid(
                 shown,

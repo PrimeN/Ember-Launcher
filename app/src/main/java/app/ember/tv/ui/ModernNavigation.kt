@@ -83,6 +83,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.draw.alpha
@@ -385,7 +386,7 @@ private fun RailItem(id: String, contentId: String, selected: Boolean, expanded:
         modifier = (if (expanded) Modifier.fillMaxWidth().padding(end = 24.dp).height(44.dp) else Modifier.size(44.dp))
             .let { m -> if (scene != null) m.navigationTabTarget(scene,id).focusProperties { if(rtl)left=scene.content(contentId) else right=scene.content(contentId) } else m }
             .semantics { this.selected = selected; role = Role.Tab }
-            .openNavigationTab(id, selected, open = onClick)
+            .openNavigationTab(id, selected, enterKey = if (rtl) Key.DirectionLeft else Key.DirectionRight, open = onClick)
             .onFocusChanged { focused = it.isFocused || it.hasFocus },
         radius = TvTokens.Shape.Pill,
         container = if (selected) WashHi else Color.Transparent,

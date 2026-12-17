@@ -291,6 +291,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        app.ember.tv.ui.ScrollTiming.stop(this)
         if (recovering) { super.onDestroy(); return }
         if (app.ember.tv.remote.RemoteBridge.screen === remoteScreen) app.ember.tv.remote.RemoteBridge.screen = null
         if (isFinishing) app.ember.tv.remote.PhoneRemote.release(vm)
@@ -379,15 +380,18 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (openVoiceSearch(intent)) return
-        // #873: Home pressed while Home is already in front goes back to its top.
-        if (tab == NavTabs.HOME && vm.details == null && vm.collections.open == null &&
-            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) vm.homeToTop++
+        val home = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)
+        if (home) {
+            app.ember.tv.ui.StartupHeroFocus.keyPressed()
+            vm.homeFocusRequest = Any()
+        }
         tab = NavTabs.HOME
-        vm.closeDetails() // Home from a title screen goes all the way back to Home
-        // ...and from a collection folder or any panel over the page.
+        vm.closeDetails()
         vm.collections.closeFolder()
+        if (home) app.ember.tv.ui.FocusMemory.state.clear()
         vm.quickPanel = false
-        vm.homeFeatureAction=null;vm.pendingAppLaunch=null
+        vm.homeFeatureAction = null
+        vm.pendingAppLaunch = null
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {

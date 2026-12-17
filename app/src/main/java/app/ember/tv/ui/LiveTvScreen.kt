@@ -57,8 +57,10 @@ fun IptvLiveScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onPlayChannel: (Li
     val sidebarFocus = remember { FocusRequester() }
     val fallbackFocus = remember { FocusRequester() }
     var repairFocus by remember { mutableStateOf(false) }
-    val inFront = rememberInFront() // #766: no minute tick behind another app; it catches up on return
-    LaunchedEffect(iptv, inFront) { if (inFront) while (true) { iptv.tick(); delay(60_000) } }
+    val visible = rememberInFront() && LocalSceneInteractive.current
+    LaunchedEffect(iptv, visible) {
+        if (visible) while (true) { iptv.tick(); delay(60_000) }
+    }
     val choiceSaver = listSaver<LiveChoice, String>(
         save = { listOf(it.kind, it.source.orEmpty(), it.group.orEmpty(), it.list.orEmpty(), (it.group == null).toString()) },
         restore = { LiveChoice(it[0], it[1].ifEmpty { null }, if (it[4] == "true") null else it[2], it[3].ifEmpty { null }) },

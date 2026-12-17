@@ -66,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.height
@@ -354,6 +355,32 @@ private fun RootContent(
     val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     val d = vm.details
+    val homeFocusRequest = vm.homeFocusRequest
+    val homeNavigation = app.ember.tv.ui.LocalNavigationFocus.current!!
+    val homeVisible = tab == NavTabs.HOME && d == null && vm.collections.open == null && discoveryInteractive
+    val lightHome = app.ember.tv.ui.Ui.light
+    LaunchedEffect(homeFocusRequest, homeVisible, lightHome, homeNavigation) {
+        if (homeFocusRequest == null || !homeVisible) return@LaunchedEffect
+        options = null
+        moving = null
+        AppMove.session = null
+        homeNavigation.pendingContent = null
+        // The system delivers Home before onResume. Wait for the visible Home layout to attach.
+        withFrameNanos { }
+        homeState.scrollToItem(0)
+        val entry = if (lightHome) app.ember.tv.ui.LIGHT_ENTRY else app.ember.tv.ui.HERO_ENTRY
+        app.ember.tv.ui.requestSettingsFocus(
+            request = {
+                homeNavigation.requestTarget(NavTabs.HOME, entry) ||
+                    if (lightHome) homeNavigation.requestTarget(NavTabs.HOME, app.ember.tv.ui.LIGHT_TOP_ENTRY)
+                    else homeNavigation.requestTab(app.ember.tv.ui.navigationTabForPage(NavTabs.HOME, vm.visibleTabs)) ||
+                        homeNavigation.requestPage(NavTabs.HOME)
+            },
+            frame = { withFrameNanos { } },
+            fallback = {},
+        )
+        if (vm.homeFocusRequest === homeFocusRequest) vm.homeFocusRequest = null
+    }
     if (d != null) {
         BackHandler { vm.closeDetails() }
         val navigation = app.ember.tv.ui.LocalNavigationFocus.current!!
@@ -529,6 +556,7 @@ private fun RootContent(
         // Floating Settings opens as a panel over the current page instead of switching to it.
         val tabClick: (String) -> Unit = { id ->
             when {
+                vm.homeFocusRequest != null -> Unit
                 id == NavTabs.SCREENSAVER -> app.ember.tv.ui.QuickActions.screensaver(navigationContext)
                 id == NavTabs.QUICK -> vm.openSettingsGuarded {vm.quickPanel = true}
                 id == NavTabs.SETTINGS -> vm.openSettingsGuarded { onTab(id) }
@@ -537,6 +565,20 @@ private fun RootContent(
         }
         val navigation = app.ember.tv.ui.LocalNavigationFocus.current!!
         val searchTabFocus = navigation.tab(NavTabs.SEARCH)
+        val enterPage = navigation.pendingContent
+        LaunchedEffect(enterPage, current, discoveryInteractive, homeFocusRequest) {
+            if (enterPage == null) return@LaunchedEffect
+            if (homeFocusRequest != null || enterPage != current || !discoveryInteractive) {
+                navigation.pendingContent = null
+                return@LaunchedEffect
+            }
+            app.ember.tv.ui.requestSettingsFocus(
+                request = { navigation.requestContent(current) },
+                frame = { withFrameNanos { } },
+                fallback = {},
+            )
+            if (navigation.pendingContent == enterPage) navigation.pendingContent = null
+        }
         // Start-up and TV wake (#103): the window can come back with nothing focused. Android then
         // spends the first D-pad press giving the view focus, and the next one searches from nowhere
         // and lands on the top-left tab (Search). Put focus on the page's default target instead.
@@ -548,8 +590,9 @@ private fun RootContent(
         // nearer took focus back: rows, grids and settings sections try first, within two frames.
         val presence = app.ember.tv.ui.LocalFocusPresence.current
         val anythingFocused = presence?.any ?: contentHasFocus
-        LaunchedEffect(windowFocused, anythingFocused, returnOrigin) {
-            if (!windowFocused || anythingFocused || returnOrigin != null) return@LaunchedEffect
+        LaunchedEffect(windowFocused, anythingFocused, returnOrigin, homeFocusRequest, enterPage) {
+            if (!windowFocused || anythingFocused || returnOrigin != null || homeFocusRequest != null || enterPage != null)
+                return@LaunchedEffect
             repeat(3) { androidx.compose.runtime.withFrameNanos { } }
             if (contentHasFocus || presence?.any == true) return@LaunchedEffect
             if (!rootView.hasFocus()) rootView.requestFocus()
@@ -571,11 +614,12 @@ private fun RootContent(
             if (key.action == android.view.KeyEvent.ACTION_DOWN && key.repeatCount == 0 &&
                 key.keyCode in android.view.KeyEvent.KEYCODE_DPAD_UP..android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
                 returnFocus.clear()
+                navigation.pendingContent = null
             }
             false
         }.onFocusChanged { contentHasFocus = it.hasFocus }.initialNavigationFocus(navigation,
             app.ember.tv.ui.navigationTabForPage(current,tabs),
-            enabled=discoveryInteractive,available=!light && current!=NavTabs.SETTINGS)) {
+            enabled=discoveryInteractive && homeFocusRequest == null,available=!light && current!=NavTabs.SETTINGS)) {
           app.ember.tv.ui.PageBackdropHost(pageBackdrop) {
             if (light && current == NavTabs.HOME) {
                 app.ember.tv.ui.LightHome(vm, homeState, tabs, tabClick, onOpenTitle = vm::openDetails, onLaunch = launchApp, onAppOptions = { options = it })
@@ -604,13 +648,6 @@ private fun RootContent(
         val homeBarScroll: (() -> Float)? = if (current == NavTabs.HOME && !light) ({
             if (homeState.firstVisibleItemIndex > 0) Float.MAX_VALUE else homeState.firstVisibleItemScrollOffset.toFloat()
         }) else null
-        // #873: Home pressed on Home: back to the top, with focus on the hero when there is one.
-        LaunchedEffect(vm.homeToTop) {
-            if (vm.homeToTop == 0) return@LaunchedEffect
-            homeState.animateScrollToItem(0)
-            navigation.focused(NavTabs.HOME, app.ember.tv.ui.HERO_ENTRY)
-            runCatching { navigation.content(NavTabs.HOME).requestFocus() }
-        }
         androidx.compose.runtime.SideEffect { app.ember.tv.ui.NotificationDot.on = vm.launcherExtras.options.notifications && !vm.profiles.profile.kids }
         app.ember.tv.ui.LauncherNavbarFrame(vm.look.navbarStyle,vm.look.uiStyle,vm.look.menuPosition,tabs,current,
             vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true},scrolled=homeBarScroll) { side ->

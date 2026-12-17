@@ -21,46 +21,56 @@ internal object ScrollTiming {
     val lines = mutableStateListOf<String>()
     var recording = mutableStateOf(false)
         private set
-    @Volatile private var startedAt = 0L
-    @Volatile private var active = false
-    private var window: Window? = null
-    private var listener: Window.OnFrameMetricsAvailableListener? = null
+    private val main = Handler(android.os.Looper.getMainLooper())
     private val thread by lazy { HandlerThread("ember-frame-timing").apply { start() } }
     private val watchdog by lazy { Handler(thread.looper) }
-
-    // Main-thread sampler: which code (file and line) runs during a long message or frame.
-    @Volatile private var messageStart = 0L
-    @Volatile private var messageSeq = 0L
-    private val samples = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    @Volatile private var current: Recording? = null
+    private var generation = 0L
     private const val SAMPLE_AFTER_MS = 24L
     private const val LONG_MESSAGE_MS = 40L
 
-    // Totals for the summary line.
-    @Volatile private var frames = 0
-    @Volatile private var renderSum = 0L
-    @Volatile private var gpuSum = 0L
-    @Volatile private var mainSum = 0L
+    private class Recording(val generation: Long, val window: Window) {
+        val startedAt = SystemClock.elapsedRealtime()
+        val deadline = Runnable { if (current === this) stop() }
+        val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> frame(this, metrics) }
+        @Volatile var messageStart = 0L
+        val samples = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        @Volatile var frames = 0
+        @Volatile var renderSum = 0L
+        @Volatile var gpuSum = 0L
+        @Volatile var mainSum = 0L
 
-    private val printer = android.util.Printer { line ->
-        if (line.startsWith(">>>>>")) { messageSeq++; messageStart = SystemClock.uptimeMillis(); samples.clear() }
-        else if (line.startsWith("<<<<<")) {
-            val took = SystemClock.uptimeMillis() - messageStart
-            messageStart = 0L
-            if (took >= LONG_MESSAGE_MS && samples.isNotEmpty()) {
-                val top = samples.entries.sortedByDescending { it.value }.take(3).joinToString("; ") { it.key }
-                add("  main thread busy $took ms in: $top")
+        fun expired() = SystemClock.elapsedRealtime() - startedAt >= RECORD_MS
+
+        val sampler = object : Runnable {
+            override fun run() {
+                if (current !== this@Recording) return
+                if (expired()) {
+                    main.post(deadline)
+                    return
+                }
+                val started = messageStart
+                if (started != 0L && SystemClock.uptimeMillis() - started >= SAMPLE_AFTER_MS) {
+                    where()?.let { samples.merge(it, 1, Int::plus) }
+                }
+                watchdog.postDelayed(this, 8)
             }
         }
     }
 
-    private val sampler = object : Runnable {
-        override fun run() {
-            if (!active) return
-            val started = messageStart
-            if (started != 0L && SystemClock.uptimeMillis() - started >= SAMPLE_AFTER_MS) {
-                where()?.let { samples.merge(it, 1, Int::plus) }
+    private val printer = android.util.Printer { line ->
+        current?.let { recording ->
+            if (line.startsWith(">>>>>")) {
+                recording.messageStart = SystemClock.uptimeMillis()
+                recording.samples.clear()
+            } else if (line.startsWith("<<<<<")) {
+                val took = SystemClock.uptimeMillis() - recording.messageStart
+                recording.messageStart = 0L
+                if (took >= LONG_MESSAGE_MS && recording.samples.isNotEmpty()) {
+                    val top = recording.samples.entries.sortedByDescending { it.value }.take(3).joinToString("; ") { it.key }
+                    add(recording, "  main thread busy $took ms in: $top")
+                }
             }
-            watchdog.postDelayed(this, 8)
         }
     }
 
@@ -78,61 +88,61 @@ internal object ScrollTiming {
     fun start(activity: Activity) {
         stop()
         lines.clear()
-        startedAt = SystemClock.elapsedRealtime()
-        active = true
+        val session = Recording(++generation, activity.window)
+        current = session
         recording.value = true
-        val w = activity.window
-        val l = Window.OnFrameMetricsAvailableListener { _, metrics, _ -> frame(metrics) }
-        runCatching { w.addOnFrameMetricsAvailableListener(l, Handler(thread.looper)) }
-        window = w; listener = l
-        frames = 0; renderSum = 0; gpuSum = 0; mainSum = 0
-        android.os.Looper.getMainLooper().setMessageLogging(printer)
-        watchdog.post(sampler)
-        add("Recording for ${RECORD_MS / 1000} s. Frames slower than ${SLOW_NS / 1_000_000} ms are listed.")
+        runCatching { session.window.addOnFrameMetricsAvailableListener(session.listener, watchdog) }
+        main.looper.setMessageLogging(printer)
+        main.postDelayed(session.deadline, RECORD_MS)
+        watchdog.post(session.sampler)
+        add(session, "Recording for ${RECORD_MS / 1000} s. Frames slower than ${SLOW_NS / 1_000_000} ms are listed.")
+    }
+
+    fun stop(activity: Activity) {
+        if (current?.window === activity.window) stop()
     }
 
     fun stop() {
-        val w = window; val l = listener
-        if (w != null && l != null) runCatching { w.removeOnFrameMetricsAvailableListener(l) }
-        window = null; listener = null
-        android.os.Looper.getMainLooper().setMessageLogging(null)
-        watchdog.removeCallbacks(sampler)
-        if (active && frames > 0) add("Summary: $frames frames. Average per frame: main thread ${mainSum / frames} ms, " +
-            "render ${renderSum / frames} ms, graphics chip ${gpuSum / frames} ms. Below 16 ms each keeps 60 fps.")
-        if (active) add("Stopped.")
-        active = false
+        val session = current ?: return
+        current = null
         recording.value = false
+        main.removeCallbacks(session.deadline)
+        watchdog.removeCallbacks(session.sampler)
+        runCatching { session.window.removeOnFrameMetricsAvailableListener(session.listener) }
+        main.looper.setMessageLogging(null)
+        val frames = session.frames
+        if (frames > 0) add(session, "Summary: $frames frames. Average per frame: main thread ${session.mainSum / frames} ms, " +
+            "render ${session.renderSum / frames} ms, graphics chip ${session.gpuSum / frames} ms. Below 16 ms each keeps 60 fps.")
+        add(session, "Stopped.")
     }
 
     /** A key press or scroll, so slow frames can be read against what caused them. */
     fun event(text: String) {
-        if (!active) return
-        if (SystemClock.elapsedRealtime() - startedAt > RECORD_MS) { stopOnMain(); return }
-        add(text)
+        val session = current ?: return
+        if (session.expired()) main.post(session.deadline) else add(session, text)
     }
 
-    private fun frame(m: FrameMetrics) {
-        if (!active) return
-        if (SystemClock.elapsedRealtime() - startedAt > RECORD_MS) { stopOnMain(); return }
+    private fun frame(session: Recording, m: FrameMetrics) {
+        if (current !== session) return
+        if (session.expired()) { main.post(session.deadline); return }
         val total = m.getMetric(FrameMetrics.TOTAL_DURATION)
         fun ms(id: Int) = m.getMetric(id) / 1_000_000
-        frames++
-        mainSum += ms(FrameMetrics.ANIMATION_DURATION) + ms(FrameMetrics.LAYOUT_MEASURE_DURATION) + ms(FrameMetrics.DRAW_DURATION)
-        renderSum += ms(FrameMetrics.COMMAND_ISSUE_DURATION) + ms(FrameMetrics.SWAP_BUFFERS_DURATION)
-        if (android.os.Build.VERSION.SDK_INT >= 31) gpuSum += ms(FrameMetrics.GPU_DURATION)
+        session.frames++
+        session.mainSum += ms(FrameMetrics.ANIMATION_DURATION) + ms(FrameMetrics.LAYOUT_MEASURE_DURATION) + ms(FrameMetrics.DRAW_DURATION)
+        session.renderSum += ms(FrameMetrics.COMMAND_ISSUE_DURATION) + ms(FrameMetrics.SWAP_BUFFERS_DURATION)
+        if (android.os.Build.VERSION.SDK_INT >= 31) session.gpuSum += ms(FrameMetrics.GPU_DURATION)
         if (total < SLOW_NS) return
         val gpu = if (android.os.Build.VERSION.SDK_INT >= 31) " gpu ${ms(FrameMetrics.GPU_DURATION)}" else ""
-        add("slow frame ${total / 1_000_000} ms: waited ${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)}, " +
+        add(session, "slow frame ${total / 1_000_000} ms: waited ${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)}, " +
             "input ${ms(FrameMetrics.INPUT_HANDLING_DURATION)}, compose/animation ${ms(FrameMetrics.ANIMATION_DURATION)}, " +
             "layout ${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)}, draw ${ms(FrameMetrics.DRAW_DURATION)}, " +
             "sync ${ms(FrameMetrics.SYNC_DURATION)}, render ${ms(FrameMetrics.COMMAND_ISSUE_DURATION) + ms(FrameMetrics.SWAP_BUFFERS_DURATION)}$gpu")
     }
 
-    private fun stopOnMain() = Handler(android.os.Looper.getMainLooper()).post { if (active) stop() }
-
-    private fun add(text: String) {
-        val line = "+%6d ms  %s".format(SystemClock.elapsedRealtime() - startedAt, text)
-        Handler(android.os.Looper.getMainLooper()).post {
+    private fun add(session: Recording, text: String) {
+        val line = "+%6d ms  %s".format(SystemClock.elapsedRealtime() - session.startedAt, text)
+        main.post {
+            if (session.generation != generation) return@post
             lines.add(line)
             if (lines.size > MAX_LINES) lines.removeRange(0, lines.size - MAX_LINES)
         }

@@ -944,8 +944,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- quick settings ----
     var quickPanel by mutableStateOf(false)
-    /** #873: counts Home presses made while Home is already on screen; each one returns Home to its top. */
-    var homeToTop by androidx.compose.runtime.mutableIntStateOf(0)
+    /** A Home intent waits here until the visible Home page can take focus. */
+    internal var homeFocusRequest by androidx.compose.runtime.mutableStateOf<Any?>(null)
     /** The last title played, for "Back to …" (Settings > Player > Leaving the player). */
     var lastPlay by mutableStateOf<app.ember.tv.player.LastPlay?>(null)
     /** "Press ▶ to return to …" shows on Home for a few seconds after leaving a video part-way. */

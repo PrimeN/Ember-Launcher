@@ -155,12 +155,17 @@ fun LightHome(vm: HomeViewModel, state: LazyListState, tabs: List<String>, onTab
     val entry = when { current != null -> heroFocus; apps.isNotEmpty() || hasFolders -> appsFocus; else -> topFocus }
     DisposableEffect(navigation, entry) {
         navigation?.register(NavTabs.HOME, LIGHT_ENTRY, entry)
+        navigation?.register(NavTabs.HOME, LIGHT_TOP_ENTRY, topFocus)
         // Only a fallback: a control the person already focused on Home stays the return target.
         if (navigation?.preferred(NavTabs.HOME) == null) navigation?.focused(NavTabs.HOME, LIGHT_ENTRY)
-        onDispose { navigation?.unregister(NavTabs.HOME, LIGHT_ENTRY, entry) }
+        onDispose {
+            navigation?.unregister(NavTabs.HOME, LIGHT_ENTRY, entry)
+            navigation?.unregister(NavTabs.HOME, LIGHT_TOP_ENTRY, topFocus)
+        }
     }
     val latestCurrent by rememberUpdatedState(current)
     LaunchedEffect(profile) {
+        if (vm.homeFocusRequest != null) return@LaunchedEffect
         delay(100)
         val returning = FocusMemory.pending?.let { key -> slides.firstOrNull { it.meta?.mediaKey() == key } }
         if (returning != null) {
@@ -639,3 +644,4 @@ private fun LightCarouselCatalog(vm: HomeViewModel) {
 
 /** Light Home's default focus target, for a window that returns with nothing focused (#103). */
 internal const val LIGHT_ENTRY = "light-entry"
+internal const val LIGHT_TOP_ENTRY = "light-top-entry"
