@@ -155,18 +155,19 @@ fun ModernTopBar(
     val rtl=androidx.compose.ui.platform.LocalLayoutDirection.current==androidx.compose.ui.unit.LayoutDirection.Rtl
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 900.dp
-        val gap = if (compact) 8.dp else 12.dp
+        // #894: the bar's measures: 27 dp from the top, 56 dp from the sides, 44 dp tall pills with 4 dp
+        // inside them and 36 dp controls, a 40 dp profile picture with 16 dp beside it, one 44 dp status row.
+        val gap = if (compact) 12.dp else 16.dp
         val capsule = Modifier.navigationGlass()
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = if (compact) 24.dp else 48.dp,
-                end = if (compact) 24.dp else 40.dp, top = 16.dp, bottom = 12.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = if (compact) 32.dp else 56.dp,
+                end = if (compact) 32.dp else 56.dp, top = 27.dp, bottom = 16.dp)
                 .navigationFocusGroup { runCatching { sceneFocus?.tab(activeTab)?.requestFocus() == true }.getOrDefault(false) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             if (profile != null) {
-                // #892: as tall as the tab and action pills beside it (a 42 dp control inside 6 dp of padding).
-                ProfileMenuButton(profile, size = 54.dp,
+                ProfileMenuButton(profile, size = 40.dp,
                     modifier = Modifier.semantics { contentDescription = "Profile: ${profile.name}" },
                     onFallback = onProfile)
             } else {
@@ -181,8 +182,8 @@ fun ModernTopBar(
                     modifier = Modifier.then(capsule)
                         .clip(CircleShape).let { m -> val tabsScroll = rememberScrollState()
                             // #866: tabs that don't all fit fade out at the edge they continue past.
-                            m.overflowFade(tabsScroll).horizontalScroll(tabsScroll) }.padding(6.dp).focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            m.overflowFade(tabsScroll).horizontalScroll(tabsScroll) }.padding(4.dp).focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     navigation.forEachIndexed { index, id -> key(id) {
@@ -208,7 +209,7 @@ fun ModernTopBar(
                         LaunchedEffect(inkTarget) { ink.animateTo(inkTarget, androidx.compose.animation.core.tween(fadeMillis, easing = SoftEase)) }
                         Focusable(
                             onClick = { onTab(id) },
-                            modifier = Modifier.height(42.dp)
+                            modifier = Modifier.height(36.dp)
                                 .let { m -> if (sceneFocus != null) m.navigationTabTarget(sceneFocus, id) else searchFocus?.takeIf { id == NavTabs.SEARCH }?.let { m.focusRequester(it) } ?: m }
                                 .let { m -> if (sceneFocus != null) m.focusProperties {
                                     // Explicit neighbors avoid scroll-group geometry restarting at Search.
@@ -229,13 +230,13 @@ fun ModernTopBar(
                             focusedScale = TvTokens.Focus.None,
                         ) {
                             if (id == NavTabs.SEARCH) {
-                                Box(Modifier.size(42.dp).semantics { contentDescription = "Search" }, contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(36.dp).semantics { contentDescription = "Search" }, contentAlignment = Alignment.Center) {
                                     SearchGlyph(inkTarget)
                                 }
                             } else {
                                 // Surface places bare content at the top. Match the icon
                                 // tabs' explicit height and center the label within it.
-                                Box(Modifier.height(42.dp).padding(horizontal = if (compact) 14.dp else 18.dp),
+                                Box(Modifier.height(36.dp).padding(horizontal = 14.dp),
                                     contentAlignment = Alignment.Center) {
                                     // #865: one weight for every tab, so a tab's width doesn't change when its page opens.
                                     androidx.compose.foundation.text.BasicText(tabTitle(id),
@@ -249,8 +250,8 @@ fun ModernTopBar(
                 }
                 }
                 FrostedPill {
-                Row(capsule.padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(capsule.padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
                     NavigationAction(stringResource(R.string.ui_screensaver_now), Icons.Outlined.IcScreensaver) { onTab(NavTabs.SCREENSAVER) }
                     // #876: a dot while there are notifications newer than the last look at quick settings.
                     Box {
@@ -261,21 +262,17 @@ fun ModernTopBar(
                 }
                 }
             }
-            Column(Modifier.widthIn(max = if (compact) 150.dp else 210.dp),
-                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    EmberLogo(height = if (compact) 22.dp else 26.dp, tint = Fg)
-                    Text(time, fontSize = if (compact) 14.sp else 16.sp, color = Fg, maxLines = 1, softWrap = false, style = OverArt)
-                    // #875: the remote's battery, after a thin divider, when a connected remote reports one.
-                    val battery = rememberRemoteBattery()
-                    if (battery != null) {
-                        Box(Modifier.width(2.dp).height(12.dp).background(Fg.copy(alpha = .35f), RoundedCornerShape(1.dp)))
-                        RemoteBatteryStatus(battery, Fg)
-                    }
-                }
+            // #894: one status row, as tall as the pills: battery, clock, then weather and the logo after thin dividers.
+            Row(Modifier.height(44.dp).widthIn(max = if (compact) 220.dp else 300.dp), verticalAlignment = Alignment.CenterVertically) {
+                val battery = rememberRemoteBattery()
+                if (battery != null) RemoteBatteryStatus(battery, Fg, Modifier.padding(end = 10.dp))
+                Text(time, fontSize = 18.sp, color = Fg, maxLines = 1, softWrap = false, style = OverArt)
                 weather?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, fontSize = 12.sp, color = Fg.copy(alpha = .85f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = OverArt)
+                    StatusDivider()
+                    Text(it, fontSize = 16.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis, style = OverArt, modifier = Modifier.weight(1f, fill = false))
                 }
+                StatusDivider()
+                EmberLogo(height = 18.dp, tint = Fg)
             }
         }
     }
@@ -285,7 +282,7 @@ fun ModernTopBar(
 private fun NavigationAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Focusable(onClick = onClick,
-        modifier = Modifier.size(42.dp).semantics { contentDescription = label }
+        modifier = Modifier.size(36.dp).semantics { contentDescription = label }
             .onFocusChanged { focused = it.isFocused || it.hasFocus },
         radius = TvTokens.Shape.Pill, container = Color.Transparent, focusedContainer = PillColor,
         focusedContent = OnPillColor, outline = false, focusedScale = TvTokens.Focus.Control,
@@ -436,4 +433,10 @@ internal fun rememberUnreadNotifications(): Boolean {
         app.ember.tv.home.PlaybackAccess.granted(context) &&
             app.ember.tv.home.NotificationsSeen.unread(app.ember.tv.home.NotificationFeed.current(context.packageName), app.ember.tv.home.NotificationsSeen.at(context))
     }
+}
+
+/** #894: the thin divider between status items (2 x 12 dp, 10 dp either side). */
+@Composable
+private fun StatusDivider() {
+    Box(Modifier.padding(horizontal = 10.dp).width(2.dp).height(12.dp).background(Fg.copy(alpha = .35f), RoundedCornerShape(1.dp)))
 }
