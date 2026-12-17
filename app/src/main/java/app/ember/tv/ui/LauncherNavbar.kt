@@ -51,12 +51,13 @@ internal val LocalSideNavigation = androidx.compose.runtime.staticCompositionLoc
 @Composable
 internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,tabs:List<String>,current:String,
     weather:String?,profile:Profile,onTab:(String)->Unit,onProfile:()->Unit,modifier:Modifier=Modifier,
-    /** #873: the top bar slides up out of view (Home scrolled down, focus on the page). */
-    hidden:Boolean=false,
+    /**
+     * #873, #893: on a page that scrolls the bar away (Home), how far the page has scrolled from its top,
+     * in pixels. The bar is then drawn over the page and moves up with it; null keeps it fixed above.
+     */
+    scrolled:(()->Float)?=null,
     content:@Composable (Boolean)->Unit) {
     val chosen=NavbarStyles.normalize(style)
-    val shown by androidx.compose.animation.core.animateFloatAsState(if(hidden)0f else 1f,
-        androidx.compose.animation.core.tween(PolishMotion.duration(TvTokens.Motion.EdgePanel,LocalRenderOptions.current,LocalReduceMotion.current),easing=SoftEase),label="navbarShown")
     val enabled=NavbarStyles.available(launcher) && current!=NavTabs.SETTINGS
     val side=NavbarStyles.side(chosen,launcher,current)
     val owner=LocalNavigationFocus.current
@@ -102,13 +103,7 @@ internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,ta
     }) {
         val panelHeight=(maxHeight-76.dp).coerceAtLeast(100.dp)
         val panelWidth=minOf(240.dp*LocalDensity.current.fontScale.coerceIn(1f,1.5f),maxWidth-32.dp)
-        Column(Modifier.fillMaxSize().padding(start=if(side)SidebarRailWidth else 0.dp)) {
-            if(enabled && !side) Box(Modifier.fillMaxWidth().layout { measurable,constraints ->
-                // #873: the bar slides up by its own height and the page below takes the room.
-                val placeable=measurable.measure(constraints)
-                val height=(placeable.height*shown).roundToInt()
-                layout(placeable.width,height) {placeable.placeRelative(0,height-placeable.height)}
-            }.graphicsLayer {alpha=shown}) { NavbarScope(chosen) {
+        val topBar:@Composable ()->Unit = { NavbarScope(chosen) {
                 when(chosen) {
                     NavbarStyles.EMBER -> ModernTopBar(tabs,current,onTab,weather,profile,onProfile=onProfile)
                     NavbarStyles.CINEMA -> CinemaNavbar(tabs,current,onTab,weather,profile,onProfile)
@@ -126,8 +121,35 @@ internal fun LauncherNavbarFrame(style:String,launcher:String,position:String,ta
                     }
                 }
             } }
-            Box(Modifier.weight(1f).fillMaxWidth().testTag("navbar_content")) {
-                androidx.compose.runtime.CompositionLocalProvider(LocalSideNavigation provides side) {content(side)}
+        // #893: one layout for every page, so a page keeps its place in the composition when the bar's mode
+        // changes. With [scrolled] (Home) the page fills the screen and starts below the bar, which sits over it
+        // and moves up with it; otherwise the page starts under the bar.
+        val showBar=enabled && !side
+        val overlay=showBar && scrolled!=null
+        var barHeight by remember { mutableIntStateOf(0) }
+        val density=LocalDensity.current
+        androidx.compose.ui.layout.Layout(modifier=Modifier.fillMaxSize().padding(start=if(side)SidebarRailWidth else 0.dp), content={
+            Box(Modifier.testTag("navbar_content")) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalSideNavigation provides side,
+                    LocalTopBarInset provides if(overlay) with(density) { barHeight.toDp() } else 0.dp) {content(side)}
+            }
+            if(showBar) Box(Modifier.graphicsLayer {
+                val move=scrolled
+                if(move!=null && barHeight>0) {
+                    val shift=move().coerceIn(0f,barHeight.toFloat())
+                    translationY=-shift
+                    alpha=1f-shift/barHeight
+                }
+            }) { topBar() }
+        }) { measurables, constraints ->
+            val bar=if(measurables.size>1) measurables[1].measure(constraints.copy(minHeight=0)) else null
+            val height=bar?.height ?: 0
+            if(height!=barHeight) barHeight=height
+            val top=if(overlay) 0 else height
+            val page=measurables[0].measure(androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth,(constraints.maxHeight-top).coerceAtLeast(0)))
+            layout(constraints.maxWidth,constraints.maxHeight) {
+                page.place(0,top)
+                bar?.place(0,0)
             }
         }
         if(enabled && side) NavbarScope(NavbarStyles.SIDEBAR) {
@@ -259,3 +281,6 @@ private fun NavbarTab(id:String,selected:Boolean,modifier:Modifier=Modifier,comp
         }
     }
 }
+
+/** #893: how far the top bar reaches down over a page that scrolls it away; 0 when the bar sits above the page. */
+internal val LocalTopBarInset = androidx.compose.runtime.compositionLocalOf { 0.dp }

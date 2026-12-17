@@ -600,9 +600,10 @@ private fun RootContent(
                     app.ember.tv.ui.ModernBackdrop(shown, dim = if (atTop && vm.heroOn) 0f else 0.55f, heightFraction = if(app.ember.tv.ui.Ui.emberX)1f else app.ember.tv.data.HeroBanner.BACKDROP_FRACTION, shade = if (atTop && vm.heroOn) .82f else 1f, onPresented = { presentedHero = it })
             }
             if (current == NavTabs.SEARCH || current == NavTabs.LIVE) app.ember.tv.ui.SearchBackdrop()
-        // #873: on Home, the top bar slides out of view once the page scrolls down, unless focus is in it.
-        val homeScrolled by remember { derivedStateOf { homeState.firstVisibleItemIndex > 0 || homeState.firstVisibleItemScrollOffset > 0 } }
-        val barHidden = current == NavTabs.HOME && !light && homeScrolled && navigation.focusedTab == null
+        // #873, #893: on Home the top bar scrolls away with the page, as far as the page has moved from its top.
+        val homeBarScroll: (() -> Float)? = if (current == NavTabs.HOME && !light) ({
+            if (homeState.firstVisibleItemIndex > 0) Float.MAX_VALUE else homeState.firstVisibleItemScrollOffset.toFloat()
+        }) else null
         // #873: Home pressed on Home: back to the top, with focus on the hero when there is one.
         LaunchedEffect(vm.homeToTop) {
             if (vm.homeToTop == 0) return@LaunchedEffect
@@ -612,7 +613,7 @@ private fun RootContent(
         }
         androidx.compose.runtime.SideEffect { app.ember.tv.ui.NotificationDot.on = vm.launcherExtras.options.notifications && !vm.profiles.profile.kids }
         app.ember.tv.ui.LauncherNavbarFrame(vm.look.navbarStyle,vm.look.uiStyle,vm.look.menuPosition,tabs,current,
-            vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true},hidden=barHidden) { side ->
+            vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true},scrolled=homeBarScroll) { side ->
             Box(Modifier.fillMaxSize().pageEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
                 app.ember.tv.ui.ArtworkPageContent {
                 // #891: the last few pages opened stay built, parked out of sight, so going back to one is instant

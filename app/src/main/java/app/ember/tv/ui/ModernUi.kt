@@ -336,8 +336,12 @@ internal fun ModernHome(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { homeTop = it.positionInWindow().y }) {
-        val panelHeight = maxHeight * .48f
+        // #893: the top bar is drawn over Home and scrolls away with it; Home starts below it.
+        val topInset = LocalTopBarInset.current
+        val viewHeight = maxHeight - topInset
+        val panelHeight = viewHeight * .48f
         val density = androidx.compose.ui.platform.LocalDensity.current
+        val topInsetPx = with(density) { topInset.toPx() }
         val panelPx = with(density) { panelHeight.toPx() }
         val panelInsetPx = with(density) { (panelHeight + 36.dp).toPx() }
         val bring = remember(state, defaultBring, heroPosition, panelInsetPx) {
@@ -348,10 +352,10 @@ internal fun ModernHome(
         androidx.compose.runtime.SideEffect {
             if (panelShown && decoratedSubject != null) panelBackdrop.subject = decoratedSubject
             else if (!panelVisible) panelBackdrop.subject = null
-            panelBackdrop.bottomPx = homeTop + panelPx
+            panelBackdrop.bottomPx = homeTop + topInsetPx + panelPx
         }
-        val heroHeight = HeroLayout.height(maxHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
-        androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=maxHeight}
+        val heroHeight = HeroLayout.height(viewHeight.value,androidx.compose.ui.platform.LocalDensity.current.fontScale).dp
+        androidx.compose.runtime.SideEffect {heroFits.value=heroHeight<=viewHeight}
         CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides HomeFocusScrollHandled,
             LocalRowBleed provides ROW_BLEED) {
         LazyColumn(
@@ -360,9 +364,9 @@ internal fun ModernHome(
             modifier = Modifier.fillMaxSize().homeFocusScroll(state, bring, vertical = true, reducedMotion = reduceScrollMotion)
                 .clipToBounds().drawWithContent {
                     val inset = panelPx * panelClip.value
-                    if (inset > 0f) clipRect(top = inset) { this@drawWithContent.drawContent() } else drawContent()
+                    if (inset > 0f) clipRect(top = topInsetPx + inset) { this@drawWithContent.drawContent() } else drawContent()
                 },
-            contentPadding = PaddingValues(start = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, end = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, top = 4.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, end = (if(isEmberX)EmberXLayout.Gutter else TvTokens.Space.Page).dp, top = 4.dp + topInset, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // Settings > Home layout decides which sections show and in what order.
@@ -371,7 +375,7 @@ internal fun ModernHome(
                 // Only the vertical list clears the hero; horizontal rows keep their own pivot.
                 CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides defaultBring, LocalCardRow provides b.key) {
                 when (b) {
-                    is HomeViewModel.HomeBlock.Hero -> Box(Modifier.homeFocusAnchor(heroHeight <= maxHeight)) {
+                    is HomeViewModel.HomeBlock.Hero -> Box(Modifier.homeFocusAnchor(heroHeight <= viewHeight)) {
                         ModernHero(hero, heroIndex, onHeroIndex, heroHeight, vm::isSaved, vm::toggleWatchlist, onOpenTitle,
                             presented = presentedHero, rotating = interactive && LocalSceneInteractive.current && heroVisible && !state.isScrollInProgress,
                             onFocus = { onAmbient(null) }, onFocusState = { heroHasFocus = it })
@@ -383,14 +387,14 @@ internal fun ModernHome(
                     // #183: holding OK on a title in a widget row also offers the widget's own actions.
                     is HomeViewModel.HomeBlock.Row -> WidgetActions(vm, b.widget) { if (b.widget?.style == app.ember.tv.data.HomeWidgets.HERO) ModernSection(b.row.displayTitle) {
                         // #161: a banner of its own, with its own artwork; the main hero keeps the page backdrop.
-                        WidgetHero(b.key, b.row.items, minOf(heroHeight * .82f, maxHeight * .7f), vm::isSaved, vm::toggleWatchlist, onOpenTitle,
+                        WidgetHero(b.key, b.row.items, minOf(heroHeight * .82f, viewHeight * .7f), vm::isSaved, vm::toggleWatchlist, onOpenTitle,
                             rotating = interactive && LocalSceneInteractive.current, onFocus = { focusTitle(null) })
                     } else if (b.widget?.style == app.ember.tv.data.HomeWidgets.CAROUSEL) {
                         // #167, #201: the whole page, edge to edge, a title at a time; its name sits on the picture.
                         DisposableEffect(b.key) {
                             onDispose { if (focusedCarousel == b.key) focusedCarousel = null }
                         }
-                        val carouselHeight = maxHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp
+                        val carouselHeight = viewHeight * WidgetLook.CAROUSEL_HEIGHT - 4.dp
                         Box(Modifier.homeFocusAnchor()) {
                             WidgetCarousel(b.key, b.row.items, carouselHeight, vm::isSaved, onOpenTitle,
                                 rotating = interactive && LocalSceneInteractive.current,
@@ -427,8 +431,8 @@ internal fun ModernHome(
                     // #184: a loading widget holds the room its style will take.
                     is HomeViewModel.HomeBlock.Loading -> ModernSection(b.title) {
                         when (b.widget?.style) {
-                            app.ember.tv.data.HomeWidgets.CAROUSEL -> LoadingPanel(maxHeight * WidgetLook.CAROUSEL_HEIGHT)
-                            app.ember.tv.data.HomeWidgets.HERO -> LoadingPanel(minOf(heroHeight * .82f, maxHeight * .7f))
+                            app.ember.tv.data.HomeWidgets.CAROUSEL -> LoadingPanel(viewHeight * WidgetLook.CAROUSEL_HEIGHT)
+                            app.ember.tv.data.HomeWidgets.HERO -> LoadingPanel(minOf(heroHeight * .82f, viewHeight * .7f))
                             else -> LoadingCards(WidgetLook.of(b.widget, wide).wide)
                         }
                     }
