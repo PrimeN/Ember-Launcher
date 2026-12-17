@@ -344,10 +344,14 @@ internal fun ModernHome(
         val topInsetPx = with(density) { topInset.toPx() }
         val panelPx = with(density) { panelHeight.toPx() }
         val panelInsetPx = with(density) { (panelHeight + 36.dp).toPx() }
-        val bring = remember(state, defaultBring, heroPosition, panelInsetPx) {
-            HomeBringIntoViewSpec(state, defaultBring, { heroHasFocus }, { heroFits.value }, heroPosition, { focusedCarousel }) {
-                if (vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null) panelInsetPx else 0f
-            }
+        // #899: with the bar drawn over Home, rows past the hero keep the bar's own top margin.
+        val rowTopPx = if (topInset > 0.dp) with(density) { 27.dp.toPx() } else 0f
+        val heroFadePx = with(density) { 64.dp.toPx() }
+        val heroGonePx = rowTopPx + with(density) { 14.dp.toPx() } // the first row's top margin and the list spacing
+        val bring = remember(state, defaultBring, heroPosition, panelInsetPx, rowTopPx) {
+            HomeBringIntoViewSpec(state, defaultBring, { heroHasFocus }, { heroFits.value }, heroPosition, { focusedCarousel },
+                panelInset = { if (vm.look.homeDetailsPanel && !heroHasFocus && panelSubject != null) panelInsetPx else 0f },
+                topMargin = { rowTopPx })
         }
         androidx.compose.runtime.SideEffect {
             if (panelShown && decoratedSubject != null) panelBackdrop.subject = decoratedSubject
@@ -375,7 +379,15 @@ internal fun ModernHome(
                 // Only the vertical list clears the hero; horizontal rows keep their own pivot.
                 CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides defaultBring, LocalCardRow provides b.key) {
                 when (b) {
-                    is HomeViewModel.HomeBlock.Hero -> Box(Modifier.homeFocusAnchor(heroHeight <= viewHeight)) {
+                    is HomeViewModel.HomeBlock.Hero -> Box(Modifier.homeFocusAnchor(heroHeight <= viewHeight).graphicsLayer {
+                        // #899: the hero's last sliver above the first row fades out, so its buttons and dots never peek.
+                        if (rowTopPx > 0f) {
+                            val layout = state.layoutInfo
+                            val item = layout.visibleItemsInfo.firstOrNull { it.key == b.key }
+                            alpha = if (item == null) 1f
+                                else ((item.offset + item.size - layout.viewportStartOffset - heroGonePx) / heroFadePx).coerceIn(0f, 1f)
+                        }
+                    }) {
                         ModernHero(hero, heroIndex, onHeroIndex, heroHeight, vm::isSaved, vm::toggleWatchlist, onOpenTitle,
                             presented = presentedHero, rotating = interactive && LocalSceneInteractive.current && heroVisible && !state.isScrollInProgress,
                             onFocus = { onAmbient(null) }, onFocusState = { heroHasFocus = it })
@@ -495,12 +507,9 @@ internal fun ModernHome(
 
 @Composable
 fun ModernSection(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
-    // #889: with Tile glow on, a row keeps extra room above its cards for the glow. That room tucks under
-    // this title: the title draws over the row and the glow passes under the text.
-    // #897: the title sits twice as far above the cards (28 dp), and below the cards the row keeps the
-    // same room as a collection row before the next title.
-    val extra = with(androidx.compose.ui.platform.LocalDensity.current) { (glowRoom(12.dp) - 12.dp).coerceAtLeast(0.dp).roundToPx() }
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
+    // #898: the same title and row spacing as a collection row: the title 2 dp above the row, which keeps
+    // its glow room above and below its cards. #889: the title draws over the row, so glow passes under it.
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 2.dp.roundToPx() }
     androidx.compose.ui.layout.Layout(content = {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(start = 4.dp)) {
             Text(title, fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg)
@@ -511,7 +520,7 @@ fun ModernSection(title: String, subtitle: String? = null, content: @Composable 
         val loose = constraints.copy(minHeight = 0)
         val header = measurables[0].measure(loose)
         val body = measurables[1].measure(loose)
-        val bodyTop = header.height + gap - extra
+        val bodyTop = header.height + gap
         val height = (bodyTop + body.height).coerceAtLeast(header.height)
         layout(maxOf(header.width, body.width), height) {
             // The row first, then the title over it.

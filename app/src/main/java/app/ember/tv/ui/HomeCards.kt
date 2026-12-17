@@ -401,8 +401,8 @@ fun AppsGrid(
                     modifier = Modifier.screenBleed(row),
                     state = row,
                     horizontalArrangement = Arrangement.spacedBy(gap),
-                    // Room for App glow above and below, so the row doesn't cut it off.
-                    contentPadding = bleedPadding(4.dp, glowRoom(6.dp)),
+                    // Room for App glow above and below, as in media and collection rows (#898).
+                    contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),
                 ) {
                     items(line, key = { it.pkg }) { app ->
                         when {

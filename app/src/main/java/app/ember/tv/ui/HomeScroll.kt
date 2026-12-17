@@ -275,6 +275,8 @@ internal class HomeBringIntoViewSpec(
     private val focusedCarousel: () -> String? = { null },
     /** #699: with the details panel showing, the focused row's cards sit this far from the top. */
     private val panelInset: () -> Float = { 0f },
+    /** #899: with the top bar drawn over Home, rows past the hero stop this far below the top edge. */
+    private val topMargin: () -> Float = { 0f },
 ) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val distance = normal.calculateScrollDistance(offset, size, containerSize)
@@ -296,7 +298,7 @@ internal class HomeBringIntoViewSpec(
         // hero is visible, its trailing edge is enough to keep it out of the destination frame.
         val top = firstContent?.offset ?: layout.visibleItemsInfo.firstOrNull { it.key == "hero" }?.let { it.offset + it.size }
             ?: return distance
-        val boundary = (top - layout.viewportStartOffset).toFloat()
+        val boundary = (top - layout.viewportStartOffset).toFloat() - topMargin()
         return if (offset >= boundary - 1f) maxOf(distance, boundary) else distance
     }
 }
