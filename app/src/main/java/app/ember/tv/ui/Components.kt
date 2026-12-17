@@ -263,18 +263,26 @@ fun SwitchChip(label: String, on: Boolean, modifier: Modifier = Modifier, locked
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (label.isNotEmpty()) Text(label, fontSize = TvTokens.Type.Label.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-            // On: accent track (darker on the white focused pill); off: grey track.
+            // #884: on is a solid track in the theme's colour with a dark knob; off is a faint track with a
+            // light knob. On the focused (pale) pill, on turns to the pill's own dark ink so it still stands out.
+            val onAccent = MaterialTheme.colorScheme.onPrimary
             val track = when {
-                shownOn && focused -> lerp(accent, Color.Black, 0.25f)
-                shownOn -> accent.copy(alpha = ThemeLadders.TRACK)
-                focused -> OnPillColor.copy(alpha = 0.35f)
+                shownOn && focused -> OnPillColor
+                shownOn -> accent
+                focused -> OnPillColor.copy(alpha = 0.22f)
                 else -> Fg.copy(alpha = ThemeLadders.HOVER)
+            }
+            val knob = when {
+                shownOn && focused -> PillColor
+                shownOn -> onAccent
+                focused -> OnPillColor.copy(alpha = .65f)
+                else -> Fg.copy(alpha = .85f)
             }
             Box(
                 Modifier.width(40.dp).height(22.dp).clip(RoundedCornerShape(50)).background(track),
                 contentAlignment = if (shownOn) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
-                Box(Modifier.padding(3.dp).size(16.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.padding(3.dp).size(16.dp).clip(CircleShape).background(knob))
             }
         }
     }

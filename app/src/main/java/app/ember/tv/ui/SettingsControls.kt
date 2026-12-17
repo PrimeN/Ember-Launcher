@@ -62,10 +62,23 @@ internal fun SettingToggle(label: String, note: String?, on: Boolean, unavailabl
                 Text(label, fontSize = if (floating) TvTokens.Type.Label.sp else TvTokens.Type.SettingsLabel.sp)
                 (unavailable ?: note)?.let { Text(it, fontSize = TvTokens.Type.Caption.sp, color = if (focused) OnPillColor.copy(alpha = .75f) else Mute) }
             }
-            Box(Modifier.size(44.dp, 24.dp).clip(RoundedCornerShape(50))
-                .background(if (on) MaterialTheme.colorScheme.primary else Color.Gray),
+            // #884: on is a solid track in the theme's colour with a dark knob (the pill's own dark ink when
+            // focused); off is a faint track with a light knob. A white knob vanished on the pale theme colours.
+            val track = when {
+                on && focused -> OnPillColor
+                on -> MaterialTheme.colorScheme.primary
+                focused -> OnPillColor.copy(alpha = .22f)
+                else -> Fg.copy(alpha = .22f)
+            }
+            val knob = when {
+                on && focused -> PillColor
+                on -> MaterialTheme.colorScheme.onPrimary
+                focused -> OnPillColor.copy(alpha = .65f)
+                else -> Fg.copy(alpha = .85f)
+            }
+            Box(Modifier.size(44.dp, 24.dp).clip(RoundedCornerShape(50)).background(track),
                 contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-                Box(Modifier.padding(3.dp).size(18.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                Box(Modifier.padding(3.dp).size(18.dp).clip(RoundedCornerShape(50)).background(knob))
             }
         }
     }
