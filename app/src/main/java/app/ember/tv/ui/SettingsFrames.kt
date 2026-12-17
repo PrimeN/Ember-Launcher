@@ -262,19 +262,24 @@ private fun SettingsCategoryButton(category:SettingsCategory,selected:Boolean,re
 
 @Composable
 private fun SettingsTopicRow(topic:SettingsTab,modifier:Modifier=Modifier,onClick:()->Unit) {
-    var focused by remember {mutableStateOf(false)}
-    val foreground=if(focused)OnPillColor else Fg
-    Focusable(onClick=onClick,modifier=modifier.fillMaxWidth().onFocusChanged {focused=it.isFocused},radius=TvTokens.Shape.Large,
+    // #861: focus no longer recomposes the row. Icons and the title take the card's own content colour;
+    // the summary reads focus when it is drawn. The strings are looked up once.
+    val focused=remember {mutableStateOf(false)}
+    val title=topic.title(); val summary=topic.summary()
+    val mute=Mute; val onPill=OnPillColor.copy(alpha=.75f)
+    val summaryStyle=remember {androidx.compose.ui.text.TextStyle(fontSize=TvTokens.Type.Caption.sp)}
+    Focusable(onClick=onClick,modifier=modifier.fillMaxWidth().onFocusChanged {focused.value=it.isFocused},radius=TvTokens.Shape.Large,
         container=Wash,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
         Row(Modifier.fillMaxWidth().heightIn(min=66.dp).padding(horizontal=16.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-            androidx.tv.material3.Icon(topic.icon(),null,tint=foreground,modifier=Modifier.size(24.dp))
+            androidx.tv.material3.Icon(topic.icon(),null,modifier=Modifier.size(24.dp))
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                Text(topic.title(),fontSize=16.sp,fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(topic.summary(),fontSize=TvTokens.Type.Caption.sp,color=if(focused)OnPillColor.copy(alpha=.75f) else Mute,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text(title,fontSize=16.sp,fontWeight=FontWeight.Medium,maxLines=2,overflow=TextOverflow.Ellipsis)
+                androidx.compose.foundation.text.BasicText(summary,style=summaryStyle,maxLines=2,overflow=TextOverflow.Ellipsis,
+                    color={if(focused.value)onPill else mute})
             }
             androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowForward,null,
-                tint=foreground,modifier=Modifier.size(18.dp))
+                modifier=Modifier.size(18.dp))
         }
     }
 }
