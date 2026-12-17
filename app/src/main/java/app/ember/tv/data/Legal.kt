@@ -219,6 +219,9 @@ object Legal {
                 Item("Fluent Emoji", "Ready-made profile avatars: Microsoft's Fluent Emoji 3D. MIT License; copyright Microsoft Corporation.",
                     "https://github.com/microsoft/fluentui-emoji", "licenses/fluentui-emoji-LICENSE.txt"),
                 Item("AndroidX ProfileInstaller", "Installs startup profiles so the app starts faster. Apache License 2.0.", "https://developer.android.com/jetpack/androidx"),
+                Item("Google Sans Flex", "Typeface. Copyright 2015 The Google Sans Flex Authors. " +
+                    "SIL Open Font License 1.1.",
+                    "https://github.com/googlefonts/googlesans-flex", "licenses/GoogleSansFlex-OFL.txt"),
                 // #323: libraries that Ember's own dependencies bring into the app.
                 Item("Mozilla Rhino", "JavaScript engine used by NewPipe Extractor for trailers. Mozilla Public License 2.0; its source is available from Mozilla.", "https://github.com/mozilla/rhino"),
                 Item("jsoup, Bouncy Castle, SLF4J, MBassador, nanojson and Protocol Buffers",
