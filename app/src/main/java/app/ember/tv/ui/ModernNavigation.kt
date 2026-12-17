@@ -176,7 +176,9 @@ fun ModernTopBar(
                 FrostedPill(Modifier.weight(1f, fill = false)) {
                 Row(
                     modifier = Modifier.then(capsule)
-                        .clip(CircleShape).horizontalScroll(rememberScrollState()).padding(6.dp).focusGroup(),
+                        .clip(CircleShape).let { m -> val tabsScroll = rememberScrollState()
+                            // #866: tabs that don't all fit fade out at the edge they continue past.
+                            m.overflowFade(tabsScroll).horizontalScroll(tabsScroll) }.padding(6.dp).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -221,7 +223,8 @@ fun ModernTopBar(
                                 Box(Modifier.height(42.dp).padding(horizontal = if (compact) 14.dp else 18.dp),
                                     contentAlignment = Alignment.Center) {
                                     Text(tabTitle(id),
-                                        fontSize = TvTokens.Type.Navigation.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        // #865: one weight for every tab, so a tab's width doesn't change when its page opens.
+                                        fontSize = TvTokens.Type.Navigation.sp, fontWeight = FontWeight.Medium,
                                         color = tabText, maxLines = 1, softWrap = false)
                                 }
                             }

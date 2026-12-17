@@ -64,3 +64,23 @@ internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, mor
                 if (strip >= 1f && more()) drawRect(fade, topLeft = Offset(start, 0f), size = Size(strip, size.height), blendMode = BlendMode.DstIn)
             }
         }
+
+/**
+ * #866: a scrolling strip fades out over [length] at each edge it continues past, and not at all
+ * when everything fits. Drawn through the strip's own layer only while it overflows.
+ */
+internal fun Modifier.overflowFade(scroll: androidx.compose.foundation.ScrollState, length: androidx.compose.ui.unit.Dp = 80.dp): Modifier =
+    graphicsLayer { compositingStrategy = if (scroll.canScrollBackward || scroll.canScrollForward) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+        .drawWithContent {
+            drawContent()
+            val fade = minOf(length.toPx(), size.width / 3f)
+            val rtl = layoutDirection == LayoutDirection.Rtl
+            // In right-to-left the strip starts at the right edge.
+            val atStart = scroll.canScrollBackward; val atEnd = scroll.canScrollForward
+            val leftOpen = if (rtl) atEnd else atStart
+            val rightOpen = if (rtl) atStart else atEnd
+            if (leftOpen) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade),
+                size = Size(fade, size.height), blendMode = BlendMode.DstIn)
+            if (rightOpen) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height), blendMode = BlendMode.DstIn)
+        }

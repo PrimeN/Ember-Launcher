@@ -211,7 +211,9 @@ private fun CinemaNavbar(tabs:List<String>,current:String,onTab:(String)->Unit,w
         .navigationFocusGroup {runCatching {owner?.tab(active)?.requestFocus()==true}.getOrDefault(false)},
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         ProfileMenuButton(profile,size=36.dp,onFallback=onProfile)
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically,
+        val tabsScroll=rememberScrollState()
+        // #866: tabs that don't all fit fade out at the edge they continue past.
+        Row(Modifier.weight(1f).overflowFade(tabsScroll).horizontalScroll(tabsScroll),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             entries.forEachIndexed {index,id->key(id) {
                 NavbarTab(id,active==id,Modifier.height(44.dp)
@@ -239,7 +241,8 @@ private fun NavbarTab(id:String,selected:Boolean,modifier:Modifier=Modifier,comp
         Row(Modifier.padding(horizontal=if(compact)8.dp else 12.dp).heightIn(min=42.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(if(compact)6.dp else 9.dp)) {
             NavGlyph(id,LocalContentColor.current)
-            Text(title,fontSize=if(compact)14.sp else 16.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Medium,
+            Text(title,fontSize=if(compact)14.sp else 16.sp,fontWeight=FontWeight.Medium, // #865: one weight, so the tab keeps its width
+                
                 maxLines=1,softWrap=false,overflow=TextOverflow.Ellipsis,modifier=Modifier.testTag("navbar_label_$id"))
         }
     }
