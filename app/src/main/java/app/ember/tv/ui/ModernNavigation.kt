@@ -165,7 +165,8 @@ fun ModernTopBar(
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             if (profile != null) {
-                ProfileMenuButton(profile, size = 42.dp,
+                // #892: as tall as the tab and action pills beside it (a 42 dp control inside 6 dp of padding).
+                ProfileMenuButton(profile, size = 54.dp,
                     modifier = Modifier.semantics { contentDescription = "Profile: ${profile.name}" },
                     onFallback = onProfile)
             } else {
