@@ -678,12 +678,12 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
                     val key = selected
                     // #853: as on Google TV, focus coming from the row above or below lands only on a card
                     // that is wholly on screen, never on one cut off (and faded) at the edge.
-                    val whole = wholeCards(rowState.layoutInfo)
+                    val layout = rowState.layoutInfo
+                    val remembered = layout.visibleItemsInfo.firstOrNull { it.key == key }
                     val target = when {
-                        key == null -> null
-                        whole.any { it.key == key } -> key
-                        else -> rowState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { cut ->
-                            whole.minByOrNull { kotlin.math.abs(it.index - cut.index) }?.key }
+                        key == null || remembered == null -> null
+                        shownFraction(layout, remembered) >= .5f -> key
+                        else -> wholeCards(layout).minByOrNull { kotlin.math.abs(it.index - remembered.index) }?.key
                     }
                     if (target != null) runCatching { keeper.requesters[target]?.requestFocus() }
                 }
@@ -751,9 +751,14 @@ private val tmdbSized = Regex("""image\.tmdb\.org/t/p/w\d+/""")
 /** Home's default entry point from the menu: the hero's Watch now button (#66). */
 internal const val HERO_ENTRY = "hero-watch-now"
 
-/** #853: the cards wholly inside a row, leaving out the strip its edge fade covers. */
-internal fun wholeCards(layout: androidx.compose.foundation.lazy.LazyListLayoutInfo): List<androidx.compose.foundation.lazy.LazyListItemInfo> {
-    val end = layout.viewportEndOffset - (layout.viewportSize.width * EDGE_FADE_FRACTION).toInt()
-    // A tenth of a card of slack absorbs scroll rounding; the card peeking in at the edge is cut by far more.
-    return layout.visibleItemsInfo.filter { it.offset >= layout.viewportStartOffset - it.size / 10 && it.offset + it.size <= end + it.size / 10 }
+/** #853: how much of a row's card is on screen, from 0 to 1. */
+internal fun shownFraction(layout: androidx.compose.foundation.lazy.LazyListLayoutInfo, item: androidx.compose.foundation.lazy.LazyListItemInfo): Float {
+    if (item.size <= 0) return 0f
+    val start = maxOf(item.offset, layout.viewportStartOffset)
+    val end = minOf(item.offset + item.size, layout.viewportEndOffset)
+    return ((end - start).coerceAtLeast(0)).toFloat() / item.size
 }
+
+/** #853: the cards (nearly) wholly on screen; the one peeking in at the edge shows far less. */
+internal fun wholeCards(layout: androidx.compose.foundation.lazy.LazyListLayoutInfo): List<androidx.compose.foundation.lazy.LazyListItemInfo> =
+    layout.visibleItemsInfo.filter { shownFraction(layout, it) >= .9f }
