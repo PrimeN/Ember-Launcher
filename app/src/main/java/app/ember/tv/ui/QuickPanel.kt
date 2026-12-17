@@ -1,5 +1,6 @@
 package app.ember.tv.ui
 
+import androidx.compose.foundation.preferKeepClear
 import app.ember.tv.openSettingsGuarded
 
 import androidx.compose.ui.res.stringResource
@@ -122,6 +123,8 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                             .padding(horizontal=12.dp,vertical=12.dp)
                             .width(MenuSizing.panelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
                             .fillMaxHeight()
+                            // #859: Android 13+ moves a picture-in-picture video out of the panel's way, as on Google TV.
+                            .preferKeepClear()
                             .graphicsLayer {
                                 alpha = progress.value
                                 translationX = (if (rtl) -1 else 1) * 28.dp.toPx() * (1f - progress.value)
