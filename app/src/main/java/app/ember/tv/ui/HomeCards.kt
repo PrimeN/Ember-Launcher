@@ -155,12 +155,22 @@ internal fun AvatarArt(avatar: app.ember.tv.data.ProfileAvatars.Avatar) {
 }
 /** A profile's round avatar: its first letter on its colour (or its ready-made avatar, or photo). */
 @Composable
-fun ProfileAvatar(p: app.ember.tv.data.Profile, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun ProfileAvatar(p: app.ember.tv.data.Profile, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null,
+    /** The navbar's button grows further and fades its ring in instead of switching it on. */
+    navbar: Boolean = false, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    val ring by animateFloatAsState(if (navbar && focused) 1f else 0f,
+        tween(PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)), label = "profileRing")
     val avatar = app.ember.tv.data.ProfileAvatars.of(p.avatar)
     val color = avatar?.let { Color(it.color) } ?: Color(app.ember.tv.data.Profile.COLORS.getOrElse(p.color) { app.ember.tv.data.Profile.COLORS[0] })
     // #259: read as the profile's name, not its initial.
-    Focusable(onClick = onClick, onLongClick = onLongClick, modifier = modifier.size(size).semantics { contentDescription = p.name }, radius = TvTokens.Shape.Pill, container = color, focusedContainer = color, focusedContent = Color(0xFF1F1F1F), focusedScale = TvTokens.Focus.Round) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Focusable(onClick = onClick, onLongClick = onLongClick, modifier = modifier.size(size).semantics { contentDescription = p.name }.onFocusChanged { focused = it.isFocused },
+        radius = TvTokens.Shape.Pill, container = color, focusedContainer = color, focusedContent = Color(0xFF1F1F1F),
+        outline = !navbar, focusedScale = if (navbar) TvTokens.Focus.Profile else TvTokens.Focus.Round) {
+        Box(Modifier.fillMaxSize().then(if (navbar) Modifier.drawWithContent {
+            drawContent()
+            if (ring > 0f) { val w = 2.dp.toPx(); drawCircle(Ring.copy(alpha = ring), radius = size.minDimension / 2f - w / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
+        } else Modifier), contentAlignment = Alignment.Center) {
             if (avatar != null) AvatarArt(avatar)
             else Text(p.name.take(1).uppercase(), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1F1F), modifier = Modifier.clearAndSetSemantics { })
             // #222: the profile's photo over its colour; the letter shows until it loads, or if it can't.

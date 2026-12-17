@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import app.ember.tv.data.launchInstalledApp
 import app.ember.tv.ui.guardOpeningPress
 import app.ember.tv.ui.sceneEnter
+import app.ember.tv.ui.pageEnter
 import app.ember.tv.ui.MediaDialog
 import app.ember.tv.ui.TvTokens
 
@@ -600,7 +601,7 @@ private fun RootContent(
             if (current == NavTabs.SEARCH || current == NavTabs.LIVE) app.ember.tv.ui.SearchBackdrop()
         app.ember.tv.ui.LauncherNavbarFrame(vm.look.navbarStyle,vm.look.uiStyle,vm.look.menuPosition,tabs,current,
             vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true}) { side ->
-            Box(Modifier.fillMaxSize().sceneEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
+            Box(Modifier.fillMaxSize().pageEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
                 app.ember.tv.ui.ArtworkPageContent {
                 key(current) { pageState.SaveableStateProvider("page:$current") {
                 androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides current) {

@@ -30,8 +30,12 @@ internal object TvTokens {
         const val Card=1.05f
         /** Small round icons, avatars, round app tiles and the player transport. */
         const val Round=1.08f
+        /** The navbar's profile button, which gains a ring as it grows. */
+        const val Profile=1.1f
+        /** The navbar's tab strip while focus is in it. */
+        const val Bar=1.04f
     }
-    object Motion {const val Image=120;const val Page=160;const val Panel=140;const val EdgePanel=260;const val PanelExit=100;const val Hero=240;const val Text=180;const val Rail=180}
+    object Motion {const val Image=120;const val Page=160;const val Panel=140;const val EdgePanel=260;const val PanelExit=100;const val Hero=240;const val Text=180;const val Rail=180;const val NavColour=300;const val PageSlide=700}
 }
 
 /** New cosmetic effects never spend a frame budget on Low/Economy or reduced motion. */

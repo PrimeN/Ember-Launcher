@@ -117,7 +117,7 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
                         color = androidx.tv.material3.LocalContentColor.current.copy(alpha = .7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-        } else ProfileAvatar(profile, size, anchor, onClick = show)
+        } else ProfileAvatar(profile, size, anchor, navbar = true, onClick = show)
         if (open && menu != null) {
             // Measured only while the menu is open: Home uses the full-page picker, so this is rarely needed.
             // As wide as the widest part: the avatar row (each profile and Add), the longest action or the

@@ -5,12 +5,37 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 
 internal val PanelEaseOut = CubicBezierEasing(.12f, 1f, .4f, 1f)
+/** A soft start and a long, gentle landing: the navbar's colours and the page entrance. */
+internal val SoftEase = CubicBezierEasing(.2f, .1f, 0f, 1f)
+
+/**
+ * A page opened from the navbar slides in from a tenth of the screen's width in the direction of
+ * travel and fades in a moment after it starts moving.
+ */
+@Composable internal fun Modifier.pageEnter(scene: Any?, direction: Int = 0): Modifier {
+    val slide = PolishMotion.duration(TvTokens.Motion.PageSlide, LocalRenderOptions.current, LocalReduceMotion.current)
+    if (slide == 0) return this
+    val travel = remember(scene) { direction }
+    val move = remember(scene) { androidx.compose.animation.core.Animatable(0f) }
+    val fade = remember(scene) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(scene) {
+        kotlinx.coroutines.coroutineScope {
+            launch { move.animateTo(1f, tween(slide, easing = SoftEase)) }
+            fade.animateTo(1f, tween(slide * 6 / 7, delayMillis = slide / 7, easing = SoftEase))
+        }
+    }
+    return graphicsLayer {
+        alpha = fade.value
+        translationX = travel * size.width * .1f * (1f - move.value)
+    }
+}
 
 @Composable
 internal fun rememberEntranceProgress(identity: Any?, duration: Int): State<Float> {
