@@ -24,6 +24,7 @@ import app.ember.tv.data.*
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 internal enum class FocusTileKind { APP, MEDIA, COLLECTION }
@@ -195,6 +196,8 @@ private object FocusColors {
         val colorKey = image?.let { "${tile.kind}:${tile.id}:${it.key}" }
         // #761: a colour already worked out shows at once; only a new one waits for focus to settle.
         if (!(mode == FocusBackground.COLORS && colorKey != null && FocusColors.cached(colorKey) != null)) delay(180)
+        // #860: and neither changes while the rows are still gliding.
+        if (MotionActivity.moving) snapshotFlow { MotionActivity.moving }.first { !it }
         // Retain the previous settled tint during scrolling rather than flashing grey between tiles.
         color = if (mode == FocusBackground.COLORS && image != null && colorKey != null)
             FocusColors.resolve(colorKey, image.drawable) else null

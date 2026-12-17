@@ -68,6 +68,17 @@ private data class HomeFocusScrollElement(
     override fun update(node: HomeFocusScrollNode) { node.options = this }
 }
 
+/**
+ * #860: whether Home's rows are gliding. As on Google TV, work that only decorates the page (the
+ * backdrop's colour or artwork) waits for the move to finish instead of running on its frames.
+ */
+internal object MotionActivity {
+    private val active = androidx.compose.runtime.mutableIntStateOf(0)
+    val moving: Boolean get() = active.intValue > 0
+    fun started() { active.intValue++ }
+    fun stopped() { active.intValue = (active.intValue - 1).coerceAtLeast(0) }
+}
+
 private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifier.Node(), BringIntoViewModifierNode {
     private data class RowAnchor(val key: Any, val offset: Float)
 
@@ -168,6 +179,7 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
         val scroll = Scroll(state, anchor, delta)
         activeScroll = scroll
         scrollJob = coroutineScope.launch {
+            MotionActivity.started()
             try {
                 state.scroll {
                     val durationScale = coroutineContext[MotionDurationScale]
@@ -198,6 +210,7 @@ private class HomeFocusScrollNode(var options: HomeFocusScrollElement) : Modifie
                     }
                 }
             } finally {
+                MotionActivity.stopped()
                 if (activeScroll === scroll) {
                     activeScroll = null
                     settledKey = scroll.anchor?.key
