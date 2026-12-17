@@ -14,6 +14,7 @@ import app.ember.tv.data.launchInstalledApp
 import app.ember.tv.ui.guardOpeningPress
 import app.ember.tv.ui.sceneEnter
 import app.ember.tv.ui.pageEnter
+import app.ember.tv.ui.parkedPage
 import app.ember.tv.ui.MediaDialog
 import app.ember.tv.ui.TvTokens
 
@@ -614,9 +615,19 @@ private fun RootContent(
             vm.weather.weatherText,vm.profiles.profile,tabClick,{vm.profiles.showProfilePicker=true},hidden=barHidden) { side ->
             Box(Modifier.fillMaxSize().pageEnter(current, direction = pageDirection).sceneContent(current, app.ember.tv.ui.navigationTabForPage(current, tabs), side, enabled = !light)) {
                 app.ember.tv.ui.ArtworkPageContent {
-                key(current) { pageState.SaveableStateProvider("page:$current") {
-                androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides current) {
-                when (current) {
+                // #891: the last few pages opened stay built, parked out of sight, so going back to one is instant
+                // instead of rebuilding it; a parked page doesn't lay out, draw, take focus or run its page work.
+                val recentPages = remember { ArrayDeque<String>() }
+                recentPages.remove(current); recentPages.addFirst(current)
+                while (recentPages.size > app.ember.tv.ui.KEPT_PAGES) recentPages.removeLast()
+                val interactiveHere = app.ember.tv.ui.LocalSceneInteractive.current
+                recentPages.toList().forEach { page -> key(page) {
+                val active = page == current
+                Box(if (active) Modifier.fillMaxSize() else Modifier.parkedPage()) {
+                pageState.SaveableStateProvider("page:$page") {
+                androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides page,
+                    app.ember.tv.ui.LocalSceneInteractive provides (interactiveHere && active)) {
+                when (page) {
                     NavTabs.HOME -> {
                         app.ember.tv.ui.ModernHome(
                             vm, homeState, heroIndex, onHeroIndex = { heroKey = vm.heroItems.getOrNull(it)?.mediaKey() }, onAmbient = { pendingAmbient = it },
@@ -627,7 +638,7 @@ private fun RootContent(
                             presentedHero = presentedHero, panelBackdrop = homePanel,
                         )
                     }
-                    NavTabs.WATCHLIST, NavTabs.PROGRESS, NavTabs.RECENT -> app.ember.tv.ui.ListScreen(vm, current, onOpen = vm::openDetails)
+                    NavTabs.WATCHLIST, NavTabs.PROGRESS, NavTabs.RECENT -> app.ember.tv.ui.ListScreen(vm, page, onOpen = vm::openDetails)
                     NavTabs.LIVE -> app.ember.tv.ui.IptvLiveScreen(vm, onOpen = vm::openDetails, onPlayChannel = onPlayChannel)
                     NavTabs.DISCOVER -> DiscoverScreen(vm, onOpen = vm::openDetails)
                     NavTabs.LIBRARY -> LibraryScreen(vm, onOpen = vm::openDetails)
@@ -637,7 +648,7 @@ private fun RootContent(
                             autoFocus = false, navigationUp = searchTabFocus.takeIf { !side })
                     else -> SettingsScreen(vm)
                 }
-                } } }
+                } } } } }
                 }
             }
         }
