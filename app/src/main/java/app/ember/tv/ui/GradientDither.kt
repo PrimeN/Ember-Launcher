@@ -24,15 +24,16 @@ import androidx.compose.ui.unit.dp
 
 /**
  * #844: a row fades out over its last [fraction] of width, so it reads as going on past the screen.
- * #862: the row draws into its own cached layer, faded once. A page scrolling up or down then only
- * moves the finished picture; it is redrawn only when the row itself changes. (Fading a strip on
- * every frame made the media page stutter.)
+ * #862: the row keeps its own recorded layer, so a page scrolling up or down only moves it.
+ * #901: only the faded strip goes through a separate small layer. The rest of the row draws straight
+ * to the screen, so a row that changes on every frame (scrolling sideways, the focus pulse, a moving
+ * cover) no longer repaints its whole width offscreen and then again on screen.
  */
 /** The share of a row's width its trailing edge fades over. */
 internal const val EDGE_FADE_FRACTION = .05f
 
 internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, more: () -> Boolean = { true }): Modifier =
-    graphicsLayer { compositingStrategy = if (more()) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+    graphicsLayer { }
         .drawWithCache {
             val rtl = layoutDirection == LayoutDirection.Rtl
             val strip = size.width * fraction
@@ -41,10 +42,19 @@ internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, mor
                 if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
                 startX = start, endX = start + strip,
             )
+            val stripRect = Rect(start, 0f, start + strip, size.height)
+            val layerPaint = Paint()
             onDrawWithContent {
-                drawContent()
                 // #854: a row that ends on screen is not faded.
-                if (strip >= 1f && more()) drawRect(fade, topLeft = Offset(start, 0f), size = Size(strip, size.height), blendMode = BlendMode.DstIn)
+                if (strip < 1f || !more()) { drawContent(); return@onDrawWithContent }
+                // The row as before, clipped to its own height, except the strip.
+                clipRect(left = if (rtl) strip else 0f, top = 0f, right = if (rtl) size.width else start, bottom = size.height) {
+                    this@onDrawWithContent.drawContent()
+                }
+                drawIntoCanvas { it.saveLayer(stripRect, layerPaint) }
+                clipRect(stripRect.left, stripRect.top, stripRect.right, stripRect.bottom) { this@onDrawWithContent.drawContent() }
+                drawRect(fade, topLeft = stripRect.topLeft, size = stripRect.size, blendMode = BlendMode.DstIn)
+                drawIntoCanvas { it.restore() }
             }
         }
 

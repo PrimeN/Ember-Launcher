@@ -29,19 +29,30 @@ data class HeroArtwork(val backgrounds: List<String> = emptyList(), val logo: St
 
 internal data class HeroIdentity(val movie: Boolean, val tmdb: Long?, val imdb: String?) {
     companion object {
-        // Compiled once: this runs for every visible card (watched badges, artwork keys).
-        private val TMDB_ID = Regex("^tmdb:(?:(movie|tv|series):)?([0-9]+)$")
-        private val IMDB_ID = Regex("^tt[0-9]+$")
+        // #901: this runs for every card as it is drawn (watched badges, artwork keys), so the ids are
+        // read with plain string checks instead of patterns.
         private val TYPES = setOf("movie", "series", "tv", "show", "anime")
+        private fun digits(s: String) = s.isNotEmpty() && s.all { it in '0'..'9' }
+        /** The number in "tmdb:123" or "tmdb:<movie|tv|series>:123", when its kind fits. */
+        internal fun encodedTmdb(id: String, movie: Boolean): Long? {
+            if (!id.startsWith("tmdb:")) return null
+            val rest = id.substring(5)
+            val colon = rest.indexOf(':')
+            val kind = if (colon < 0) "" else rest.substring(0, colon)
+            val number = if (colon < 0) rest else rest.substring(colon + 1)
+            if (kind.isNotEmpty() && kind != "movie" && kind != "tv" && kind != "series") return null
+            if (!digits(number)) return null
+            if (kind.isNotEmpty() && (kind == "movie") != movie) return null
+            return number.toLongOrNull()
+        }
+        internal fun imdbId(value: String?) = value?.takeIf { it.length > 2 && it.startsWith("tt") && digits(it.substring(2)) }
         fun of(meta: Meta): HeroIdentity? {
             val type = meta.type.lowercase(Locale.ROOT)
             if (type !in TYPES) return null
             val movie = type == "movie"
-            val encoded = TMDB_ID.matchEntire(meta.id)
-                ?.takeIf { it.groupValues[1].isEmpty() || (it.groupValues[1] == "movie") == movie }
-                ?.groupValues?.get(2)?.toLongOrNull()
+            val encoded = encodedTmdb(meta.id, movie)
             val tmdb = meta.tmdbId?.takeIf { it > 0 } ?: encoded?.takeIf { it > 0 }
-            val imdb = meta.imdb?.takeIf { IMDB_ID.matches(it) }
+            val imdb = imdbId(meta.imdb)
             return if (tmdb == null && imdb == null) null else HeroIdentity(movie, tmdb, imdb)
         }
     }

@@ -10,7 +10,15 @@ object CollectionMotion {
     fun allowed(enabled: Boolean, focused: Boolean, active: Boolean, reduced: Boolean, kids: Boolean = false) =
         enabled && focused && active && !reduced && !kids
     fun remote(url: String?) = url?.toHttpUrlOrNull() != null
-    fun knownKind(url: String?): CollectionMediaKind? = when (url?.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)) {
+    // #901: tiles ask this several times each time they draw; a link is parsed once.
+    private val kinds = android.util.LruCache<String, Any>(256)
+    private val NONE = Any()
+    fun knownKind(url: String?): CollectionMediaKind? {
+        if (url == null) return null
+        val known = kinds.get(url) ?: (parseKind(url) ?: NONE).also { kinds.put(url, it) }
+        return known as? CollectionMediaKind
+    }
+    private fun parseKind(url: String): CollectionMediaKind? = when (url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)) {
         "mp4", "m4v", "webm", "mkv", "mov", "m3u8", "mpd", "ts" -> CollectionMediaKind.VIDEO
         "gif", "webp", "apng", "png", "jpg", "jpeg", "avif" -> CollectionMediaKind.IMAGE
         else -> null
