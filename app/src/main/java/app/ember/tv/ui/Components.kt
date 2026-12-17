@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
@@ -198,7 +199,7 @@ fun Focusable(
         val radiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }
         Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) {
             // #851: card pictures decode at their focused size.
-            if (card) CompositionLocalProvider(LocalArtworkZoom provides cardScale, content = content) else content()
+            if (card) androidx.compose.runtime.CompositionLocalProvider(LocalArtworkZoom provides cardScale, content = content) else content()
         }
         if (pulseOutline) {
             // The overlay inherits the Surface's focus and press scale and takes no layout space.
@@ -703,7 +704,7 @@ internal fun PosterRibbons(meta: Meta, modifier: Modifier = Modifier) {
         onDrawBehind {
             pills.forEach { (piece, fill, edgeColour) ->
                 val (box, shape, layout) = piece
-                androidx.compose.ui.graphics.drawscope.clipPath(shape) {
+                clipPath(shape) {
                     drawRect(fill, box.topLeft, box.size)
                     drawRect(edgeColour, box.topLeft, androidx.compose.ui.geometry.Size(edge, box.height))
                 }
