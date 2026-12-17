@@ -2,6 +2,7 @@ package app.ember.tv.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -60,33 +61,52 @@ internal object AppGlowCache {
 internal val LocalTileLabelsOff=compositionLocalOf {emptySet<String>()}
 @Composable internal fun tileLabelShown(kind:String)=app.ember.tv.data.TileLabels.shown(LocalTileLabelsOff.current,kind)
 
+/**
+ * #885: the focused card's pulsing ring. It sits just outside the card with a small gap, and its
+ * brightness eases between full and a tenth over 1.6 s each way. Moving focus to the next card
+ * within 0.4 s carries the pulse on from where it was instead of starting it again.
+ */
+internal object PulseClock {
+    const val HALF_MS = 1600L
+    const val FLOOR = 25f / 255f
+    private var start = -1L
+    private var last = -1L
+    /** How long the pulse has run, keeping its place across quick focus moves. */
+    fun elapsed(now: Long): Long {
+        if (start < 0 || now - last > 400L) start = now
+        last = now
+        return now - start
+    }
+    /** Full at the start, easing in and out to [FLOOR] and back. */
+    fun alpha(elapsed: Long): Float {
+        val cycle = elapsed % (HALF_MS * 2)
+        val t = if (cycle < HALF_MS) cycle.toFloat() / HALF_MS else (HALF_MS * 2 - cycle).toFloat() / HALF_MS
+        val eased = (kotlin.math.cos((t + 1f) * kotlin.math.PI).toFloat() / 2f) + .5f
+        return 1f - eased * (1f - FLOOR)
+    }
+}
+
+/** Draws the pulsing ring around this card, outside its edge, at the card's focused scale. */
 @Composable
-internal fun PulseOutline(color: Color, radiusPx: Float, modifier: Modifier) {
-    val pulse = rememberInfiniteTransition(label = "cardPulse").animateFloat(
-        // Focus lands at full brightness, fades to a tenth over 1.6 s, and comes back.
-        initialValue = 1f,
-        targetValue = .10f,
-        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "focusOutline",
-    )
-    Box(modifier.drawWithCache {
-        val width = 2.dp.toPx().coerceAtMost(size.minDimension)
-        val inset = width / 2f
-        // The Surface clips its content to the card shape, so draw the stroke just inside it.
-        val stroke = Stroke(width)
-        val topLeft = Offset(inset, inset)
-        val strokeSize = Size(size.width - width, size.height - width)
-        val corner = CornerRadius((radiusPx - inset).coerceAtLeast(0f))
-        onDrawBehind {
-            drawRoundRect(
-                color = color.copy(alpha = 1f - pulse.value * .55f),
-                topLeft = topLeft,
-                size = strokeSize,
-                cornerRadius = corner,
-                style = stroke,
-            )
-        }
-    })
+internal fun Modifier.pulseRing(color: Color, radiusPx: Float, scale: Float): Modifier {
+    val alpha = remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(Unit) {
+        while (true) withFrameMillis { now -> alpha.floatValue = PulseClock.alpha(PulseClock.elapsed(now)) }
+    }
+    return drawWithContent {
+        drawContent()
+        val stroke = 3.dp.toPx(); val gap = 3.dp.toPx()
+        val grow = (size.width * (scale - 1f) / 2f).coerceAtLeast(0f)
+        val growY = (size.height * (scale - 1f) / 2f).coerceAtLeast(0f)
+        val outX = grow + gap + stroke / 2f; val outY = growY + gap + stroke / 2f
+        drawRoundRect(
+            color = color.copy(alpha = alpha.floatValue),
+            topLeft = Offset(-outX, -outY),
+            size = Size(size.width + outX * 2f, size.height + outY * 2f),
+            cornerRadius = CornerRadius(radiusPx * scale + gap + stroke / 2f),
+            style = Stroke(stroke),
+        )
+    }
 }
 
 /** How far a row may draw into the page margin (#521): 0 = none. */

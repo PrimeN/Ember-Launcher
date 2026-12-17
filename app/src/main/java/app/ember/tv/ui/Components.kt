@@ -157,7 +157,10 @@ fun Focusable(
         enabled = enabled,
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = focusModifier.zIndex(if (appTint != null) 1f else 0f).onFocusChanged {cardFocused=it.isFocused}
+        // #885: the pulsing ring is drawn outside the card, above its neighbours.
+        modifier = focusModifier.zIndex(if (appTint != null || pulseOutline) 1f else 0f)
+            .then(if (pulseOutline) Modifier.pulseRing(ring, with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }, cardScale) else Modifier)
+            .onFocusChanged {cardFocused=it.isFocused}
             .onSizeChanged { if (it.width != widthPx) widthPx = it.width }.semantics(mergeDescendants = true) {
             this.role = role
             if (onLongClick != null) onLongClick("Options") { onLongClick(); true }
@@ -197,10 +200,6 @@ fun Focusable(
         Box(Modifier.focusGlint(cardFocused, radiusPx, shape), propagateMinConstraints = true) {
             // #851: card pictures decode at their focused size.
             if (card) androidx.compose.runtime.CompositionLocalProvider(LocalArtworkZoom provides cardScale) { content() } else content()
-        }
-        if (pulseOutline) {
-            // The overlay inherits the Surface's focus and press scale and takes no layout space.
-            PulseOutline(ring, radiusPx, Modifier.matchParentSize())
         }
     }
 }

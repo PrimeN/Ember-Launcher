@@ -186,6 +186,8 @@ class FocusArtworkUiTest {
             ) {
                 EmberTheme(0) {
                     Row(Modifier.padding(8.dp)) {
+                        // #885: the ring sits outside the card, so the area around it is captured too.
+                        Box(Modifier.testTag("pulseArea").padding(8.dp)) {
                         Focusable(
                             onClick = {},
                             modifier = Modifier.size(96.dp).focusRequester(card).testTag("pulse"),
@@ -194,6 +196,7 @@ class FocusArtworkUiTest {
                             card = true,
                             glowColor = Color.White,
                         ) {}
+                        }
                         Box(Modifier.size(96.dp).focusRequester(next).focusable())
                     }
                 }
@@ -201,25 +204,27 @@ class FocusArtworkUiTest {
         }
 
         fun cardPixels() = compose.onNodeWithTag("pulse").captureToImage().toPixelMap()
+        fun areaPixels() = compose.onNodeWithTag("pulseArea").captureToImage().toPixelMap()
         fun topEdge(pixels: androidx.compose.ui.graphics.PixelMap) = pixels[pixels.width / 2, 0]
+        // The ring: 3 dp outside the card, 3 dp wide; the card starts 8 dp into the area.
+        fun ring(pixels: androidx.compose.ui.graphics.PixelMap) = pixels[pixels.width / 2, with(compose.density) { (8.dp - 4.5.dp).roundToPx() }]
         fun center(pixels: androidx.compose.ui.graphics.PixelMap) = pixels[pixels.width / 2, pixels.height / 2]
 
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { card.requestFocus() }
         compose.mainClock.advanceTimeBy(96)
         compose.onNodeWithTag("pulse").assertIsFocused()
-        val bright = cardPixels()
-        // The outline lands bright and fades to a tenth over 1.6 s.
+        val bright = areaPixels()
+        // The ring lands bright and eases to a tenth over 1.6 s.
         compose.mainClock.advanceTimeBy(1_500)
-        val dim = cardPixels()
-        assertTrue(kotlin.math.abs(topEdge(bright).red - topEdge(dim).red) > .1f)
-        assertEquals(Color.Black, center(bright))
-        assertEquals(center(bright), center(dim))
+        val dim = areaPixels()
+        assertTrue(ring(bright).red - ring(dim).red > .1f)
+        assertEquals(Color.Black, center(cardPixels()))
 
         compose.runOnIdle { reduced = true }
         compose.mainClock.advanceTimeBy(96)
         val steady = topEdge(cardPixels())
-        assertTrue(steady.red > topEdge(dim).red)
+        assertTrue("a steady outline when motion is reduced", steady.red > .5f)
         compose.mainClock.advanceTimeBy(1_280)
         assertEquals(steady, topEdge(cardPixels()))
 
