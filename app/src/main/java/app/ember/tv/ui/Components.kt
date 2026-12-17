@@ -457,9 +457,13 @@ fun SeeAllCard(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.u
 internal val TILE_GLOW_ELEVATION = 24.dp
 
 
-/** A row's or grid's room above and below its cards: enough for Tile glow when it is on. */
+/**
+ * A row's or grid's room above and below its cards: enough for Tile glow when it is on. #881: room for
+ * the focused card's zoom as well as the glow's whole soft edge, so the glow fades out instead of
+ * stopping at a line where the row ends.
+ */
 @Composable internal fun glowRoom(default: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
-    if (LocalAppFocusGlow.current) maxOf(default, TILE_GLOW_ELEVATION + 6.dp) else default
+    if (LocalAppFocusGlow.current) maxOf(default, TILE_GLOW_ELEVATION * 2) else default
 
 /** How many cards fit across a row or grid, so rows show enough titles on any screen. */
 object CardSizes {
