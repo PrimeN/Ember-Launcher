@@ -90,9 +90,6 @@ internal fun EdgePanelMotion(dim: Float, progress: State<Float>) {
     DialogBackdrop(window, dimAmount)
 }
 
-/** #891: how many recently opened pages stay built (the current one included). */
-internal const val KEPT_PAGES = 3
-
 /**
  * #891: a page kept built while another is shown. It isn't measured, placed or drawn, so it takes no
  * focus and costs nothing per frame; its state and loaded content wait for it to be opened again.

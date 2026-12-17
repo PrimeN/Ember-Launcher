@@ -620,7 +620,7 @@ private fun RootContent(
                 // instead of rebuilding it; a parked page doesn't lay out, draw, take focus or run its page work.
                 val recentPages = remember { ArrayDeque<String>() }
                 recentPages.remove(current); recentPages.addFirst(current)
-                while (recentPages.size > app.ember.tv.ui.KEPT_PAGES) recentPages.removeLast()
+                while (recentPages.size > app.ember.tv.ui.LocalRenderOptions.current.keptPages) recentPages.removeLast()
                 val interactiveHere = app.ember.tv.ui.LocalSceneInteractive.current
                 recentPages.toList().forEach { page -> key(page) {
                 val active = page == current

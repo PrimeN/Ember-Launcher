@@ -32,6 +32,16 @@ object DevicePerformance {
         else->v
     }
     /** Medium keeps subtle motion and focus colours but skips hero analysis, progressive artwork and previews. */
+    /**
+     * #895: how many pages this TV's memory can keep ready: one on a low-memory TV, two under 2.5 GB of
+     * memory or with a small app heap, three under 4 GB, otherwise up to six.
+     */
+    fun pageMemoryCap(lowRam:Boolean,heapMb:Int,totalBytes:Long):Int = when {
+        lowRam -> 1
+        totalBytes in 1 until 2_500L*1024*1024 || heapMb in 1 until 256 -> 2
+        totalBytes in 1 until 4_000L*1024*1024 -> 3
+        else -> 6
+    }
     val MEDIUM_EFFECTS=CustomPerformance(heroAnalysis=false,colorAnalysis=true,animations=true,progressiveArtwork=false,collectionMotion=false,prefetch=1)
     fun label(profile:String)=options.firstOrNull {it.first==profile}?.second ?: "Auto"
 }

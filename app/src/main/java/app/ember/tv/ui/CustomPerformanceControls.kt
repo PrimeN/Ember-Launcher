@@ -16,4 +16,8 @@ import app.ember.tv.data.CustomPerformance
         (0..2).forEach {n->Chip(if(n==0)"Prefetch off" else "Prefetch $n",selected=c.prefetch==n) {vm.look.updateCustomPerformance {it.copy(prefetch=n)}}}
         Chip("Reset custom controls") {vm.look.updateCustomPerformance {CustomPerformance()}}
     }
+    // #895: how many recently opened pages stay ready for an instant switch back; each one kept uses memory.
+    ButtonRow(spacing=10.dp) {
+        CustomPerformance.KEPT_PAGES.forEach {n->Chip(if(n==1)"1 page ready" else "$n pages ready",selected=c.keptPages==n) {vm.look.updateCustomPerformance {it.copy(keptPages=n)}}}
+    }
 }

@@ -8,7 +8,16 @@ import kotlin.math.roundToInt
 
 data class RenderOptions(val density: String = "standard", val glass: Boolean = false, val quality: String = "balanced",val device:String="high",val custom:CustomPerformance?=null,val glassMethod:String="live",val automaticEffectsReduced:Boolean=false,
     /** The performance profile in effect (low, medium, high, ultra or custom). */
-    val profile:String="high") {
+    val profile:String="high",
+    /** #895: the most pages this TV's memory allows to keep ready. */
+    val pageMemoryCap:Int=6) {
+    /**
+     * #895: recently opened pages kept ready (the current one included): the Custom setting, else by
+     * profile (Low 1, Medium 2, High 3, Ultra 4), never more than the TV's memory allows.
+     */
+    val keptPages: Int get() = (if (profile == "custom") custom?.keptPages ?: 3 else when (profile) {
+        "low" -> 1; "medium" -> 2; "ultra" -> 4; else -> 3
+    }).coerceIn(1, if (profile == "custom") 6 else pageMemoryCap.coerceAtLeast(1))
     /** Ultra: 4K card artwork and hero pictures on a 4K display. */
     val ultra get() = profile == "ultra"
     val lowPower get() = device == "low"
@@ -78,15 +87,16 @@ data class RenderOptions(val density: String = "standard", val glass: Boolean = 
  */
 internal fun deviceRenderOptions(density:String,glass:Boolean,quality:String,mode:String,lowRam:Boolean,heapMb:Int,totalBytes:Long,custom:CustomPerformance=CustomPerformance(),observedSlow:Boolean=false,uhdDisplay:Boolean=false):RenderOptions {
     val profile=DevicePerformance.profile(mode,lowRam,heapMb,totalBytes,uhdDisplay)
+    val cap=DevicePerformance.pageMemoryCap(lowRam,heapMb,totalBytes)
     val requested=quality.takeIf {it in setOf("economy","balanced","high")} ?: "balanced"
     val profileQuality=when(profile){"low"->"economy";"medium"->"balanced";"custom"->requested;else->"high"}
     if(DevicePerformance.normalize(mode)=="auto" && profile!="low" && observedSlow)
-        return RenderOptions(density,false,profileQuality,"high",CustomPerformance(false,false,false,false,false,0),automaticEffectsReduced=true,profile=profile)
+        return RenderOptions(density,false,profileQuality,"high",CustomPerformance(false,false,false,false,false,0),automaticEffectsReduced=true,profile=profile,pageMemoryCap=cap)
     return when(profile) {
-        "custom"->RenderOptions(density,glass && !lowRam,requested,"custom",custom.normalized(),profile=profile)
-        "low"->RenderOptions(density,false,"economy","low",profile=profile)
-        "medium"->RenderOptions(density,glass && !lowRam,"balanced","medium",DevicePerformance.MEDIUM_EFFECTS,profile=profile)
-        else->RenderOptions(density,glass && !lowRam,"high","high",profile=profile)
+        "custom"->RenderOptions(density,glass && !lowRam,requested,"custom",custom.normalized(),profile=profile,pageMemoryCap=cap)
+        "low"->RenderOptions(density,false,"economy","low",profile=profile,pageMemoryCap=cap)
+        "medium"->RenderOptions(density,glass && !lowRam,"balanced","medium",DevicePerformance.MEDIUM_EFFECTS,profile=profile,pageMemoryCap=cap)
+        else->RenderOptions(density,glass && !lowRam,"high","high",profile=profile,pageMemoryCap=cap)
     }
 }
 
