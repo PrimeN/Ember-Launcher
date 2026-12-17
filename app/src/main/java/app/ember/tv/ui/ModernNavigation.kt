@@ -195,11 +195,23 @@ fun ModernTopBar(
                         val selected = activeTab == id
                         val androidTvColors = usesAndroidTvNavigationColors
                         var focused by remember { mutableStateOf(false) }
-                        val tabText = when {
-                            !androidTvColors -> androidx.compose.ui.graphics.Color.Unspecified
-                            focused -> ModernEmberColors.OnFocus
-                            else -> ModernEmberColors.NavigationIdleText
+                        // Colours fade between idle, current and focused. Only the drawing follows the
+                        // fade; the tab itself isn't rebuilt on its frames.
+                        val fillTarget = when {
+                            focused -> PillColor
+                            selected -> if (androidTvColors) ModernEmberColors.NavigationSelected else WashHi
+                            else -> PillColor.copy(alpha = 0f)
                         }
+                        val inkTarget = when {
+                            focused -> if (androidTvColors) ModernEmberColors.OnFocus else OnPillColor
+                            androidTvColors -> ModernEmberColors.NavigationIdleText
+                            else -> Fg
+                        }
+                        val fill = remember { androidx.compose.animation.Animatable(fillTarget) }
+                        val ink = remember { androidx.compose.animation.Animatable(inkTarget) }
+                        val fadeMillis = PolishMotion.duration(TvTokens.Motion.NavColour, LocalRenderOptions.current, LocalReduceMotion.current)
+                        LaunchedEffect(fillTarget) { fill.animateTo(fillTarget, androidx.compose.animation.core.tween(fadeMillis, easing = SoftEase)) }
+                        LaunchedEffect(inkTarget) { ink.animateTo(inkTarget, androidx.compose.animation.core.tween(fadeMillis, easing = SoftEase)) }
                         Focusable(
                             onClick = { onTab(id) },
                             modifier = Modifier.height(42.dp)
@@ -212,12 +224,11 @@ fun ModernTopBar(
                                 } else m }
                                 .semantics { this.selected = selected; role = Role.Tab }
                                 .onFocusChanged { focused = it.isFocused }
-                                .openNavigationTab(id, selected, enabled = openOnFocus) { onTab(id) },
+                                .openNavigationTab(id, selected, enabled = openOnFocus) { onTab(id) }
+                                .drawBehind { drawRoundRect(fill.value, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)) },
                             radius = TvTokens.Shape.Pill,
-                            container = if (selected) {
-                                if (androidTvColors) ModernEmberColors.NavigationSelected else WashHi
-                            } else Color.Transparent,
-                            focusedContainer = PillColor,
+                            container = Color.Transparent,
+                            focusedContainer = Color.Transparent,
                             focusedContent = OnPillColor,
                             outline = false,
                             // The tab itself doesn't grow; the strip does.
@@ -225,17 +236,18 @@ fun ModernTopBar(
                         ) {
                             if (id == NavTabs.SEARCH) {
                                 Box(Modifier.size(42.dp).semantics { contentDescription = "Search" }, contentAlignment = Alignment.Center) {
-                                    SearchGlyph(if (tabText == Color.Unspecified) androidx.tv.material3.LocalContentColor.current else tabText)
+                                    SearchGlyph(inkTarget)
                                 }
                             } else {
                                 // Surface places bare content at the top. Match the icon
                                 // tabs' explicit height and center the label within it.
                                 Box(Modifier.height(42.dp).padding(horizontal = if (compact) 14.dp else 18.dp),
                                     contentAlignment = Alignment.Center) {
-                                    Text(tabTitle(id),
-                                        // #865: one weight for every tab, so a tab's width doesn't change when its page opens.
-                                        fontSize = TvTokens.Type.Navigation.sp, fontWeight = FontWeight.Medium,
-                                        color = tabText, maxLines = 1, softWrap = false)
+                                    // #865: one weight for every tab, so a tab's width doesn't change when its page opens.
+                                    androidx.compose.foundation.text.BasicText(tabTitle(id),
+                                        style = androidx.tv.material3.LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(
+                                            fontFamily = EmberFont, fontSize = TvTokens.Type.Navigation.sp, fontWeight = FontWeight.Medium)),
+                                        color = { ink.value }, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
