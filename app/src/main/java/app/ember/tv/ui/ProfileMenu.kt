@@ -127,7 +127,7 @@ internal fun ProfileMenuButton(profile: Profile, modifier: Modifier = Modifier, 
             val menuWidth = remember(menu?.profiles?.size, menu?.actions, currentLine, density, availableWidth, measurer) {
                 with(density) {
                     fun width(text: String, size: androidx.compose.ui.unit.TextUnit, weight: FontWeight) =
-                        measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = size, fontWeight = weight), softWrap = false, maxLines = 1).size.width.toDp()
+                        measurer.measure(text, androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, fontSize = size, fontWeight = weight), softWrap = false, maxLines = 1).size.width.toDp()
                     val count = (menu?.profiles?.size ?: 1) + 1
                     val avatars = PROFILE_TILE * count + 10.dp * (count - 1) + 8.dp
                     val actions = menu?.actions?.maxOfOrNull { width(it.label, 13.sp, FontWeight.Medium) + 46.dp } ?: 0.dp

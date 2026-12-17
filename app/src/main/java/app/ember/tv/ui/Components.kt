@@ -687,7 +687,7 @@ internal fun PosterRibbons(meta: Meta, modifier: Modifier = Modifier) {
         var y = if (hasSash) base * .52f else 6.dp.toPx()
         val pills = shown.mapIndexed { index, (kind, text) ->
             val new = kind == app.ember.tv.data.PosterRibbons.Kind.NEW
-            val layout = measurer.measure(text, androidx.compose.ui.text.TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            val layout = measurer.measure(text, androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 color = if (new) newInk else Color.White), maxLines = 1, softWrap = false)
             val width = edge + pad * 2 + layout.size.width
             val height = maxOf(minHeight, layout.size.height + 4.dp.toPx())
@@ -747,7 +747,7 @@ internal fun PosterRibbon(ribbon: Pair<app.ember.tv.data.PosterRibbons.Kind, Str
         val room = mid * 1.414f * .84f
         val thick = (far - near) / 1.414f
         var px = thick * .62f
-        val style = androidx.compose.ui.text.TextStyle(color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
+        val style = androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
         var text = measurer.measure(ribbon.second, style.copy(fontSize = (px / density).sp), maxLines = 1)
         if (text.size.width > room) {
             px *= room / text.size.width

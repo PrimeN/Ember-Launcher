@@ -126,7 +126,7 @@ fun TvTextField(
             readOnly = !editing,
             singleLine = singleLine,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = fontSize, lineHeight = lineHeight),
+            textStyle = TextStyle(fontFamily = EmberFont, color = MaterialTheme.colorScheme.onSurface, fontSize = fontSize, lineHeight = lineHeight),
             cursorBrush = SolidColor(if (editing) accent else androidx.compose.ui.graphics.Color.Transparent),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = if (singleLine) imeAction else ImeAction.Default),
             keyboardActions = KeyboardActions(onAny = {

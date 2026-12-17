@@ -113,9 +113,9 @@ internal fun ResumeDialog(label: String, onResume: () -> Unit, onStartOver: () -
     val screenPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
     val maxWidth = (with(density) { screenPx.toDp() } - 48.dp).coerceAtLeast(1.dp)
     val width = with(density) { maxOf(
-        measurer.measure(heading,androidx.compose.ui.text.TextStyle(fontSize=18.sp),softWrap=false).size.width.toDp() + 40.dp,
-        measurer.measure("▶ $label",androidx.compose.ui.text.TextStyle(fontSize=TvTokens.Type.Label.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),softWrap=false).size.width.toDp() + 98.dp,
-        measurer.measure(startOver,androidx.compose.ui.text.TextStyle(fontSize=TvTokens.Type.Label.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Medium),softWrap=false).size.width.toDp() + 76.dp,
+        measurer.measure(heading,androidx.compose.ui.text.TextStyle(fontFamily = app.ember.tv.ui.EmberFont, fontSize=18.sp),softWrap=false).size.width.toDp() + 40.dp,
+        measurer.measure("▶ $label",androidx.compose.ui.text.TextStyle(fontFamily = app.ember.tv.ui.EmberFont, fontSize=TvTokens.Type.Label.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),softWrap=false).size.width.toDp() + 98.dp,
+        measurer.measure(startOver,androidx.compose.ui.text.TextStyle(fontFamily = app.ember.tv.ui.EmberFont, fontSize=TvTokens.Type.Label.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.Medium),softWrap=false).size.width.toDp() + 76.dp,
     ) }.coerceIn(minOf(220.dp,maxWidth),maxWidth)
     Dialog(onDismissRequest = onCancel, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
         app.ember.tv.ui.DialogMotion()

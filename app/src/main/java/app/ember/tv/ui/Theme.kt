@@ -210,14 +210,32 @@ val Ring: Color
     }
 
 /**
+ * #864: Google Sans Flex (SIL Open Font License), cut to its upright, regular-width design with the
+ * weight axis kept, so every weight from Light to Bold comes from one small file.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+val EmberFont: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily(
+    listOf(300, 400, 500, 600, 700).map { weight ->
+        androidx.compose.ui.text.font.Font(app.ember.tv.R.font.google_sans_flex, androidx.compose.ui.text.font.FontWeight(weight),
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(weight)))
+    })
+
+/**
  * #472: body and label text keep their line spacing in proportion to their size. The stock styles
  * fix it in sp (24 sp for 16 sp text), so a 12 sp line under a card was spaced like 16 sp text.
  */
 val EmberTypography: androidx.tv.material3.Typography = androidx.tv.material3.Typography().let { t ->
     fun androidx.compose.ui.text.TextStyle.even() = copy(lineHeight = 1.32.em)
-    t.copy(bodyLarge = t.bodyLarge.even(), bodyMedium = t.bodyMedium.even(), bodySmall = t.bodySmall.even(),
-        labelLarge = t.labelLarge.even(), labelMedium = t.labelMedium.even(), labelSmall = t.labelSmall.even())
+    // #864: every style in Google Sans Flex.
+    fun androidx.compose.ui.text.TextStyle.ember() = copy(fontFamily = EmberFont)
+    t.copy(
+        displayLarge = t.displayLarge.ember(), displayMedium = t.displayMedium.ember(), displaySmall = t.displaySmall.ember(),
+        headlineLarge = t.headlineLarge.ember(), headlineMedium = t.headlineMedium.ember(), headlineSmall = t.headlineSmall.ember(),
+        titleLarge = t.titleLarge.ember(), titleMedium = t.titleMedium.ember(), titleSmall = t.titleSmall.ember(),
+        bodyLarge = t.bodyLarge.even().ember(), bodyMedium = t.bodyMedium.even().ember(), bodySmall = t.bodySmall.even().ember(),
+        labelLarge = t.labelLarge.even().ember(), labelMedium = t.labelMedium.even().ember(), labelSmall = t.labelSmall.even().ember())
 }
+
 
 /** A text badge's fill and text, by what it says. */
 @Composable @ReadOnlyComposable
@@ -279,5 +297,5 @@ object Tint {
 /** #328: a soft halo in the opposite tone, so the clock and weather stay readable over any artwork. */
 internal val OverArt: androidx.compose.ui.text.TextStyle
     @Composable @ReadOnlyComposable
-    get() = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(
+    get() = androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, shadow = androidx.compose.ui.graphics.Shadow(
         if (Fg.luminance() > .5f) Color(0xCC000000) else Color(0xCCFFFFFF), androidx.compose.ui.geometry.Offset(0f, 1f), 8f))

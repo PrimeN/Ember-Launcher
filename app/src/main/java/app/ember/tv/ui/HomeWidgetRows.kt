@@ -403,6 +403,6 @@ internal fun RankCorner(rank: Int, width: Dp, height: Dp) {
         Box(Modifier.fillMaxWidth(.7f).fillMaxHeight(.5f).clip(RoundedCornerShape(bottomStart = TvTokens.Shape.Card.dp))
             .drawWithContent { drawRect(Brush.radialGradient(listOf(Scrims.Strong, Color.Transparent), center = Offset(0f, size.height), radius = size.maxDimension)) })
         Text(rank.toString(), Modifier.padding(start = 8.dp, bottom = 2.dp), fontSize = font, lineHeight = font, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1, softWrap = false,
-            style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 2f), 8f)))
+            style = androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(0f, 2f), 8f)))
     }
 }

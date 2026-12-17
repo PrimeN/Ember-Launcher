@@ -30,7 +30,7 @@ internal fun CompactActionMenu(title: String, labels: List<String>, close: () ->
     val labelStyle=actionMenuTextStyle()
     val width=remember(title,labels,density,window,measure,labelStyle) {with(density) {
         fun textWidth(text:String,size:androidx.compose.ui.unit.TextUnit,weight:FontWeight)=
-            measure.measure(text,TextStyle(fontSize=size,fontWeight=weight),softWrap=false,maxLines=1).size.width.toDp()
+            measure.measure(text,TextStyle(fontFamily = EmberFont, fontSize=size,fontWeight=weight),softWrap=false,maxLines=1).size.width.toDp()
         MenuSizing.actionMenuWidth((labels.maxOfOrNull {measure.measure(MenuSizing.actionLabel(it),labelStyle,softWrap=false,maxLines=1).size.width.toDp()} ?: 0.dp),
             textWidth(title,TvTokens.Type.Navigation.sp,FontWeight.SemiBold),(window.width.toDp()-48.dp).coerceAtLeast(0.dp))
     }}

@@ -63,7 +63,7 @@ internal fun HeroTitle(meta: Meta, modifier: Modifier = Modifier, expanded: Bool
     Box(modifier.fillMaxWidth().heightIn(min=height).semantics { contentDescription=meta.name }, contentAlignment=place) {
         // #855: as on Google TV, a long name steps down in size (to four fifths) before it is cut off with "…".
         androidx.compose.foundation.text.BasicText(meta.name,
-            style=TextStyle(color=Fg, lineHeight=(line.toFloat()/font).em, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
+            style=TextStyle(fontFamily = EmberFont, color=Fg, lineHeight=(line.toFloat()/font).em, fontWeight=if(details)FontWeight.Bold else FontWeight.SemiBold,
                 textAlign=if(centered)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Unspecified,
                 shadow=Shadow(if(Ui.isDay && !LocalNight.current)Color.White.copy(alpha=.6f) else Color.Black.copy(alpha=.8f),Offset(0f,1f),4f)),
             maxLines=if(details && largeText)3 else 2, overflow=TextOverflow.Ellipsis,

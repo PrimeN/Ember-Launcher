@@ -267,7 +267,7 @@ private fun SettingsTopicRow(topic:SettingsTab,modifier:Modifier=Modifier,onClic
     val focused=remember {mutableStateOf(false)}
     val title=topic.title(); val summary=topic.summary()
     val mute=Mute; val onPill=OnPillColor.copy(alpha=.75f)
-    val summaryStyle=remember {androidx.compose.ui.text.TextStyle(fontSize=TvTokens.Type.Caption.sp)}
+    val summaryStyle=remember {androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, fontSize=TvTokens.Type.Caption.sp)}
     Focusable(onClick=onClick,modifier=modifier.fillMaxWidth().onFocusChanged {focused.value=it.isFocused},radius=TvTokens.Shape.Large,
         container=Wash,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
         Row(Modifier.fillMaxWidth().heightIn(min=66.dp).padding(horizontal=16.dp,vertical=12.dp),

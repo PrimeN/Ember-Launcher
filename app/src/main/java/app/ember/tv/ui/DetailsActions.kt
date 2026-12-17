@@ -139,14 +139,14 @@ internal fun DetailsActionButton(
                         if(icon!=null)Spacer(Modifier.width(if(compact)6.dp else 8.dp))
                         Text(text,color=foreground,fontSize=if(compact)12.sp else TvTokens.Type.Compact.sp,lineHeight=if(compact)16.sp else 18.sp,fontWeight=FontWeight.SemiBold,
                             textAlign=TextAlign.Center,maxLines=if(compact && hasDetail)1 else 2,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f,fill=false),
-                            style=TextStyle(platformStyle=PlatformTextStyle(includeFontPadding=false)))
+                            style=TextStyle(fontFamily = EmberFont, platformStyle=PlatformTextStyle(includeFontPadding=false)))
                     }
                 }
                 detail?.takeIf(String::isNotBlank)?.let {
                     Spacer(Modifier.height(2.dp))
                     Text(it,color=foreground.copy(alpha=.8f),fontSize=TvTokens.Type.Caption.sp,lineHeight=14.sp,textAlign=TextAlign.Center,
                         maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.fillMaxWidth(),
-                        style=TextStyle(platformStyle=PlatformTextStyle(includeFontPadding=false)))
+                        style=TextStyle(fontFamily = EmberFont, platformStyle=PlatformTextStyle(includeFontPadding=false)))
                 }
             }
             }
