@@ -161,6 +161,7 @@ fun ProfileAvatar(p: app.ember.tv.data.Profile, size: androidx.compose.ui.unit.D
     var focused by remember { mutableStateOf(false) }
     val ring by animateFloatAsState(if (navbar && focused) 1f else 0f,
         tween(PolishMotion.duration(TvTokens.Motion.Text, LocalRenderOptions.current, LocalReduceMotion.current)), label = "profileRing")
+    val ringColour = Ring
     val avatar = app.ember.tv.data.ProfileAvatars.of(p.avatar)
     val color = avatar?.let { Color(it.color) } ?: Color(app.ember.tv.data.Profile.COLORS.getOrElse(p.color) { app.ember.tv.data.Profile.COLORS[0] })
     // #259: read as the profile's name, not its initial.
@@ -169,7 +170,7 @@ fun ProfileAvatar(p: app.ember.tv.data.Profile, size: androidx.compose.ui.unit.D
         outline = !navbar, focusedScale = if (navbar) TvTokens.Focus.Profile else TvTokens.Focus.Round) {
         Box(Modifier.fillMaxSize().then(if (navbar) Modifier.drawWithContent {
             drawContent()
-            if (ring > 0f) { val w = 2.dp.toPx(); drawCircle(Ring.copy(alpha = ring), radius = size.minDimension / 2f - w / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
+            if (ring > 0f) { val w = 2.dp.toPx(); drawCircle(ringColour.copy(alpha = ring), radius = this.size.minDimension / 2f - w / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
         } else Modifier), contentAlignment = Alignment.Center) {
             if (avatar != null) AvatarArt(avatar)
             else Text(p.name.take(1).uppercase(), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1F1F1F), modifier = Modifier.clearAndSetSemantics { })
