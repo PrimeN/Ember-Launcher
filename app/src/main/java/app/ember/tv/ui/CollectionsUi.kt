@@ -76,8 +76,8 @@ fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((Col
     // Hold OK on a folder to move it (#69), e.g. the ones used most to the front.
     var moving by remember(c.id) { mutableStateOf<CollectionFolder?>(null) }
     var deleting by remember(c.id) { mutableStateOf<Pair<Boolean, CollectionFolder>?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(c.title, fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg, modifier = Modifier.padding(start = 4.dp))
+    // #900: the same title placement as every other row.
+    ModernSection(c.title) {
         // Sized like the other rows, following the card size setting: wide folders like wide cards, poster folders like posters.
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
             val sizes = LocalRenderOptions.current

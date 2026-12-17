@@ -509,7 +509,10 @@ internal fun ModernHome(
 fun ModernSection(title: String, subtitle: String? = null, content: @Composable () -> Unit) {
     // #898: the same title and row spacing as a collection row: the title 2 dp above the row, which keeps
     // its glow room above and below its cards. #889: the title draws over the row, so glow passes under it.
-    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 2.dp.roundToPx() }
+    // #900: the title sits 40% closer to the cards: the row moves up under it by 40% of the 2 dp and the
+    // row's glow room above its cards. The room below the cards is unchanged.
+    val room = glowRoom(12.dp)
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { (2.dp - (2.dp + room) * .4f).roundToPx() }
     androidx.compose.ui.layout.Layout(content = {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(start = 4.dp)) {
             Text(title, fontSize = TvTokens.Type.Section.sp, fontWeight = FontWeight.Medium, color = Fg)
