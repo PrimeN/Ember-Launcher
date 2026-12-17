@@ -120,8 +120,9 @@ fun QuickPanel(vm: HomeViewModel, onClose: () -> Unit, onSettings: () -> Unit, o
                         Modifier
                             // Full height against the right edge, like the TV's own settings panel.
                             .align(Alignment.CenterEnd)
-                            .padding(horizontal=12.dp,vertical=12.dp)
-                            .width(MenuSizing.panelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
+                            // #863: a narrower card that floats clear of the screen's edges.
+                            .padding(horizontal=24.dp,vertical=16.dp)
+                            .width(MenuSizing.quickPanelWidth(maxWidth*MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
                             .fillMaxHeight()
                             // #859: Android 13+ moves a picture-in-picture video out of the panel's way, as on Google TV.
                             .preferKeepClear()
