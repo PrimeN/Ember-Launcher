@@ -146,8 +146,9 @@ internal fun EditorSwitch(name: String, about: String?, on: Boolean, modifier: M
 @Composable
 internal fun SwitchKnob(on: Boolean) {
     val accent = MaterialTheme.colorScheme.primary
+    // #884: a dark knob on the theme's colour when on, so it shows on the pale themes too.
     Box(Modifier.width(44.dp).height(24.dp).background(if (on) accent else Mute.copy(alpha = .4f), RoundedCornerShape(50)).padding(3.dp),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.size(18.dp).background(Color.White, RoundedCornerShape(50)))
+        Box(Modifier.size(18.dp).background(if (on) MaterialTheme.colorScheme.onPrimary else Color.White, RoundedCornerShape(50)))
     }
 }

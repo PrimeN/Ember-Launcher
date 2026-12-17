@@ -1,5 +1,6 @@
 package app.ember.tv.player
 
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -322,7 +323,9 @@ private fun MenuSwitch(on: Boolean, focused: Boolean) {
     val track = when { on && focused -> Color(0xFF1F1F1F); on -> LocalPlayerAccent.current; focused -> Color(0x591F1F1F); else -> Color(0x4DFFFFFF) }
     Box(Modifier.padding(start = 10.dp).width(34.dp).height(18.dp).clip(RoundedCornerShape(50)).background(track),
         contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.padding(2.dp).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color.White))
+        // #884: the knob contrasts with the track: light on the dark focused track, dark on a pale accent.
+        val knob = when { on && focused -> Color.White; on -> if (LocalPlayerAccent.current.luminance() > .5f) Color(0xFF1F1F1F) else Color.White; else -> Color.White }
+        Box(Modifier.padding(2.dp).size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(knob))
     }
 }
 
