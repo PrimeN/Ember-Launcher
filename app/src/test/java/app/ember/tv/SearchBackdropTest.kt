@@ -70,7 +70,8 @@ class SearchBackdropTest {
         assertFalse("Light Home has its own wallpaper",app.ember.tv.data.FocusBackground.glowPage(glow,app.ember.tv.data.NavTabs.HOME,light=true))
         // #871: every other tab has the theme background, whatever the focus background setting.
         assertTrue(app.ember.tv.data.FocusBackground.glowPage(app.ember.tv.data.FocusBackground.COLORS,app.ember.tv.data.NavTabs.LIBRARY,light=false))
-        assertFalse(app.ember.tv.data.FocusBackground.glowPage(app.ember.tv.data.FocusBackground.COLORS,app.ember.tv.data.NavTabs.HOME,light=false))
+        // #888: Home too, whatever its focus background.
+        assertTrue(app.ember.tv.data.FocusBackground.glowPage(app.ember.tv.data.FocusBackground.COLORS,app.ember.tv.data.NavTabs.HOME,light=false))
     }
 
     @Test fun aGlowPageShowsTheGlowBeforeAnythingIsFocused() {

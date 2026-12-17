@@ -11,12 +11,12 @@ object FocusBackground {
     fun normalize(value: String?) = value?.takeIf { it in setOf(COLORS, ARTWORK, GLOW, OFF) } ?: COLORS
     /** The pages that keep the glow behind them when media rows use it. */
     /**
-     * #871: every tab but Home sits on the theme's background (Search and Live draw their own); Home
-     * has it when its focus background is set to Glow (Light Home keeps its wallpaper).
+     * #871, #888: every tab sits on the theme's background (Search and Live draw their own; Light Home
+     * keeps its wallpaper). Focus colours and artwork, when on, draw over it.
      */
     fun glowPage(mode: String, page: String, light: Boolean) = when (page) {
         NavTabs.SEARCH, NavTabs.LIVE -> false
-        NavTabs.HOME -> mode == GLOW && !light
+        NavTabs.HOME -> !light
         else -> true
     }
     /** Opening a row-based page must not fetch a large backdrop before any tile has focus. */
