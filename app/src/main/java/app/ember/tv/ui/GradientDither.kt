@@ -21,23 +21,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
-/**
- * #845: a fine, fixed noise laid over smooth colour fades, so an
- * 8-bit TV panel shows no stripes in dark gradients. Each pixel gains at most two shades: invisible
- * as noise, enough to break up the steps. One small tile, repeated, so it costs one textured rectangle.
- */
-internal object GradientDither {
-    private const val TILE = 64
-    val brush: ShaderBrush by lazy {
-        val random = java.util.Random(845)
-        val pixels = IntArray(TILE * TILE) { (random.nextInt(3) shl 24) or 0xFFFFFF }
-        val bitmap = android.graphics.Bitmap.createBitmap(pixels, TILE, TILE, android.graphics.Bitmap.Config.ARGB_8888)
-        ShaderBrush(ImageShader(bitmap.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
-    }
-}
-
-/** Draws [GradientDither] over this element's own drawing. */
-internal fun Modifier.gradientDither(): Modifier = drawWithContent { drawContent(); drawRect(GradientDither.brush) }
 
 /**
  * #844: a row fades out over its last [fraction] of width, so it reads as going on past the screen.

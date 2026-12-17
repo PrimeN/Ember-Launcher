@@ -15,6 +15,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.core.graphics.drawable.toBitmap
@@ -246,9 +249,14 @@ private const val SETTLE_SCALE = .03f
 
 /** One colour's backdrop gradient, recorded once for that colour. */
 @Composable private fun BackdropGlow(color: Color, base: Color, modifier: Modifier) {
+    // #882: drawn with dithering, so the dark fade shows no steps.
     Box(modifier.fillMaxSize().drawWithCache {
-        val brush = Brush.radialGradient(listOf(color, base), radius = 1800f)
-        onDrawBehind { drawRect(brush) }
+        val paint = android.graphics.Paint().apply {
+            isDither = true
+            shader = android.graphics.RadialGradient(size.width / 2f, size.height / 2f, 1800f,
+                color.toArgb(), base.toArgb(), android.graphics.Shader.TileMode.CLAMP)
+        }
+        onDrawBehind { drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) } }
     })
 }
 

@@ -22,5 +22,5 @@ internal fun HeroArtworkShade(background: Color, shade: Float, joinPage: Boolean
     // Only the very bottom joins the Day page; the image itself remains full colour.
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
         0f to scrim.copy(alpha=.18f*opacity), .16f to Color.Transparent,
-        (if(day).90f else .70f) to Color.Transparent, 1f to if(joinPage)background else Color.Transparent)).gradientDither())
+        (if(day).90f else .70f) to Color.Transparent, 1f to if(joinPage)background else Color.Transparent)))
 }

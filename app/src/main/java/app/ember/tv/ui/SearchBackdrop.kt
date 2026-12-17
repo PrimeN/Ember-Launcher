@@ -13,6 +13,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.tv.material3.MaterialTheme
 
@@ -31,53 +34,34 @@ internal fun SearchBackdrop(modifier: Modifier = Modifier) {
     val accent = when { shadow -> SearchGlow.shadowMain(Ui.isDay); google -> SearchGlow.SlateNavy; else -> MaterialTheme.colorScheme.primary }
     val glow = if (shadow) SearchGlow.shadowStrength(Ui.isDay, Ui.isOled) else SearchGlow.strength(Ui.isDay, Ui.isOled)
     val neighbour = remember(accent, shadow, google) { when { shadow -> SearchGlow.shadowFar(Ui.isDay); google -> SearchGlow.SlateBlue; else -> SearchGlow.neighbour(accent) } }
-    Box(modifier.fillMaxSize().testTag("search_backdrop").background(base).drawWithCache {
-        val reach = maxOf(size.width, size.height)
-        val main = Brush.radialGradient(listOf(accent.copy(alpha = glow), Color.Transparent),
-            center = Offset(size.width * .14f, size.height * .02f), radius = reach * .62f)
-        val far = Brush.radialGradient(listOf(neighbour.copy(alpha = glow * .72f), Color.Transparent),
-            center = Offset(size.width * .94f, size.height * .98f), radius = reach * .56f)
-        val haze = Brush.radialGradient(listOf(accent.copy(alpha = glow * .30f), Color.Transparent),
-            center = Offset(size.width * .62f, size.height * .38f), radius = reach * .42f)
-        // Settles into the page colour at the bottom so the last row of results stays calm.
-        val floor = Brush.verticalGradient(0f to Color.Transparent, .72f to Color.Transparent, 1f to base.copy(alpha = .50f))
-        // #764: the four full-screen gradients are painted once into a small picture that is stretched each frame.
-        // The picture is painted by the CPU, so it is tiny (the glows are soft, so stretching it shows nothing) and
-        // shared: a backdrop that comes and goes behind focus moves reuses it instead of painting it again.
-        val full = size
-        val key = listOf(full.width.toInt(), full.height.toInt(), accent, neighbour, glow, base)
-        val picture = SearchGlow.picture(key) {
-            val w = (full.width / SearchGlow.SHRINK).toInt().coerceAtLeast(1); val h = (full.height / SearchGlow.SHRINK).toInt().coerceAtLeast(1)
-            androidx.compose.ui.graphics.ImageBitmap(w, h).also { out ->
-                androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection,
-                    androidx.compose.ui.graphics.Canvas(out), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat())) {
-                    // #787: each gradient covers the whole page (in page coordinates), then the scale fits it to the picture.
-                    scale(1f / SearchGlow.SHRINK, 1f / SearchGlow.SHRINK, Offset.Zero) {
-                        drawRect(main, size = full); drawRect(far, size = full); drawRect(haze, size = full); drawRect(floor, size = full)
-                    }
-                }
+    // #882: the glows are drawn at full resolution by the graphics chip, with dithering, into the
+    // backdrop's own cached layer: smooth at any size, drawn once and then only composited. (A small
+    // picture stretched across the screen, with a fixed noise over it, showed as dots and spots.)
+    Box(modifier.fillMaxSize().testTag("search_backdrop").background(base)
+        .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val reach = maxOf(size.width, size.height)
+            fun radial(colour: Color, x: Float, y: Float, radius: Float) = android.graphics.Paint().apply {
+                isDither = true
+                shader = android.graphics.RadialGradient(x, y, radius, colour.toArgb(), colour.copy(alpha = 0f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
             }
-        }
-        onDrawBehind {
-            drawImage(picture, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
-            // #845: the stretched picture is smooth but 8-bit; fine noise keeps dark fades from showing stripes.
-            drawRect(GradientDither.brush)
-        }
-    })
+            val main = radial(accent.copy(alpha = glow), size.width * .14f, size.height * .02f, reach * .62f)
+            val far = radial(neighbour.copy(alpha = glow * .72f), size.width * .94f, size.height * .98f, reach * .56f)
+            val haze = radial(accent.copy(alpha = glow * .30f), size.width * .62f, size.height * .38f, reach * .42f)
+            // Settles into the page colour at the bottom so the last row of results stays calm.
+            val floor = android.graphics.Paint().apply {
+                isDither = true
+                shader = android.graphics.LinearGradient(0f, size.height * .72f, 0f, size.height,
+                    base.copy(alpha = 0f).toArgb(), base.copy(alpha = .50f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
+            }
+            val paints = listOf(main, far, haze, floor)
+            onDrawBehind {
+                drawIntoCanvas { canvas -> paints.forEach { canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, it) } }
+            }
+        })
 }
 
 internal object SearchGlow {
-    /** The glow picture is a tenth of the page each way: soft gradients stretch without visible steps. */
-    const val SHRINK = 10f
-    private var cachedKey: Any? = null
-    private var cached: androidx.compose.ui.graphics.ImageBitmap? = null
-
-    fun picture(key: Any, paint: () -> androidx.compose.ui.graphics.ImageBitmap): androidx.compose.ui.graphics.ImageBitmap {
-        cached?.takeIf { key == cachedKey }?.let { return it }
-        return paint().also { cached = it; cachedKey = key }
-    }
-
     /** Day keeps the tint light; OLED stays close to black; Night carries the most colour. */
     fun strength(day: Boolean, oled: Boolean): Float = when { day -> .16f; oled -> .20f; else -> .30f }
 
