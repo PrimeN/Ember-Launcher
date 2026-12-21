@@ -43,7 +43,7 @@ class LibraryListsAndSettingsLayoutTest {
 
     @Test fun lookSectionsMovedToPostersAndCards() {
         val style = InterfaceStyles.options.first().first
-        assertEquals(listOf("media-page-layout", "tile-labels", "row-addon-labels"), app.ember.tv.ui.lookKeys(SettingsTab.POSTERS, style))
+        assertEquals(listOf("media-page-layout", "focus-expand", "tile-labels", "row-addon-labels"), app.ember.tv.ui.lookKeys(SettingsTab.POSTERS, style))
         assertFalse(app.ember.tv.ui.lookKeys(SettingsTab.APPEARANCE, style).any { it == "tile-labels" || it == "media-page-layout" })
         assertTrue(app.ember.tv.ui.SettingsOptionSeed.entries.any { it.tab == SettingsTab.POSTERS && it.section == "Labels under tiles" })
         assertTrue(app.ember.tv.ui.SettingsOptionSeed.entries.none { it.tab == SettingsTab.POSTERS && it.section == "TVDB (TV shows)" })
