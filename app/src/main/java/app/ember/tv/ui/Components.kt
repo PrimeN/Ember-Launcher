@@ -1,6 +1,7 @@
 package app.ember.tv.ui
 
 import androidx.compose.ui.zIndex
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.drawText
@@ -393,19 +394,39 @@ internal val LocalCardRow = androidx.compose.runtime.staticCompositionLocalOf<St
 internal fun cardFocusKey(mediaKey: String): String? = LocalCardRow.current?.let { "title:$it/$mediaKey" }
 
 @Composable
-fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 150.dp, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 150.dp, onLongClick: (() -> Unit)? = null,
+    /** #919: in a grid the widened card is drawn over its neighbours, towards [widenLeft], instead of pushing them along. */
+    inGrid: Boolean = false, widenLeft: Boolean = false, onClick: () -> Unit) {
     val actions = LocalTitleActions.current
     // Square and landscape art keep their shape instead of being cropped to a portrait poster (#72).
     @Suppress("NAME_SHADOWING") val width = width * meta.cardWidthScale
     val backdrop = rememberMediaFocus(meta)
     val mediaKey = meta.mediaKey()
-    Column(modifier = Modifier.width(width), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Focusable(onClick = onClick, onLongClick = onLongClick ?: actions?.let { action -> { action(meta) } }, modifier = Modifier.restoreFocus(mediaKey).mediaSemantics(meta, saved).focusBackdrop(backdrop),card=true,
+    // #919: Widen on focus. A poster that keeps focus opens out into a landscape card the same height.
+    val expand = LocalCardTrailerSettings.current
+    val canWiden = LocalCardExpand.current && expand.widen && meta.cardWidthScale == 1f
+    var focused by remember { mutableStateOf(false) }
+    val widened = rememberHeldFocus(focused, expand.seconds, canWiden)
+    val artHeight = width * meta.cardRatio
+    val wideWidth = artHeight * 16f / 9f
+    val shownWidth = if (canWiden && !inGrid) {
+        val w by androidx.compose.animation.core.animateDpAsState(if (widened) wideWidth else width, androidx.compose.animation.core.tween(280, easing = SoftEase), label = "widen")
+        w
+    } else width
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(widened) { if (widened && !inGrid) { kotlinx.coroutines.delay(300); bring.bringIntoView() } }
+    Column(modifier = Modifier.width(shownWidth).then(if (canWiden) Modifier.bringIntoViewRequester(bring).zIndex(if (widened) 2f else 0f) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box {
+        Focusable(onClick = onClick, onLongClick = onLongClick ?: actions?.let { action -> { action(meta) } }, modifier = Modifier.restoreFocus(mediaKey).mediaSemantics(meta, saved).focusBackdrop(backdrop)
+            .then(if (canWiden) Modifier.onFocusChanged { focused = it.hasFocus } else Modifier),card=true,
             tintArt = backdrop.image?.key ?: meta.poster ?: meta.background, displayedArt = backdrop.image?.drawable, focusKey = cardFocusKey(mediaKey)) {
             // #426: a watched title in a dimmed Home row.
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {
-                PosterImage(meta, Modifier.width(width).height(width * meta.cardRatio), onImage = backdrop::loaded)
+                if (canWiden && !inGrid && (widened || shownWidth > width)) {
+                    Box(Modifier.width(shownWidth).height(artHeight)) { WidenedPosterArt(meta, wideWidth, artHeight, trailer = widened && shownWidth >= wideWidth, onImage = backdrop::loaded) }
+                } else PosterImage(meta, Modifier.width(width).height(artHeight), onImage = backdrop::loaded)
                 meta.safeProgress?.let { progress ->
                     // #856: the track and its fill drawn as one piece.
                     val fill = MaterialTheme.colorScheme.primary
@@ -418,6 +439,9 @@ fun TitleCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = 1
                 PosterRibbons(meta, Modifier.matchParentSize())
                 CornerMarks(LocalWatchedUi.current.badge(meta), saved, Modifier.align(Alignment.TopStart))
             }
+        }
+        // #919: in a grid the wide card opens over the neighbouring posters; the focused poster stays where it is.
+        if (canWiden && inGrid && widened) WidenedOverlay(meta, width, artHeight, wideWidth, widenLeft)
         }
         // Labels under tiles > Titles (#43): off removes the title and its line; the card keeps
         // its spoken name through mediaSemantics.
@@ -502,6 +526,8 @@ fun TitleGrid(
     onLongPress: ((Meta) -> Unit)? = null,
     state: androidx.compose.foundation.lazy.grid.LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
     focusScope: String? = null,
+    /** #919: cards here may widen when focus stays on them (Discover). */
+    widenOnFocus: Boolean = false,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
     val columns = (LocalRenderOptions.current.columns(maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale) + densityDelta).coerceIn(3, 12)
@@ -514,6 +540,7 @@ fun TitleGrid(
     }
     // A title removed from the grid (hold OK › Remove) hands focus to the one in its place (#130).
     val keeper = rememberFocusKeeper(remember(unique) { unique.map { it.mediaKey() } })
+    var focusedKey by remember { mutableStateOf<String?>(null) }
     LazyVerticalGrid(
         // Eight posters across, like the rows.
         columns = GridCells.Fixed(columns),
@@ -524,9 +551,13 @@ fun TitleGrid(
         contentPadding = PaddingValues(vertical = glowRoom(10.dp), horizontal = 6.dp),
     ) {
         gridItemsIndexed(unique, key = { _, m -> m.mediaKey() }) { index, m ->
-            androidx.compose.runtime.CompositionLocalProvider(LocalCardRow provides row) {
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.focusKeeperItem(keeper, m.mediaKey(), index)) {
-                    TitleCard(m, isSaved(m), width = maxWidth, onLongClick = onLongPress?.let { f -> { f(m) } }) { onOpen(m) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalCardRow provides row, LocalCardExpand provides widenOnFocus) {
+                // #919: the focused card draws above its neighbours, so a widened card opens over them.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.zIndex(if (focusedKey == m.mediaKey()) 1f else 0f)
+                    .onFocusChanged { if (it.hasFocus) focusedKey = m.mediaKey() else if (focusedKey == m.mediaKey()) focusedKey = null }
+                    .focusKeeperItem(keeper, m.mediaKey(), index)) {
+                    TitleCard(m, isSaved(m), width = maxWidth, onLongClick = onLongPress?.let { f -> { f(m) } }, inGrid = true,
+                        widenLeft = index % columns >= columns / 2) { onOpen(m) }
                 }
             }
         }

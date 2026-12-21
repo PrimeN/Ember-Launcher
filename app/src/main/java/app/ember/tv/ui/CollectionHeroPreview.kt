@@ -70,4 +70,4 @@ internal fun CollectionVideoPreview(url: String?, enabled: Boolean, modifier: Mo
         update = { it.player = instance }, onRelease = { it.player = null }) }
 }
 
-private val CollectionPreviewOwner = ExclusiveCollectionPreview<ExoPlayer> { runCatching { it.release() } }
+internal val CollectionPreviewOwner = ExclusiveCollectionPreview<ExoPlayer> { runCatching { it.release() } }

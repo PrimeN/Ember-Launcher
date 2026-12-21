@@ -189,6 +189,8 @@ internal fun AddonDiscoverScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit) {
                 footer = if (vm.discover.discoverEnd) null else {
                     { PageFooter(auto, vm.discover.discoverLoading, failed = false) { vm.discover.loadMoreDiscover() } }
                 },
+                // #919: Discover may widen a focused poster.
+                widenOnFocus = true,
             )
         }
     }

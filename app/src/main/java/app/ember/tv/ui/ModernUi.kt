@@ -754,7 +754,10 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
                     if (wide) {
                         WideCard(m, isSaved(m), width = w, onFocus = { onFocus(m) }) { onOpen(m) }
                     } else {
-                        Box(Modifier.onFocusChanged { if (it.hasFocus) onFocus(m) }) { TitleCard(m, isSaved(m), width = w) { onOpen(m) } }
+                        // #919: Home rows may widen a focused poster.
+                        Box(Modifier.onFocusChanged { if (it.hasFocus) onFocus(m) }) {
+                            CompositionLocalProvider(LocalCardExpand provides true) { TitleCard(m, isSaved(m), width = w) { onOpen(m) } }
+                        }
                     }
                     // #202: the rank is drawn on the picture itself, in its corner.
                     if (numbered) RankCorner(index + 1, w, if (wide) w * 9f / 16f else w * m.cardRatio)

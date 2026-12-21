@@ -123,7 +123,7 @@ internal fun lookKeys(tab: SettingsTab, style: String): List<String> {
             add("navbar-tabs")
         }
         // #463: how titles and their cards look, on Posters & cards.
-        SettingsTab.POSTERS -> listOf("media-page-layout", "tile-labels", "row-addon-labels")
+        SettingsTab.POSTERS -> listOf("media-page-layout", "focus-expand", "tile-labels", "row-addon-labels")
         SettingsTab.SIZE -> listOf("interface-size", "text-size", "panel-text-size", "density", "screen_margins")
         SettingsTab.PERFORMANCE -> listOf("device-performance", "artwork", "focus-backgrounds", "card-focus", "glint")
         SettingsTab.REMOTE -> listOf("remote_s_settings_button", "mic-button", "fast-sideways", "remote-sounds", "auto-load")
@@ -190,6 +190,18 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
         "glint" -> Section("Glint", "A moment of light on what you move to, entering from the side you came from. Off with reduced motion or on low-power boxes.", id = "glint") {
             var glint by remember { mutableStateOf(Glint.normalize(vm.prefs.glint)) }
             Choice(Glint.choices, glint, "Glint") { glint = it; vm.prefs.glint = it; Glint.style = it }
+        }
+        // #919
+        "focus-expand" -> Section("Widen on focus", "On Home and Discover, a poster that keeps focus turns into a wide card with its backdrop and details.", id = "focus-expand") {
+            ToggleRow("Widen a focused poster", null, vm.look.posterExpand) { vm.look.updatePosterExpand(!vm.look.posterExpand) }
+            if (vm.look.posterExpand) {
+                Text("After", fontSize = 15.sp)
+                ButtonRow(spacing = 10.dp) { (1..5).forEach { s -> Chip("$s s", selected = vm.look.posterExpandSeconds == s) { vm.look.updatePosterExpandSeconds(s) } } }
+            }
+            ToggleRow("Play trailers in cards", "A wide card plays the title's trailer once it has opened out, and wide Home cards do too. Uses the experimental trailer player and a TMDB key.",
+                vm.look.cardTrailers, unavailable = if (app.ember.tv.tracker.Tmdb.available) null else "Needs a TMDB key in ${SettingsTab.KEYS.path}.") { vm.look.updateCardTrailers(!vm.look.cardTrailers) }
+            if (vm.look.cardTrailers) ToggleRow("Trailer sound", if (vm.look.cardTrailerSound) "Trailers in cards play with sound." else "Off: trailers in cards play muted.",
+                vm.look.cardTrailerSound) { vm.look.updateCardTrailerSound(!vm.look.cardTrailerSound) }
         }
         "card-focus" -> Section(stringResource(R.string.st_card_focus_effects),stringResource(R.string.st_for_apps_and_media_cards_low),id="card-focus") {
             PictureChoice("cardfocus",app.ember.tv.data.CardFocusStyle.choices,app.ember.tv.data.CardFocusStyle.normalize(vm.look.cardFocusStyle),vm.look::updateCardFocusStyle)

@@ -28,6 +28,15 @@ class LookState(
     var cardFocusStyle by mutableStateOf(prefs.cardFocusStyle);private set
     /** #417: focus rings take each title's own colour, with any focus style. */
     var titleFocusColours by mutableStateOf(prefs.titleFocusColours);private set
+    // #919: a focused poster widens into a landscape card, optionally with its trailer.
+    var posterExpand by mutableStateOf(prefs.posterExpand);private set
+    fun updatePosterExpand(value:Boolean){posterExpand=value;prefs.posterExpand=value}
+    var posterExpandSeconds by mutableStateOf(prefs.posterExpandSeconds);private set
+    fun updatePosterExpandSeconds(value:Int){posterExpandSeconds=value.coerceIn(1,5);prefs.posterExpandSeconds=posterExpandSeconds}
+    var cardTrailers by mutableStateOf(prefs.cardTrailers);private set
+    fun updateCardTrailers(value:Boolean){cardTrailers=value;prefs.cardTrailers=value}
+    var cardTrailerSound by mutableStateOf(prefs.cardTrailerSound);private set
+    fun updateCardTrailerSound(value:Boolean){cardTrailerSound=value;prefs.cardTrailerSound=value}
     fun updateTitleFocusColours(value:Boolean){titleFocusColours=value;prefs.titleFocusColours=value}
     /** A focused app tile glows in its own colour. */
     var appFocusGlow by mutableStateOf(prefs.appFocusGlow);private set

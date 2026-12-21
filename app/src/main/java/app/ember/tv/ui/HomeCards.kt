@@ -206,6 +206,9 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
             val dim = LocalDimWatched.current && LocalWatchedUi.current.title(meta)
             Box(Modifier.fillMaxSize().clearAndSetSemantics { }.then(if (dim) Modifier.alpha(0.4f) else Modifier)) {
                 LandscapeImage(meta, Modifier.fillMaxSize(), onImage = backdrop::loaded)
+                // #919: with trailers in cards on, a wide card that keeps focus plays its trailer.
+                val trailers = LocalCardTrailerSettings.current
+                if (trailers.on) CardTrailer(meta, rememberHeldFocus(focused, trailers.seconds, true), Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Scrims.Strong)))
                 Column(Modifier.align(Alignment.BottomStart).padding(start = if (small) 8.dp else 12.dp, end = 8.dp, bottom = if (meta.safeProgress != null) 12.dp else 8.dp)) {
                     LandscapeTitle(meta, if (small) 12.sp else 15.sp, logoHeight = height * 0.34f, logoWidth = width * 0.62f)

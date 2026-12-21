@@ -60,6 +60,19 @@ class Prefs(context: Context) {
         get() = runCatching { sp.read(PreferenceKeys.ROW_ADDON_LABELS) }.getOrDefault(true)
         set(value) = sp.edit { putBoolean(PreferenceKeys.ROW_ADDON_LABELS.name, value) }
 
+    // #919
+    var posterExpand: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.POSTER_EXPAND) }.getOrDefault(false)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.POSTER_EXPAND.name, value) }
+    var posterExpandSeconds: Int
+        get() = runCatching { sp.read(PreferenceKeys.POSTER_EXPAND_SECONDS) }.getOrDefault(3).coerceIn(1, 5)
+        set(value) = sp.edit { putInt(PreferenceKeys.POSTER_EXPAND_SECONDS.name, value.coerceIn(1, 5)) }
+    var cardTrailers: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.CARD_TRAILERS) }.getOrDefault(false)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.CARD_TRAILERS.name, value) }
+    var cardTrailerSound: Boolean
+        get() = runCatching { sp.read(PreferenceKeys.CARD_TRAILER_SOUND) }.getOrDefault(false)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.CARD_TRAILER_SOUND.name, value) }
     var titleFocusColours: Boolean
         get() = runCatching { sp.read(PreferenceKeys.TITLE_FOCUS_COLOURS) }.getOrDefault(false)
         set(value) = sp.edit { putBoolean(PreferenceKeys.TITLE_FOCUS_COLOURS.name, value) }
