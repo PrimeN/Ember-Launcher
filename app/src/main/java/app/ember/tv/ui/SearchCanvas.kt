@@ -2,6 +2,7 @@ package app.ember.tv.ui
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -49,6 +50,8 @@ internal data class SearchCanvasState(
     val note: String? = null, val unavailable: Boolean = false, val recent: List<String> = emptyList(),
     /** #439: Ask Spark for descriptions; null when no AI service is set up (or it's turned off). */
     val ai: SearchAi? = null,
+    /** #920: people on TMDB matching the query (needs a TMDB key). */
+    val people: List<app.ember.tv.discover.ExploreRef> = emptyList(),
 )
 
 /** #439: the Ask Spark row in Search: its answer for [question], or the button to ask. */
@@ -60,7 +63,37 @@ internal class SearchCanvasActions(
     val appOptions: (AppEntry) -> Unit, val sources: () -> Unit, val retry: () -> Unit,
     val isSaved: (Meta) -> Boolean = { false },
     val askAi: (String) -> Unit = {}, val saveAi: () -> Unit = {},
+    /** #920: opens a person's page. */
+    val openPerson: (app.ember.tv.discover.ExploreRef) -> Unit = {},
 )
+
+/** #920: the people matching a search, in one row above the titles. */
+@Composable
+private fun SearchPeopleRow(people: List<app.ember.tv.discover.ExploreRef>, open: (app.ember.tv.discover.ExploreRef) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("People", fontSize = TvTokens.Type.Label.sp, fontWeight = FontWeight.SemiBold)
+        LazyRow(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = glowRoom(6.dp))) {
+            items(people, key = { "person:${it.id}" }) { person -> SearchPersonCard(person, Modifier.width(PERSON_CARD_WIDTH), open) }
+        }
+    }
+}
+
+private val PERSON_CARD_WIDTH = 132.dp
+
+/** #920: a person's photo (or initials), their name and what they're known for. */
+@Composable
+private fun SearchPersonCard(person: app.ember.tv.discover.ExploreRef, modifier: Modifier, open: (app.ember.tv.discover.ExploreRef) -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Focusable(onClick = { open(person) }, modifier = Modifier.semantics { contentDescription = listOfNotNull(person.name, person.note).joinToString(", ") }, card = true) {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(PanelHi), contentAlignment = Alignment.Center) {
+                if (person.image != null) ArtworkImage(person.image, person.name, Modifier.fillMaxSize())
+                else Text(person.name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString(""), fontSize = 28.sp, color = Mute)
+            }
+        }
+        Text(person.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        person.note?.let { Text(it, fontSize = TvTokens.Type.Caption.sp, color = Mute, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
 
 /** A single virtualized canvas: source labels live with results rather than taking whole rows. */
 @Composable
@@ -78,8 +111,14 @@ internal fun SearchCanvas(state: SearchCanvasState, actions: SearchCanvasActions
             SearchPresentation.results(state.rows, state.saved, filter, combine)
         }
         val apps = if (filter in listOf(SearchFilter.ALL, SearchFilter.APPS)) state.apps else emptyList()
+        // #920: a People row under All (names that match), every match under People.
+        val people = when (filter) {
+            SearchFilter.ALL -> remember(state.query, state.people) { SearchPresentation.namedPeople(state.query, state.people).take(12) }
+            SearchFilter.PEOPLE -> state.people
+            else -> emptyList()
+        }
         val shortcuts = if (filter == SearchFilter.ALL) state.shortcuts else emptyList()
-        val count = results.size + apps.size + shortcuts.size
+        val count = results.size + apps.size + shortcuts.size + people.size
         val anyMatches = state.rows.any { it.items.isNotEmpty() } || state.saved.isNotEmpty() ||
             state.apps.isNotEmpty() || state.shortcuts.isNotEmpty()
         val typed = state.query.trim().length >= 2
@@ -119,7 +158,7 @@ internal fun SearchCanvas(state: SearchCanvasState, actions: SearchCanvasActions
                         LazyRow(Modifier.weight(1f).focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                             contentPadding = PaddingValues(horizontal = 3.dp, vertical = 3.dp)) {
                             val choices = if (compact) listOf(filter) else listOf(SearchFilter.ALL, SearchFilter.MOVIES,
-                                SearchFilter.SHOWS, SearchFilter.APPS).let { if (filter == SearchFilter.WATCHLIST) it + filter else it }
+                                SearchFilter.SHOWS, SearchFilter.PEOPLE, SearchFilter.APPS).let { if (filter == SearchFilter.WATCHLIST) it + filter else it }
                             items(choices, key = { it.name }) { choice ->
                                 Chip(choice.label, selected = filter == choice,
                                     modifier = Modifier.testTag("search_filter_${choice.name}"), maxLines = 1) {
@@ -159,6 +198,16 @@ internal fun SearchCanvas(state: SearchCanvasState, actions: SearchCanvasActions
                                     ButtonRow { state.recent.forEach { recent -> Chip(recent, maxLines = 1) { field.requestFocus(); actions.submit(recent) } } }
                                 }
                             }
+                            if (filter == SearchFilter.ALL && people.isNotEmpty()) item(key = "people", span = { GridItemSpan(maxLineSpan) }) {
+                                SearchPeopleRow(people, actions.openPerson)
+                            }
+                            if (filter == SearchFilter.PEOPLE) gridItems(people, key = { "person:${it.id}" }, contentType = { "person" }) { person ->
+                                SearchPersonCard(person, Modifier.fillMaxWidth(), actions.openPerson)
+                            }
+                            if (filter == SearchFilter.PEOPLE && people.isEmpty() && typed && !app.ember.tv.tracker.Tmdb.available)
+                                item(key = "people-key", span = { GridItemSpan(maxLineSpan) }) {
+                                    Text("Add a TMDB API key in ${app.ember.tv.ui.SettingsTab.KEYS.path} to search for people.", color = Mute)
+                                }
                             if (apps.isNotEmpty()) item(key = "apps", span = { GridItemSpan(maxLineSpan) }) {
                                 SearchApps(apps, actions)
                             }

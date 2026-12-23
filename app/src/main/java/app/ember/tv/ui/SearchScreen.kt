@@ -79,9 +79,25 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
             retry = { vm.search.setQuery(vm.search.searchQuery, immediate = true) },
             isSaved = vm::isSaved,
             askAi = { vm.spark.askForSearch(it) }, saveAi = { vm.spark.saveSearchAnswer() },
+            openPerson = { person = it },
         )
     }
     val apps = remember(localApps, vm.search.searchApps) { (localApps + vm.search.searchApps).distinctBy { it.pkg } }
+    // #920: people on TMDB matching what's typed, looked up once typing pauses.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val people = remember { app.ember.tv.discover.ExploreRepository(java.io.File(context.cacheDir, "person-credits")) }
+    val peopleQuery = vm.search.searchQuery.trim()
+    val found by produceState(emptyList<app.ember.tv.discover.ExploreRef>(), peopleQuery, vm.profiles.profileId) {
+        value = emptyList()
+        if (peopleQuery.length < 2 || !app.ember.tv.tracker.Tmdb.available || !people.configured) return@produceState
+        kotlinx.coroutines.delay(350)
+        value = runCatching { people.search(peopleQuery, company = false) }.getOrDefault(emptyList())
+    }
+    var person by remember { mutableStateOf<app.ember.tv.discover.ExploreRef?>(null) }
+    person?.let { chosen ->
+        app.ember.tv.ui.PersonDialog(app.ember.tv.data.Person(chosen.name, null, chosen.image, tmdbId = chosen.id), Meta(),
+            close = { person = null }, filterTitles = vm::filterPersonTitles) { title -> person = null; latestOpen(title) }
+    }
     SearchCanvas(
         state = SearchCanvasState(
             profileId = vm.profiles.profileId, query = vm.search.searchQuery,
@@ -91,6 +107,7 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
             note = vm.search.searchNote, unavailable = vm.search.sourceUnavailable,
             recent = vm.recentSearches,
             ai = aiRow(vm),
+            people = found,
         ),
         actions = actions,
         autoFocus = autoFocus, navigationUp = navigationUp,
