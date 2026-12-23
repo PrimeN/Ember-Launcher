@@ -22,6 +22,8 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     onAppOptions: (AppEntry) -> Unit, autoFocus: Boolean = true, navigationUp: FocusRequester? = null,
     localApps: List<AppEntry> = emptyList(), localShortcuts: List<SearchShortcut> = emptyList()) {
     var voiceProfile by remember { mutableStateOf<String?>(null) }
+    // #920: the person whose page is open from Search.
+    var person by remember { mutableStateOf<app.ember.tv.discover.ExploreRef?>(null) }
     var spoken by remember { mutableStateOf<VoiceMatch.Request?>(null) }
     val latestOpen by rememberUpdatedState(onOpen)
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -93,7 +95,6 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
         kotlinx.coroutines.delay(350)
         value = runCatching { people.search(peopleQuery, company = false) }.getOrDefault(emptyList())
     }
-    var person by remember { mutableStateOf<app.ember.tv.discover.ExploreRef?>(null) }
     person?.let { chosen ->
         app.ember.tv.ui.PersonDialog(app.ember.tv.data.Person(chosen.name, null, chosen.image, tmdbId = chosen.id), Meta(),
             close = { person = null }, filterTitles = vm::filterPersonTitles) { title -> person = null; latestOpen(title) }
