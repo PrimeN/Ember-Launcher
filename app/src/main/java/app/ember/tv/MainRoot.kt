@@ -384,7 +384,7 @@ private fun RootContent(
         if (vm.homeFocusRequest === homeFocusRequest) vm.homeFocusRequest = null
     }
     if (d != null) {
-        BackHandler { vm.closeDetails() }
+        BackHandler { vm.backFromDetails() } // #921
         val navigation = app.ember.tv.ui.LocalNavigationFocus.current!!
         val detailsFocus = navigation.page("details")
         val mediaLayout = vm.look.mediaPageLayout
@@ -439,6 +439,8 @@ private fun RootContent(
                         modifier = Modifier,
                         d = d,
                         onOpenPersonTitle = vm::openDetails,
+                        onOpenFromPerson = vm::openFromPerson,
+                        reopenPerson = vm.reopenPerson, onPersonReopened = { vm.reopenPerson = null },
                         filterPersonTitles = vm::filterPersonTitles,
                         unfinished = { vm.unfinished(it) },
                         personProfileKey = vm.profiles.profileId,

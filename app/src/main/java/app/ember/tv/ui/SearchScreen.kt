@@ -24,6 +24,11 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     var voiceProfile by remember { mutableStateOf<String?>(null) }
     // #920: the person whose page is open from Search.
     var person by remember { mutableStateOf<app.ember.tv.discover.ExploreRef?>(null) }
+    // #921: Back from a title opened on a person's page opens that page here again.
+    LaunchedEffect(vm.reopenPerson, vm.details == null) {
+        val again = vm.reopenPerson
+        if (again != null && vm.details == null) { person = app.ember.tv.discover.ExploreRef(again.tmdbId ?: 0L, again.name, again.photo); vm.reopenPerson = null }
+    }
     var spoken by remember { mutableStateOf<VoiceMatch.Request?>(null) }
     val latestOpen by rememberUpdatedState(onOpen)
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -97,7 +102,9 @@ fun SearchScreen(vm: HomeViewModel, onOpen: (Meta) -> Unit, onLaunch: (AppEntry)
     }
     person?.let { chosen ->
         app.ember.tv.ui.PersonDialog(app.ember.tv.data.Person(chosen.name, null, chosen.image, tmdbId = chosen.id), Meta(),
-            close = { person = null }, filterTitles = vm::filterPersonTitles) { title -> person = null; latestOpen(title) }
+            close = { person = null }, filterTitles = vm::filterPersonTitles) { title ->
+                person = null; vm.openFromPerson(title, app.ember.tv.data.Person(chosen.name, null, chosen.image, tmdbId = chosen.id))
+            }
     }
     SearchCanvas(
         state = SearchCanvasState(

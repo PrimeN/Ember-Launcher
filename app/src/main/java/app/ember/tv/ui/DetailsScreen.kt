@@ -151,6 +151,10 @@ fun DetailsScreen(
     hasAddons: Boolean = false,
     onRetrySources: () -> Unit = {},
     onOpenPersonTitle: (app.ember.tv.data.Meta) -> Unit = {},
+    /** #921: a title chosen on a person's page, so Back can return to that page. */
+    onOpenFromPerson: (app.ember.tv.data.Meta, Person) -> Unit = { m, _ -> onOpenPersonTitle(m) },
+    /** #921: a person's page to open again after Back returned here. */
+    reopenPerson: Person? = null, onPersonReopened: () -> Unit = {},
     filterPersonTitles: suspend (List<app.ember.tv.data.Meta>) -> List<app.ember.tv.data.Meta> = { it },
     /** #475: More like this without the titles you've finished, when that's on. */
     unfinished: (List<app.ember.tv.data.Meta>) -> List<app.ember.tv.data.Meta> = { it },
@@ -184,6 +188,9 @@ fun DetailsScreen(
     var qualitySource by remember(meta.id) { mutableStateOf<StreamOption?>(null) }
     var serverActions by remember(meta.id) { mutableStateOf<String?>(null) }
     var person by remember(meta.id) { mutableStateOf<Person?>(null) }
+    // #921: whether the open person's page came from About and more, so closing it goes back there.
+    var personFromMore by remember(meta.id) { mutableStateOf(false) }
+    LaunchedEffect(reopenPerson, meta.id) { reopenPerson?.let { person = it; onPersonReopened() } }
     val sourceKeys = remember(d.streams) { sourceRowKeys(d.streams) }
     val serverKeys = remember(d.serverStreams) { sourceRowKeys(d.serverStreams) }
     val hiddenKeys = remember(d.hiddenStreams) { sourceRowKeys(d.hiddenStreams) }
@@ -727,7 +734,7 @@ fun DetailsScreen(
         }
         TitleInfoSheet(d, ratingSources,
             extras = extras, moreLikeThis = similar,
-            onPerson = { p -> more=false; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false },
+            onPerson = { p -> more=false; personFromMore=true; person=p }, onOpen = { m -> more=false; onOpenPersonTitle(m) }, close = { more=false },
             onTitle = aboutSeries, episodeCrew = episodeCrew)
     }
     if(rating)MediaDialog("Rate · ${meta.name}",{rating=false}) {
@@ -738,7 +745,7 @@ fun DetailsScreen(
         if(myRating!=null)Chip("Clear my rating") {rating=false;onRate(null)}
     }
     person?.let { selected -> key(selected,personProfileKey) {
-        PersonDialog(selected,meta,{person=null},filterPersonTitles) { title -> person=null;onOpenPersonTitle(title) }
+        PersonDialog(selected,meta,{person=null; if(personFromMore) { personFromMore=false; more=true }},filterPersonTitles) { title -> person=null;personFromMore=false;onOpenFromPerson(title,selected) }
     } }
 
 }

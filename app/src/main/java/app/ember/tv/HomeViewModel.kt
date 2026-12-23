@@ -353,7 +353,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun selectSeason(season: Int) = title.selectSeason(season)
     fun selectEpisode(ep: Episode) = title.selectEpisode(ep)
     fun moreServerEpisodes() = title.moreServerEpisodes()
-    fun closeDetails() = title.close()
+    fun closeDetails() { personTrail.clear(); title.close() }
+    /**
+     * #921: titles opened from a person's page. Back from such a title returns to where that page was
+     * opened (the title before, or Search) with the person's page open again.
+     */
+    private data class PersonTrail(val from: Meta?, val person: app.ember.tv.data.Person)
+    private val personTrail = ArrayDeque<PersonTrail>()
+    /** #921: a person's page to open again on the screen Back returned to; that screen clears it once shown. */
+    var reopenPerson by mutableStateOf<app.ember.tv.data.Person?>(null)
+    fun openFromPerson(meta: Meta, person: app.ember.tv.data.Person) {
+        if (!contentAllowed(meta)) { notice = "This title is outside this profile's content lock."; return }
+        personTrail.addLast(PersonTrail(details?.meta, person))
+        while (personTrail.size > 20) personTrail.removeFirst()
+        title.open(meta)
+    }
+    /** #921: Back on a title: to the person's page it was opened from, else out of the title. */
+    fun backFromDetails() {
+        val last = personTrail.removeLastOrNull() ?: return closeDetails()
+        reopenPerson = last.person
+        if (last.from != null) title.open(last.from) else title.close()
+    }
 
     // ---- playing (players and autoplay in state/PlayingState.kt) ----
     val playing = PlayingState(getApplication<Application>(), prefs)
