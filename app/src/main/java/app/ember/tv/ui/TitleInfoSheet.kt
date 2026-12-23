@@ -1,8 +1,17 @@
 package app.ember.tv.ui
 
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import app.ember.tv.data.mediaKey
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,88 +85,119 @@ internal fun TitleInfoSheet(
     val meta = d.meta
     val accent = Accents.getOrElse(LocalAccentIndex.current) { Accents[0] }.second
     val first = remember { FocusRequester() }
-    // #618: sized to fit a 960×540 TV screen. #634: no scrolling; the logo gives up height so all of it fits.
-    TvDialog(close, width = 1120.dp, height = 640.dp, contentPadding = 28.dp) {
-        // #670: with no title button and no extras, focus still lands inside, on the first thing that takes it
-        // (this runs inside the dialog, so it moves the dialog's own focus).
-        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-        LaunchedEffect(Unit) {
-            if (runCatching { first.requestFocus() }.isFailure) {
+    // #623: the age rating and the parents guide. #676: the rating from TMDB when the addon gives none.
+    val fetched by androidx.compose.runtime.produceState<String?>(null, meta.tmdbId, meta.imdb) {
+        if (meta.ageRating.isNullOrBlank()) value = app.ember.tv.tracker.Tmdb.ageRating(meta.type == "movie", meta.tmdbId, meta.imdb)
+    }
+    val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() } ?: fetched
+    val guide = d.parentsGuide.orEmpty()
+    val shownRatings = ratingSources.filter { d.ratings[it.id] != null }
+    // #632/#637: who directed and wrote it: an episode's own crew, else the show's creators.
+    val crew = (if (d.episode != null && episodeCrew.isNotEmpty()) episodeCrew else d.credits?.people.orEmpty()).filter { it.isCrew }
+    fun people(match: (String) -> Boolean) = crew.filter { p -> p.role?.lowercase()?.let(match) == true }.distinctBy { it.name }
+    val directors = people { it.contains("director") && !it.contains("photography") && !it.contains("art ") && !it.contains("casting") }
+    val writers = people { it.contains("writ") || it.contains("screenplay") || it.contains("story") || it.contains("novel") }
+    val creators = people { it.contains("creator") }
+    val allCast = d.credits?.people.orEmpty().filterNot { it.isCrew }
+    // #922: a full page like the person page: the title's backdrop fading in at the top right, its poster
+    // and facts down the left, and the story, crew, actions, cast and titles like it on the right.
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        DialogMotion()
+        CompositionLocalProvider(androidx.tv.material3.LocalContentColor provides Fg) {
+            // #670: focus lands inside, on the first thing that takes it.
+            val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+            LaunchedEffect(Unit) {
                 androidx.compose.runtime.withFrameNanos { }
-                focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
+                if (runCatching { first.requestFocus() }.isFailure) focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
             }
-        }
-        Row(Modifier.fillMaxWidth().weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // #640/#641: no kind tag or director pill up here; the director is listed under the story.
-                // #631: the logo needs a real size to load (with only a maximum it measured as nothing);
-                // the name shows when there is no logo or it cannot be loaded.
-                var logoFailed by remember(meta.logo) { mutableStateOf(false) }
-                // #634: measured last, so it shrinks to the room left rather than pushing the sheet off screen.
-                Box(Modifier.weight(1f, fill = false)) {
-                    TitleMark(onTitle, if (onTitle != null && extras.isEmpty()) Modifier.focusRequester(first) else Modifier) {
-                        if (meta.logo != null && !logoFailed) {
-                            ArtworkImage(meta.logo, meta.name, Modifier.height(64.dp).width(380.dp), contentScale = ContentScale.Fit,
-                                alignment = Alignment.CenterStart, onError = { logoFailed = true })
-                        } else {
-                            Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxSize().background(Ink)) {
+                (meta.background ?: d.episode?.thumbnail)?.let { backdrop ->
+                    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.66f).height(330.dp)) {
+                        ArtworkImage(backdrop, null, Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Ink, Ink.copy(alpha = 0.55f), Color.Transparent))))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.6f), Ink))))
+                    }
+                }
+                Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    // The poster, then the facts. The poster gives up height so the cards always fit.
+                    Column(Modifier.width(SIDE_WIDTH).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f, fill = false).aspectRatio(2f / 3f, matchHeightConstraintsFirst = true)
+                            .clip(RoundedCornerShape(TvTokens.Shape.Card.dp)).background(PanelHi), contentAlignment = Alignment.Center) {
+                            if (meta.poster != null) ArtworkImage(meta.poster, meta.name, Modifier.fillMaxSize())
+                            else Text(meta.name, fontSize = 16.sp, color = Mute, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
+                        }
+                        rating?.let { AgeRatingBox(it, Modifier.fillMaxWidth()) }
+                        if (guide.isNotEmpty()) AdvisoryBox(guide, Modifier.fillMaxWidth())
+                        if (shownRatings.isNotEmpty()) RatingsBox(shownRatings, d.ratings, Modifier.fillMaxWidth())
+                    }
+                    // Everything else; it scrolls as focus moves down to the cast and titles like it.
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // #631: the logo needs a real size to load; the name shows when there is none or it fails.
+                        var logoFailed by remember(meta.logo) { mutableStateOf(false) }
+                        TitleMark(onTitle, if (onTitle != null && extras.isEmpty()) Modifier.focusRequester(first) else Modifier) {
+                            if (meta.logo != null && !logoFailed) {
+                                ArtworkImage(meta.logo, meta.name, Modifier.height(72.dp).width(420.dp), contentScale = ContentScale.Fit,
+                                    alignment = Alignment.CenterStart, onError = { logoFailed = true })
+                            } else {
+                                Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Text(TitleInfoLine.text(meta.type, d.episode?.released ?: meta.releaseInfo, meta.genres, meta.runtime, d.facts, maxGenres = 3),
+                            fontSize = 16.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        d.episode?.let { ep ->
+                            Text("S${ep.season} · E${ep.episode}" + ep.title.takeIf { it.isNotBlank() }?.let { "  $it" }.orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        (d.episode?.overview?.takeIf { it.isNotBlank() } ?: meta.description)?.let {
+                            Text(it, Modifier.fillMaxWidth(.9f), fontSize = 15.sp, lineHeight = 22.sp, color = Fg.copy(alpha = .85f), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (directors.isNotEmpty() || writers.isNotEmpty() || creators.isNotEmpty()) {
+                            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                CrewLine(if (directors.size > 1) "Directors" else "Director", directors, accent, onPerson)
+                                CrewLine(if (writers.size > 1) "Writers" else "Writer", writers, accent, onPerson)
+                                CrewLine("Created by", creators, accent, onPerson)
+                            }
+                        }
+                        // Actions; #622: no Play or Resume here, the details page has it.
+                        if (extras.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            extras.forEachIndexed { i, it -> SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick,
+                                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) }
+                        }
+                        if (allCast.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SheetHeading("Top cast")
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
+                            }
+                        }
+                        if (moreLikeThis.isNotEmpty()) Column(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SheetHeading("More like this")
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(moreLikeThis.size, key = { moreLikeThis[it].mediaKey() }) { i -> SheetPoster(moreLikeThis[i]) { onOpen(moreLikeThis[i]) } }
+                            }
                         }
                     }
                 }
-                Text(TitleInfoLine.text(meta.type, d.episode?.released ?: meta.releaseInfo, meta.genres, meta.runtime, d.facts, maxGenres = 3),
-                    fontSize = 16.sp, color = Fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                d.episode?.let { ep ->
-                    Text("S${ep.season} · E${ep.episode}" + ep.title.takeIf { it.isNotBlank() }?.let { "  $it" }.orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-                (d.episode?.overview?.takeIf { it.isNotBlank() } ?: meta.description)?.let {
-                    Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Fg.copy(alpha = .85f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-                // #632: who directed and wrote it, under the story. #635: each name opens their page, set apart
-                // from the story. #637: an episode's own directors and writers, else the show's creators.
-                val crew = (if (d.episode != null && episodeCrew.isNotEmpty()) episodeCrew else d.credits?.people.orEmpty()).filter { it.isCrew }
-                fun people(match: (String) -> Boolean) = crew.filter { p -> p.role?.lowercase()?.let(match) == true }.distinctBy { it.name }
-                val directors = people { it.contains("director") && !it.contains("photography") && !it.contains("art ") && !it.contains("casting") }
-                val writers = people { it.contains("writ") || it.contains("screenplay") || it.contains("story") || it.contains("novel") }
-                val creators = people { it.contains("creator") }
-                if (directors.isNotEmpty() || writers.isNotEmpty() || creators.isNotEmpty()) {
-                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CrewLine(if (directors.size > 1) "Directors" else "Director", directors, accent, onPerson)
-                        CrewLine(if (writers.size > 1) "Writers" else "Writer", writers, accent, onPerson)
-                        CrewLine("Created by", creators, accent, onPerson)
+            }
+        }
+    }
+}
+
+private val SIDE_WIDTH = 230.dp
+
+/** #922: the title's ratings in a card that matches the age rating and parents guide. */
+@Composable
+private fun RatingsBox(sources: List<RatingSource>, ratings: Map<String, String>, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(16.dp))
+        .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("RATINGS", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+        sources.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                pair.forEach { src ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "${src.label} ${ratings[src.id]}" }) {
+                        RatingIcon(src)
+                        Text(ratings[src.id].orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 }
-            }
-            // #623: the age rating, then the parents guide, in matching cards.
-            // #676: from TMDB when the addon gives none.
-            val fetched by androidx.compose.runtime.produceState<String?>(null, meta.tmdbId, meta.imdb) {
-                if (meta.ageRating.isNullOrBlank()) value = app.ember.tv.tracker.Tmdb.ageRating(meta.type == "movie", meta.tmdbId, meta.imdb)
-            }
-            val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() } ?: fetched
-            val guide = d.parentsGuide.orEmpty()
-            if (rating != null || guide.isNotEmpty()) Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rating?.let { AgeRatingBox(it, Modifier.fillMaxWidth()) }
-                if (guide.isNotEmpty()) AdvisoryBox(guide, Modifier.fillMaxWidth())
-            }
-        }
-        // Actions; #622: no Play or Resume here, the details page has it.
-        if (extras.isNotEmpty()) Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            extras.forEachIndexed { i, it -> SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick,
-                modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) }
-        }
-        Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(Fg.copy(alpha = .12f)))
-        // Top cast | more like this.
-        // #630: four posters at the right end; the cast takes all the room left. #638: and scrolls through everyone.
-        val allCast = d.credits?.people.orEmpty().filterNot { it.isCrew }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            if (allCast.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SheetHeading("Top cast")
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
-                }
-            } else Spacer(Modifier.weight(1f))
-            if (moreLikeThis.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SheetHeading("More like this")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { moreLikeThis.take(4).forEach { m -> SheetPoster(m) { onOpen(m) } } }
             }
         }
     }
