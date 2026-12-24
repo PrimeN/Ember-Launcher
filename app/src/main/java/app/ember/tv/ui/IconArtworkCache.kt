@@ -99,6 +99,28 @@ internal object IconArtworkCache {
             .setParameter(PARAMETER, value, value)
     }
 
+/**
+     * #924: a cached image is refreshed by its cache headers while online. When that refresh can't reach
+     * the server (no internet, a timeout), the saved copy is shown instead of nothing. When the server
+     * answers that the image is gone (404 or 410), the saved copy is dropped, so a removed image goes away.
+     */
+    internal fun offlineAllowed(error: Throwable?): Boolean = error is java.io.IOException
+    private suspend fun offlineCopy(chain: Interceptor.Chain, failed: coil.request.ErrorResult): ImageResult? {
+        val key = chain.request.diskCacheKey ?: return null
+        val error = failed.throwable
+        if (error is coil.network.HttpException) {
+            if (error.response.code == 404 || error.response.code == 410) withContext(Dispatchers.IO) { disk?.remove(key) }
+            return null
+        }
+        if (!offlineAllowed(error)) return null
+        val snapshot = withContext(Dispatchers.IO) { disk?.openSnapshot(key) } ?: return null
+        return snapshot.use {
+            val saved = chain.proceed(chain.request.newBuilder().data(it.data.toFile())
+                .diskCachePolicy(coil.request.CachePolicy.DISABLED).build())
+            saved as? coil.request.SuccessResult
+        }
+    }
+
     private class VersionInterceptor : Interceptor {
         override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
             ready.await()
@@ -108,7 +130,9 @@ internal object IconArtworkCache {
             try {
                 result = chain.proceed(chain.request)
                 if (stamp != activeEpoch) throw CancellationException("Icon configuration changed")
-                return result
+                // #924: the saved copy when the network can't be reached; one the server says is gone is dropped.
+                (result as? coil.request.ErrorResult)?.let { failed -> offlineCopy(chain, failed)?.let { result = it } }
+                return result!!
             }
             finally {
                 if (stamp != activeEpoch) withContext(NonCancellable + Dispatchers.IO) {

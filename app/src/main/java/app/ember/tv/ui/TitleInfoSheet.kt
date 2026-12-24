@@ -119,25 +119,25 @@ internal fun TitleInfoSheet(
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.6f), Ink))))
                     }
                 }
-                Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    // The poster, then the facts. The poster gives up height so the cards always fit.
-                    Column(Modifier.width(SIDE_WIDTH).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f, fill = false).aspectRatio(2f / 3f, matchHeightConstraintsFirst = true)
-                            .clip(RoundedCornerShape(TvTokens.Shape.Card.dp)).background(PanelHi), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    // #923: the poster, then the facts in cards exactly as wide as it; the poster gives up
+                    // height (and so width) until everything fits on the screen.
+                    PosterAndFacts(Modifier.fillMaxHeight()) {
+                        Box(Modifier.clip(RoundedCornerShape(TvTokens.Shape.Card.dp)).background(PanelHi), contentAlignment = Alignment.Center) {
                             if (meta.poster != null) ArtworkImage(meta.poster, meta.name, Modifier.fillMaxSize())
                             else Text(meta.name, fontSize = 16.sp, color = Mute, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
                         }
-                        rating?.let { AgeRatingBox(it, Modifier.fillMaxWidth()) }
-                        if (guide.isNotEmpty()) AdvisoryBox(guide, Modifier.fillMaxWidth())
-                        if (shownRatings.isNotEmpty()) RatingsBox(shownRatings, d.ratings, Modifier.fillMaxWidth())
+                        rating?.let { AgeRatingBox(it) }
+                        if (guide.isNotEmpty()) AdvisoryBox(guide)
+                        if (shownRatings.isNotEmpty()) RatingsBox(shownRatings, d.ratings)
                     }
-                    // Everything else; it scrolls as focus moves down to the cast and titles like it.
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // #923: everything else, fitted to the screen: the story gives up lines when room is short.
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         // #631: the logo needs a real size to load; the name shows when there is none or it fails.
                         var logoFailed by remember(meta.logo) { mutableStateOf(false) }
                         TitleMark(onTitle, if (onTitle != null && extras.isEmpty()) Modifier.focusRequester(first) else Modifier) {
                             if (meta.logo != null && !logoFailed) {
-                                ArtworkImage(meta.logo, meta.name, Modifier.height(72.dp).width(420.dp), contentScale = ContentScale.Fit,
+                                ArtworkImage(meta.logo, meta.name, Modifier.height(60.dp).width(380.dp), contentScale = ContentScale.Fit,
                                     alignment = Alignment.CenterStart, onError = { logoFailed = true })
                             } else {
                                 Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -149,10 +149,11 @@ internal fun TitleInfoSheet(
                             Text("S${ep.season} · E${ep.episode}" + ep.title.takeIf { it.isNotBlank() }?.let { "  $it" }.orEmpty(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                         (d.episode?.overview?.takeIf { it.isNotBlank() } ?: meta.description)?.let {
-                            Text(it, Modifier.fillMaxWidth(.9f), fontSize = 15.sp, lineHeight = 22.sp, color = Fg.copy(alpha = .85f), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                            Text(it, Modifier.fillMaxWidth(.9f).weight(1f, fill = false), fontSize = 15.sp, lineHeight = 22.sp, color = Fg.copy(alpha = .85f), maxLines = 5, overflow = TextOverflow.Ellipsis)
                         }
                         if (directors.isNotEmpty() || writers.isNotEmpty() || creators.isNotEmpty()) {
-                            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // #923: director, writer and creators share one line.
+                            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CrewLine(if (directors.size > 1) "Directors" else "Director", directors, accent, onPerson)
                                 CrewLine(if (writers.size > 1) "Writers" else "Writer", writers, accent, onPerson)
                                 CrewLine("Created by", creators, accent, onPerson)
@@ -163,16 +164,19 @@ internal fun TitleInfoSheet(
                             extras.forEachIndexed { i, it -> SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick,
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) }
                         }
-                        if (allCast.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SheetHeading("Top cast")
-                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
+                        // #923: the cast and titles like it share the bottom, so the page needs no scrolling.
+                        if (allCast.isNotEmpty() || moreLikeThis.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                            if (allCast.isNotEmpty()) Column(Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SheetHeading("Top cast")
+                                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
+                                }
                             }
-                        }
-                        if (moreLikeThis.isNotEmpty()) Column(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            SheetHeading("More like this")
-                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(moreLikeThis.size, key = { moreLikeThis[it].mediaKey() }) { i -> SheetPoster(moreLikeThis[i]) { onOpen(moreLikeThis[i]) } }
+                            if (moreLikeThis.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SheetHeading("More like this")
+                                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(moreLikeThis.size, key = { moreLikeThis[it].mediaKey() }) { i -> SheetPoster(moreLikeThis[i]) { onOpen(moreLikeThis[i]) } }
+                                }
                             }
                         }
                     }
@@ -182,17 +186,48 @@ internal fun TitleInfoSheet(
     }
 }
 
+/** #923: the widest the poster column gets. */
 private val SIDE_WIDTH = 230.dp
+private val SIDE_GAP = 10.dp
+
+/**
+ * #923: the poster (first child) above the fact cards (the rest), all one width. The width is the
+ * widest that lets the 2:3 poster and every card fit the height, up to [SIDE_WIDTH].
+ */
+@Composable
+private fun PosterAndFacts(modifier: Modifier, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+        val gap = SIDE_GAP.roundToPx()
+        val poster = measurables.first()
+        val cards = measurables.drop(1)
+        val maxHeight = constraints.maxHeight
+        var width = SIDE_WIDTH.roundToPx()
+        // Narrower cards wrap more, so settle the width in a few steps.
+        repeat(3) {
+            val cardsHeight = cards.sumOf { it.maxIntrinsicHeight(width) } + gap * cards.size
+            val posterHeight = (maxHeight - cardsHeight).coerceAtLeast(0)
+            width = minOf(SIDE_WIDTH.roundToPx(), posterHeight * 2 / 3).coerceAtLeast(MIN_SIDE.roundToPx())
+        }
+        val posterPlaceable = poster.measure(androidx.compose.ui.unit.Constraints.fixed(width, width * 3 / 2))
+        val cardPlaceables = cards.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = width, maxWidth = width)) }
+        layout(width, maxHeight) {
+            var y = 0
+            posterPlaceable.place(0, y); y += posterPlaceable.height + gap
+            cardPlaceables.forEach { it.place(0, y); y += it.height + gap }
+        }
+    }
+}
+private val MIN_SIDE = 140.dp
 
 /** #922: the title's ratings in a card that matches the age rating and parents guide. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RatingsBox(sources: List<RatingSource>, ratings: Map<String, String>, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(16.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("RATINGS", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
-        sources.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                pair.forEach { src ->
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                sources.forEach { src ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "${src.label} ${ratings[src.id]}" }) {
                         RatingIcon(src)
@@ -200,7 +235,6 @@ private fun RatingsBox(sources: List<RatingSource>, ratings: Map<String, String>
                     }
                 }
             }
-        }
     }
 }
 
@@ -254,8 +288,9 @@ private fun shortCategory(category: String) = when (category) {
 private fun CrewLine(label: String, people: List<Person>, accent: Color, onPerson: (Person) -> Unit) {
     if (people.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(80.dp))
-        people.take(4).forEach { p -> SheetPill(p.name, accent) { onPerson(p) } }
+        // #923: the roles share one line, so each shows its first two names.
+        Text(label, fontSize = 13.sp, color = Mute, fontWeight = FontWeight.SemiBold)
+        people.take(2).forEach { p -> SheetPill(p.name, accent) { onPerson(p) } }
     }
 }
 
@@ -263,7 +298,9 @@ private fun CrewLine(label: String, people: List<Person>, accent: Color, onPerso
 @Composable
 private fun TitleMark(onClick: (() -> Unit)?, modifier: Modifier, content: @Composable () -> Unit) {
     if (onClick == null) { content(); return }
-    Focusable(onClick, modifier, radius = TvTokens.Shape.Card, container = Color.Transparent, focusedScale = TvTokens.Focus.Control) {
+    // #923: no outline round the logo; a soft wash shows it has focus.
+    Focusable(onClick, modifier, radius = TvTokens.Shape.Card, container = Color.Transparent, focusedContainer = Fg.copy(alpha = .1f),
+        outline = false, focusedScale = TvTokens.Focus.Control) {
         Box(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) { content() }
     }
 }
