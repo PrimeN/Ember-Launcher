@@ -120,7 +120,7 @@ internal fun TitleInfoSheet(
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.6f), Ink))))
                     }
                 }
-                Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 20.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     // #923: the poster, then the facts in cards exactly as wide as it; the poster gives up
                     // height (and so width) until everything fits on the screen.
                     PosterAndFacts(Modifier.fillMaxHeight()) {
@@ -133,12 +133,12 @@ internal fun TitleInfoSheet(
                         if (shownRatings.isNotEmpty()) RatingsBox(shownRatings, d.ratings)
                     }
                     // #923: everything else, fitted to the screen: the story gives up lines when room is short.
-                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         // #631: the logo needs a real size to load; the name shows when there is none or it fails.
                         var logoFailed by remember(meta.logo) { mutableStateOf(false) }
                         TitleMark(onTitle, if (onTitle != null && extras.isEmpty()) Modifier.focusRequester(first) else Modifier) {
                             if (meta.logo != null && !logoFailed) {
-                                ArtworkImage(meta.logo, meta.name, Modifier.height(60.dp).width(380.dp), contentScale = ContentScale.Fit,
+                                ArtworkImage(meta.logo, meta.name, Modifier.height(54.dp).width(360.dp), contentScale = ContentScale.Fit,
                                     alignment = Alignment.CenterStart, onError = { logoFailed = true })
                             } else {
                                 Text(meta.name, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -161,23 +161,22 @@ internal fun TitleInfoSheet(
                             }
                         }
                         // Actions; #622: no Play or Resume here, the details page has it.
-                        if (extras.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (extras.isNotEmpty()) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             extras.forEachIndexed { i, it -> SheetButton(it.label, it.icon, enabled = it.enabled, onClick = it.onClick,
                                 modifier = if (i == 0) Modifier.focusRequester(first) else Modifier) }
                         }
-                        // #923: the cast and titles like it share the bottom, so the page needs no scrolling.
-                        if (allCast.isNotEmpty() || moreLikeThis.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                            if (allCast.isNotEmpty()) Column(Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SheetHeading("Top cast")
-                                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
-                                }
+                        // #929: Top cast above More like this, as in the chosen layout, sized so the page still
+                        // fits on one screen (the story above gives up lines when room is short).
+                        if (allCast.isNotEmpty()) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SheetHeading("Top cast")
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(allCast.size, key = { "${allCast[it].name}|$it" }) { i -> CastFace(allCast[i]) { onPerson(allCast[i]) } }
                             }
-                            if (moreLikeThis.isNotEmpty()) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SheetHeading("More like this")
-                                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(moreLikeThis.size, key = { moreLikeThis[it].mediaKey() }) { i -> SheetPoster(moreLikeThis[i]) { onOpen(moreLikeThis[i]) } }
-                                }
+                        }
+                        if (moreLikeThis.isNotEmpty()) Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SheetHeading("More like this")
+                            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(moreLikeThis.size, key = { moreLikeThis[it].mediaKey() }) { i -> SheetPoster(moreLikeThis[i]) { onOpen(moreLikeThis[i]) } }
                             }
                         }
                     }
@@ -333,9 +332,10 @@ private fun SheetButton(label: String, icon: ImageVector?, primary: Boolean = fa
 /** A round photo with the name and character under it. */
 @Composable
 private fun CastFace(p: Person, onClick: () -> Unit) {
-    Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // #929: compact, so the cast and More like this fit stacked on one screen.
+    Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Focusable(onClick, radius = TvTokens.Shape.Pill, container = PanelHi, focusedScale = TvTokens.Focus.Control) {
-            Box(Modifier.size(60.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(50.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
                 if (p.photo != null) ArtworkImage(p.photo, p.name, Modifier.fillMaxSize())
                 else Text(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString(""), fontSize = 22.sp, color = Mute)
             }
@@ -349,7 +349,8 @@ private fun CastFace(p: Person, onClick: () -> Unit) {
 private fun SheetPoster(m: Meta, onClick: () -> Unit) {
     Focusable(onClick, card = true) {
         // #618: a whole poster, 2:3.
-        Box(Modifier.width(64.dp).height(96.dp).background(PanelHi), contentAlignment = Alignment.Center) {
+        // #929: a little smaller, so it fits under the cast on one screen.
+        Box(Modifier.width(54.dp).height(81.dp).background(PanelHi), contentAlignment = Alignment.Center) {
             if (m.poster != null) ArtworkImage(m.poster, m.name, Modifier.fillMaxSize())
             else Text(m.name, fontSize = 12.sp, color = Mute, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
         }
