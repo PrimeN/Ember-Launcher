@@ -315,8 +315,9 @@ SELECT ?awardLabel ?date ?forLabel ?won WHERE {
          * middle name or initial on one side only is allowed ("Samuel L. Jackson", "Samuel Jackson").
          */
         fun sameName(a: String, b: String): Boolean {
-            fun words(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-                .replace(Regex("\\p{M}+"), "").lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            fun words(s: String): List<String> = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .filter { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.lowercase()
+                .map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }
             val x = words(a); val y = words(b)
             if (x.isEmpty() || y.isEmpty()) return false
             if (x == y) return true
