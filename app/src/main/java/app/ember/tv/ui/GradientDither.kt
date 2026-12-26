@@ -33,28 +33,42 @@ import androidx.compose.ui.unit.dp
 internal const val EDGE_FADE_FRACTION = .05f
 
 internal fun Modifier.trailingEdgeFade(fraction: Float = EDGE_FADE_FRACTION, more: () -> Boolean = { true }): Modifier =
+    edgeFade(fraction, before = { false }, after = more)
+
+/**
+ * #925: a row fades at each edge it continues past: the trailing edge while more lies ahead, and the
+ * leading edge once it has scrolled past its start. As in #901, only the faded strips go through
+ * small layers of their own; the rest of the row draws straight to the screen.
+ */
+internal fun Modifier.edgeFade(fraction: Float = EDGE_FADE_FRACTION, before: () -> Boolean, after: () -> Boolean): Modifier =
     graphicsLayer { }
         .drawWithCache {
             val rtl = layoutDirection == LayoutDirection.Rtl
             val strip = size.width * fraction
-            val start = if (rtl) 0f else size.width - strip
-            val fade = Brush.horizontalGradient(
-                if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
-                startX = start, endX = start + strip,
-            )
-            val stripRect = Rect(start, 0f, start + strip, size.height)
+            // The left and right strips; which one is "leading" depends on the reading direction.
+            val leftRect = Rect(0f, 0f, strip, size.height)
+            val rightRect = Rect(size.width - strip, 0f, size.width, size.height)
+            val fadeLeft = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = strip)
+            val fadeRight = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - strip, endX = size.width)
             val layerPaint = Paint()
             onDrawWithContent {
-                // #854: a row that ends on screen is not faded.
-                if (strip < 1f || !more()) { drawContent(); return@onDrawWithContent }
-                // The row as before, clipped to its own height, except the strip.
-                clipRect(left = if (rtl) strip else 0f, top = 0f, right = if (rtl) size.width else start, bottom = size.height) {
+                val leading = before(); val trailing = after()
+                val left = if (rtl) trailing else leading
+                val right = if (rtl) leading else trailing
+                // #854: a row that shows all of itself is not faded.
+                if (strip < 1f || (!left && !right)) { drawContent(); return@onDrawWithContent }
+                // The row as before, clipped to its own height, except the faded strips.
+                clipRect(left = if (left) strip else 0f, top = 0f, right = if (right) size.width - strip else size.width, bottom = size.height) {
                     this@onDrawWithContent.drawContent()
                 }
-                drawIntoCanvas { it.saveLayer(stripRect, layerPaint) }
-                clipRect(stripRect.left, stripRect.top, stripRect.right, stripRect.bottom) { this@onDrawWithContent.drawContent() }
-                drawRect(fade, topLeft = stripRect.topLeft, size = stripRect.size, blendMode = BlendMode.DstIn)
-                drawIntoCanvas { it.restore() }
+                fun faded(rect: Rect, fade: Brush) {
+                    drawIntoCanvas { it.saveLayer(rect, layerPaint) }
+                    clipRect(rect.left, rect.top, rect.right, rect.bottom) { this@onDrawWithContent.drawContent() }
+                    drawRect(fade, topLeft = rect.topLeft, size = rect.size, blendMode = BlendMode.DstIn)
+                    drawIntoCanvas { it.restore() }
+                }
+                if (left) faded(leftRect, fadeLeft)
+                if (right) faded(rightRect, fadeRight)
             }
         }
 

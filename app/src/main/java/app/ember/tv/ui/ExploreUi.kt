@@ -260,6 +260,11 @@ internal fun exploreTags(q: ExploreQuery): List<Pair<String, ExploreQuery>> = bu
     q.directors.forEach { r -> add("Director: ${r.name}" to q.copy(directors = q.directors.filterNot { it.id == r.id })) }
     q.companies.forEach { r -> add(r.name to q.copy(companies = q.companies.filterNot { it.id == r.id })) }
     if (q.oscars != OscarMode.ANY) add(AwardBodies.label(q) to FilterLook.withAward(q, null))
+    // #927
+    q.originalLanguage?.let { add("In ${app.ember.tv.discover.ExploreLanguages.label(it)}" to q.copy(originalLanguage = null)) }
+    if (q.skipShorts) add("No shorts" to q.copy(skipShorts = false))
+    if (q.skipIndie) add("No indie films" to q.copy(skipIndie = false))
+    if (q.needReviews) add("Reviewed only" to q.copy(needReviews = false))
 }
 
 @Composable

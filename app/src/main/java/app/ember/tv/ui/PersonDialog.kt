@@ -89,7 +89,15 @@ internal fun PersonDialog(person:Person,current:Meta,close:()->Unit,
                 choices=candidates
                 if(candidates.isEmpty())message="TMDB doesn't know anyone called ${person.name}."
             } else {
-                val loaded=repo.personPage(identity.id)
+                var loaded=repo.personPage(identity.id)
+                // #928: an id that came with the title but belongs to someone with another name is not
+                // this person; they are found by name instead (with a choice when several share it).
+                if(selected==null && known!=null && !ExploreRepository.sameName(loaded.name,person.name)) {
+                    val found=repo.search(person.name,false)
+                    val other=ExploreRepository.personIdentity(person.copy(tmdbId=null),found)
+                    if(other==null) { choices=found; if(found.isEmpty())message="TMDB doesn't know anyone called ${person.name}."; return@withTimeout }
+                    loaded=repo.personPage(other.id)
+                }
                 // Parental and hidden-title rules apply to their titles like everywhere else; this title itself is left out.
                 val allowed=otherPersonTitles(current,filterTitles(loaded.titles.map {it.meta})).map {it.mediaKey()}.toSet()
                 credits=loaded.credits.filter {it.meta.mediaKey() in allowed}

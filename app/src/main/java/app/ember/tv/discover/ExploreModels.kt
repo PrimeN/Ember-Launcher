@@ -55,13 +55,28 @@ object AwardBodies {
     val award: String = "oscars",
     val minMovieVotes: Int = 500,
     val minTvVotes: Int = 200,
+    /** #927: only titles first made in this language (ISO 639-1, "en"). */
+    val originalLanguage: String? = null,
+    /** #927: leave out shorts (movies under 40 minutes). */
+    val skipShorts: Boolean = false,
+    /** #927: leave out titles TMDB tags as independent films. */
+    val skipIndie: Boolean = false,
+    /** #927: leave out titles with almost no reviews (fewer than [REVIEWED] votes), whatever the sort. */
+    val needReviews: Boolean = false,
 ) {
+    companion object {
+        /** #927: the fewest TMDB votes a title needs to count as reviewed. */
+        const val REVIEWED = 20
+        /** #927: the shortest a movie runs and isn't a short. */
+        const val FEATURE_MINUTES = 40
+    }
     fun error(today: LocalDate = LocalDate.now()): String? = when {
         listOfNotNull(fromYear, toYear).any { it !in 1870..today.year } -> "Use years from 1870 to ${today.year}."
         fromYear != null && toYear != null && fromYear > toYear -> "The starting year must be before the ending year."
         listOfNotNull(minRating, maxRating).any { !it.isFinite() || it !in 0.0..10.0 } -> "Ratings must be between 0 and 10."
         minRating != null && maxRating != null && minRating > maxRating -> "The minimum rating must be below the maximum."
         minMovieVotes !in 0..1_000_000 || minTvVotes !in 0..1_000_000 -> "Minimum votes must be between 0 and 1,000,000."
+        originalLanguage != null && !Regex("^[a-z]{2}$").matches(originalLanguage) -> "Choose a language from the list."
         providers.size > 12 || actors.size > 8 || directors.size > 8 || companies.size > 12 -> "Choose fewer people, services or studios."
         (providers + actors + directors + companies).any { it.id <= 0 } -> "Choose an entry from the search results."
         genres.any { key -> ExploreGenres.all.none { it.key == key } } -> "Choose a supported genre."
@@ -89,6 +104,8 @@ object AwardBodies {
         addAll(actors.map { "Actor: ${it.name}" }); addAll(directors.map { "Director: ${it.name}" })
         addAll(companies.map { it.name })
         if (oscars != OscarMode.ANY) add(AwardBodies.label(this@ExploreQuery))
+        originalLanguage?.let { add("In ${ExploreLanguages.label(it)}") }
+        if (skipShorts) add("No shorts"); if (skipIndie) add("No indie films"); if (needReviews) add("Reviewed only")
     }
 }
 
@@ -162,4 +179,10 @@ object ExploreRanking {
             if (size < limit && s < shows.size) add(shows[s++])
         }
     }
+}
+
+/** #927: original languages offered in Discover's filters, by their English names. */
+object ExploreLanguages {
+    val codes = listOf("en", "es", "fr", "de", "it", "pt", "ja", "ko", "zh", "hi", "ru", "tr", "ar", "fa", "sv", "da", "no", "nl", "pl", "th")
+    fun label(code: String): String = java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { code }
 }

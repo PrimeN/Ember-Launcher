@@ -23,8 +23,10 @@ object AddonCast {
 
     private fun people(list: List<JsonElement>, crew: Boolean, role: String?): List<Person> = list.mapNotNull { p ->
         val name = p.text("name", "title") ?: return@mapNotNull null
+        // #928: only an id the addon names as TMDB's. A plain "id" can be another service's number
+        // for the person (TVDB, say), which opens someone else's page on TMDB.
         Person(name, if (crew) role else p.text("character", "role") ?: role, photo(p), isCrew = crew,
-            tmdbId = p.text("id", "tmdb_id", "tmdbId")?.toLongOrNull())
+            tmdbId = (p.text("tmdb_id", "tmdbId") ?: p.text("id")?.removePrefix("tmdb:")?.takeIf { p.text("id")?.startsWith("tmdb:") == true })?.toLongOrNull())
     }
 
     /** The addon's cast with faces, directors first; empty when it sends only plain names. */
@@ -58,7 +60,8 @@ object AddonCast {
         val byName = tmdb.groupBy { key(it.name) }
         val first = addon.map { p ->
             val t = byName[key(p.name)]?.let { same -> same.firstOrNull { it.isCrew == p.isCrew } ?: same.first() } ?: return@map p
-            p.copy(photo = p.photo?.takeIf { it.isNotBlank() } ?: t.photo, role = p.role?.takeIf { it.isNotBlank() } ?: t.role, tmdbId = p.tmdbId ?: t.tmdbId)
+            // #928: TMDB's own id for the person wins: it's the one their page is looked up by.
+            p.copy(photo = p.photo?.takeIf { it.isNotBlank() } ?: t.photo, role = p.role?.takeIf { it.isNotBlank() } ?: t.role, tmdbId = t.tmdbId ?: p.tmdbId)
         }
         val shown = first.map { key(it.name) to it.isCrew }.toSet()
         return first + tmdb.filter { (key(it.name) to it.isCrew) !in shown }

@@ -63,6 +63,10 @@ internal object FilterSteps {
         else -> "${q.minRating}+"
     }
     fun names(refs: List<ExploreRef>, none: String) = if (refs.isEmpty()) none else refs.joinToString(", ") { it.name }
+    /** #927 */
+    fun moreSummary(q: ExploreQuery) = listOfNotNull(q.originalLanguage?.let { app.ember.tv.discover.ExploreLanguages.label(it) },
+        "No shorts".takeIf { q.skipShorts }, "No indie".takeIf { q.skipIndie }, "Reviewed".takeIf { q.needReviews })
+        .joinToString(", ").ifEmpty { "Any language" }
 }
 
 /**
@@ -89,6 +93,8 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
         add(Triple("Directors", androidx.compose.material.icons.Icons.Outlined.Movie, FilterSteps.names(draft.directors, "Anyone")))
         add(Triple("Studios", androidx.compose.material.icons.Icons.Outlined.Business, FilterSteps.names(draft.companies, "Any studio")))
         add(Triple("Awards", androidx.compose.material.icons.Icons.Outlined.EmojiEvents, if (draft.oscars == OscarMode.ANY) "Any awards" else AwardBodies.label(draft)))
+        // #927
+        add(Triple("Language & more", androidx.compose.material.icons.Icons.Outlined.Translate, FilterSteps.moreSummary(draft)))
         if (searchTools != null) add(Triple("Search tools", androidx.compose.material.icons.Icons.Outlined.Tune, "Save, load, refresh"))
     }
     val active = exploreTags(draft).size
@@ -156,6 +162,19 @@ internal fun ExploreFilters(initial: ExploreQuery, region: String, repository: E
                                         draft = draft.copy(includeRentBuy = !draft.includeRentBuy)
                                     }
                                     Hint("Availability in $region from JustWatch via TMDB. Change the country in ${SettingsTab.STREAMING.path}.")
+                                }
+                                "Language & more" -> {
+                                    Text("Original language", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    ButtonRow {
+                                        Chip("Any", draft.originalLanguage == null) { draft = draft.copy(originalLanguage = null) }
+                                        app.ember.tv.discover.ExploreLanguages.codes.forEach { code ->
+                                            Chip(app.ember.tv.discover.ExploreLanguages.label(code), draft.originalLanguage == code) { draft = draft.copy(originalLanguage = code) }
+                                        }
+                                    }
+                                    ToggleRow("Leave out shorts", "Movies under ${ExploreQuery.FEATURE_MINUTES} minutes.", draft.skipShorts) { draft = draft.copy(skipShorts = !draft.skipShorts) }
+                                    ToggleRow("Leave out indie films", "Titles TMDB tags as independent films.", draft.skipIndie) { draft = draft.copy(skipIndie = !draft.skipIndie) }
+                                    ToggleRow("Reviewed only", "Leaves out titles with fewer than ${ExploreQuery.REVIEWED} reviews on TMDB.", draft.needReviews) { draft = draft.copy(needReviews = !draft.needReviews) }
+                                    Hint("The language a title was first made in, so dubbed versions don't count.")
                                 }
                                 "Actors" -> {
                                     SelectedRefs(draft.actors) { id -> draft = draft.copy(actors = draft.actors.filterNot { it.id == id }) }
@@ -246,7 +265,7 @@ private fun FilterRailItem(name: String, summary: String, icon: androidx.compose
 }
 
 /** What a category's summary says when it does not filter. */
-internal object FilterRail { val unset = setOf("Any genre", "Any year", "Any score", "Any service", "Anyone", "Any studio", "Any awards") }
+internal object FilterRail { val unset = setOf("Any genre", "Any year", "Any score", "Any service", "Anyone", "Any studio", "Any awards", "Any language") }
 
 /** The panel's main action: filled with the accent colour. */
 @Composable

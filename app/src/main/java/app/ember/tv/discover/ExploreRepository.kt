@@ -94,8 +94,13 @@ class ExploreRepository(
             data
         } }
     }
+    /** #927: TMDB's keyword for independent films, looked up by name once and kept for the day. */
+    private suspend fun indieKeyword(): Long? = runCatching {
+        tmdb("search/keyword", mapOf("query" to "independent film"), ttl = 24 * 60 * 60_000L).arr("results").list()
+            .firstOrNull { it.str("name").equals("independent film", true) }?.long("id")
+    }.getOrNull()
     override suspend fun page(query: ExploreQuery, kind: ExploreKind, region: String, page: Int): ExplorePage {
-        val params = parameters(query, kind, region, page)
+        val params = parameters(query, kind, region, page, indieKeyword = if (query.skipIndie) indieKeyword() else null)
         val response = tmdb("discover/${kind.path}", params)
         val results = response.arr("results") ?: error("TMDB returned an invalid discovery response.")
         return ExplorePage(results.mapNotNull { parseTitle(it, kind) }, (response.int("total_pages") ?: 1).coerceIn(0, 500), (response.int("total_pages") ?: 1) > 500)
@@ -105,7 +110,11 @@ class ExploreRepository(
         suspend fun credits(ref: ExploreRef, director: Boolean): List<ExploreTitle> {
             val data = tmdb("person/${ref.id}/${kind.path}_credits", ttl = 24 * 60 * 60_000L)
             val list = data.arr(if (director) "crew" else "cast") ?: error("TMDB returned incomplete person credits.")
-            return list.filter { !director || it.str("job") == "Director" }.mapNotNull { parseTitle(it, kind) }
+            // #927: the language and review filters apply to a person's titles too.
+            return list.filter { !director || it.str("job") == "Director" }
+                .filter { c -> query.originalLanguage == null || c.str("original_language") == query.originalLanguage }
+                .filter { c -> !query.needReviews || (c.int("vote_count") ?: 0) >= ExploreQuery.REVIEWED }
+                .mapNotNull { parseTitle(it, kind) }
         }
         val actors = query.actors.map { credits(it, false) }.flatten().distinctBy { it.tmdb }
         val directors = query.directors.map { credits(it, true) }.flatten().distinctBy { it.tmdb }
@@ -301,8 +310,21 @@ SELECT ?awardLabel ?date ?forLabel ?won WHERE {
         fun personIdentity(person: app.ember.tv.data.Person, candidates: List<ExploreRef>): ExploreRef? =
             person.tmdbId?.takeIf {it>0}?.let {ExploreRef(it,person.name,person.photo)}
                 ?: candidates.filter {it.name.equals(person.name,true)}.singleOrNull()
+        /**
+         * #928: whether two spellings name the same person: accents, case and punctuation aside, and a
+         * middle name or initial on one side only is allowed ("Samuel L. Jackson", "Samuel Jackson").
+         */
+        fun sameName(a: String, b: String): Boolean {
+            fun words(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}+"), "").lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+            val x = words(a); val y = words(b)
+            if (x.isEmpty() || y.isEmpty()) return false
+            if (x == y) return true
+            val (short, long) = if (x.size <= y.size) x to y else y to x
+            return short.first() == long.first() && short.last() == long.last() && short.all { it in long }
+        }
         fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-        fun parameters(query: ExploreQuery, kind: ExploreKind, region: String, page: Int, today: LocalDate = LocalDate.now()): Map<String,String> = buildMap {
+        fun parameters(query: ExploreQuery, kind: ExploreKind, region: String, page: Int, today: LocalDate = LocalDate.now(), indieKeyword: Long? = null): Map<String,String> = buildMap {
             require(kind != ExploreKind.ALL && page in 1..500)
             put("include_adult", "false"); put("include_video", "false"); put("page", "$page")
             put("sort_by", if (query.sort == ExploreSort.NEWEST) if (kind == ExploreKind.MOVIE) "primary_release_date.desc" else "first_air_date.desc" else query.sort.api)
@@ -310,7 +332,12 @@ SELECT ?awardLabel ?date ?forLabel ?won WHERE {
             put("$date.lte", "${query.toYear?.let { "$it-12-31" }?.takeIf { it < today.toString() } ?: today}")
             query.fromYear?.let { put("$date.gte", "$it-01-01") }
             query.minRating?.let { put("vote_average.gte", "$it") }; query.maxRating?.let { put("vote_average.lte", "$it") }
-            if (query.movieVotes(kind) > 0) put("vote_count.gte", "${query.movieVotes(kind)}")
+            // #927: Reviewed only keeps out titles with almost no votes, whatever the sort.
+            val votes = maxOf(query.movieVotes(kind), if (query.needReviews) ExploreQuery.REVIEWED else 0)
+            if (votes > 0) put("vote_count.gte", "$votes")
+            query.originalLanguage?.let { put("with_original_language", it) }
+            if (query.skipShorts && kind == ExploreKind.MOVIE) put("with_runtime.gte", "${ExploreQuery.FEATURE_MINUTES}")
+            indieKeyword?.let { put("without_keywords", "$it") }
             // OR is a safe server-side superset; grouped Match all is checked before the cap.
             ExploreGenres.selected(query).flatMap { it.ids(kind) }.distinct().takeIf { it.isNotEmpty() }
                 ?.let { put("with_genres", it.joinToString("|")) }

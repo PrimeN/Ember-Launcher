@@ -126,12 +126,14 @@ internal val ROW_BLEED=TvTokens.Space.Page.dp
     val bleed=LocalRowBleed.current
     // #854: the edge fades only while there is more of the row beyond it.
     val more:()->Boolean = if(scroll==null) ({false}) else ({scroll.canScrollForward})
-    if(bleed==0.dp)return this.trailingEdgeFade(more=more)
+    // #925: and the leading edge once the row has scrolled past its start.
+    val back:()->Boolean = if(scroll==null) ({false}) else ({scroll.canScrollBackward})
+    if(bleed==0.dp)return this.edgeFade(before=back,after=more)
     return this.layout {measurable,constraints->
         val extra=(bleed.roundToPx()*2)
         val placeable=measurable.measure(if(constraints.hasBoundedWidth)constraints.copy(minWidth=constraints.minWidth+extra,maxWidth=constraints.maxWidth+extra) else constraints)
         layout((placeable.width-extra).coerceAtLeast(0),placeable.height) {placeable.place(-bleed.roundToPx(),0)}
-    }.trailingEdgeFade(more=more)
+    }.edgeFade(before=back,after=more)
 }
 
 /** A LazyRow that bleeds into the page margin and fades its trailing edge while more of it lies beyond. */

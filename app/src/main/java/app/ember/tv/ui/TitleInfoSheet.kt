@@ -92,7 +92,8 @@ internal fun TitleInfoSheet(
     }
     val rating = meta.ageRating?.trim()?.takeIf { it.isNotEmpty() } ?: fetched
     val guide = d.parentsGuide.orEmpty()
-    val shownRatings = ratingSources.filter { d.ratings[it.id] != null }
+    // #926: one rating: the first chosen rating source that has a score for this title.
+    val shownRatings = ratingSources.filter { d.ratings[it.id] != null }.take(1)
     // #632/#637: who directed and wrote it: an episode's own crew, else the show's creators.
     val crew = (if (d.episode != null && episodeCrew.isNotEmpty()) episodeCrew else d.credits?.people.orEmpty()).filter { it.isCrew }
     fun people(match: (String) -> Boolean) = crew.filter { p -> p.role?.lowercase()?.let(match) == true }.distinctBy { it.name }
@@ -225,7 +226,7 @@ private val MIN_SIDE = 140.dp
 private fun RatingsBox(sources: List<RatingSource>, ratings: Map<String, String>, modifier: Modifier = Modifier) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(Fg.copy(alpha = .06f)).border(1.dp, Fg.copy(alpha = .12f), RoundedCornerShape(16.dp))
         .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("RATINGS", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+        Text("RATING", fontSize = 12.sp, color = Mute, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sources.forEach { src ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
