@@ -599,6 +599,7 @@ private fun RootContent(
         val backTab by androidx.compose.runtime.rememberUpdatedState(app.ember.tv.ui.navigationTabForPage(current, tabs))
         val backLight by androidx.compose.runtime.rememberUpdatedState(light)
         val backFocus by androidx.compose.runtime.rememberUpdatedState(contentHasFocus)
+        androidx.compose.runtime.SideEffect { navigation.activeTab = backTab }
         DisposableEffect(navigation, homeState) {
             app.ember.tv.ui.BackSteps.page = {
                 when {

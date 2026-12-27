@@ -402,7 +402,7 @@ fun AppsGrid(
                 LaunchedEffect(moving) { moving?.let { i -> if (row.layoutInfo.visibleItemsInfo.none { it.index == i }) row.scrollToItem(i) } }
                 androidx.compose.foundation.lazy.LazyRow(
                     // #931: returns to the app last focused in the row.
-                    modifier = Modifier.screenBleed(row).focusRestorer(),
+                    modifier = Modifier.rowEnds().screenBleed(row).focusRestorer(),
                     state = row,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                     // Room for App glow above and below, as in media and collection rows (#898).

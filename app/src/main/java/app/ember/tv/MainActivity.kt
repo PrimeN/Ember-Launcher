@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
                     if (app.ember.tv.ui.ScrollTiming.recording.value) app.ember.tv.ui.ScrollTiming.event("  held key skipped (screen still moving)")
                     return true
                 }
-                app.ember.tv.ui.RemoteSounds.onKey(this@MainActivity, event)
+                app.ember.tv.ui.HeldArrow.onKey(event)
                 app.ember.tv.ui.Glint.onKey(event) // #759: the side the glint enters from
                 // A key pressed while Home loads keeps your own focus (#100).
                 if (event.action == KeyEvent.ACTION_DOWN) app.ember.tv.ui.StartupHeroFocus.keyPressed()
@@ -204,6 +204,8 @@ class MainActivity : ComponentActivity() {
                 // doesn't act here, so one press never opens or chooses twice.
                 if (okReleaseWithoutPress(event)) return true
                 val handled = keys.dispatchKeyEvent(event)
+                // #931: the move click plays only when something moved; a softer one while held.
+                app.ember.tv.ui.RemoteSounds.onKey(this@MainActivity, event, moved = handled)
                 // #931: an arrow that couldn't move focus nudges the focused item that way.
                 if (!handled && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) nudgeFor(event.keyCode)
                 return handled
@@ -380,16 +382,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun nudgeFor(keyCode: Int) {
-        val (dx, dy) = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> -1 to 0
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1 to 0
-            KeyEvent.KEYCODE_DPAD_UP -> 0 to -1
-            KeyEvent.KEYCODE_DPAD_DOWN -> 0 to 1
-            else -> return
-        }
-        val rtl = window.decorView.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        val (dx, dy) = app.ember.tv.ui.EdgeNudge.offset(keyCode) ?: return
         nudgeJob?.cancel()
-        nudgeJob = lifecycleScope.launch { app.ember.tv.ui.EdgeNudge.play(if (rtl) -dx else dx, dy) }
+        nudgeJob = lifecycleScope.launch { app.ember.tv.ui.EdgeNudge.play(dx, dy) }
     }
     private var nudgeJob: kotlinx.coroutines.Job? = null
 
@@ -459,8 +454,13 @@ class MainActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         // The remote's Settings or Menu button opens Ember's settings, unless they are left to the
         // TV (Settings > Appearance > Remote's Settings button), e.g. for a projector's own menu.
+        // #931: with Item options, Menu opens the focused item's options, as a long OK press does.
+        if (keyCode == KeyEvent.KEYCODE_MENU && vm.look.remoteSettingsKey == "options") {
+            if (event?.repeatCount == 0) app.ember.tv.ui.FocusedOptions.open()
+            return true
+        }
         if ((keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_SETTINGS) &&
-            vm.look.remoteSettingsKey == "ember" && vm.details == null
+            vm.look.remoteSettingsKey != "tv" && vm.details == null
         ) {
             vm.openSettingsGuarded { tab = NavTabs.SETTINGS }
             return true

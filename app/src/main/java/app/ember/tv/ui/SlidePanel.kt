@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,13 +26,12 @@ internal fun SlidePanel(title: String, onClose: () -> Unit, subtitle: String? = 
     content: @Composable ColumnScope.(first: FocusRequester) -> Unit) {
     val first = remember { FocusRequester() }
     val closeFocus = remember { FocusRequester() }
-    val soundContext = LocalContext.current
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompactPanelContent {
             DialogMotion()
             CompositionLocalProvider(LocalFloating provides true, LocalContentColor provides Color(0xFFE8EAED)) {
                 BoxWithConstraints(Modifier.fillMaxSize().guardOpeningPress()
-                    .onPreviewKeyEvent { RemoteSounds.onKey(soundContext, it.nativeKeyEvent); false }) {
+                    .windowRemote()) {
                     Column(Modifier.align(Alignment.CenterEnd).padding(12.dp)
                         .width(MenuSizing.panelWidth(maxWidth * MenuSizing.COMPACT_PANEL_SCALE, androidx.compose.ui.platform.LocalDensity.current.fontScale))
                         .fillMaxHeight().floatingPanelSurface().verticalScroll(rememberMenuScrollState()).padding(bottom = 20.dp)) {

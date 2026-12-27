@@ -764,7 +764,8 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
         LazyRow(
             state=rowState,
             // #857: TalkBack hears where it is: one row of so many titles, and each title's place in it.
-            modifier = Modifier.screenBleed(rowState).then(scroll).then(rowFocus).focusKeeperList(keeper)
+            // #931: its ends hold focus.
+            modifier = Modifier.rowEnds().screenBleed(rowState).then(scroll).then(rowFocus).focusKeeperList(keeper)
                 .semantics { collectionInfo = androidx.compose.ui.semantics.CollectionInfo(rowCount = 1, columnCount = uniqueItems.size) },
             horizontalArrangement = Arrangement.spacedBy(gap),
             contentPadding = bleedPadding(4.dp, glowRoom(12.dp)),

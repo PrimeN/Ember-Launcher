@@ -120,7 +120,7 @@ internal class PhoneSettings(private val vm: HomeViewModel) {
         choice("look.cardFocus", LOOK, "Card focus effects", CardFocusStyle.choices, read = { look.cardFocusStyle }, write = look::updateCardFocusStyle)
         toggle("look.titleFocusColours", LOOK, "Title colours on focus", read = { look.titleFocusColours }, write = look::updateTitleFocusColours)
         toggle("look.remoteSounds", LOOK, "Remote sounds", read = { look.remoteSounds }, write = look::updateRemoteSounds)
-        choice("look.settingsKey", LOOK, "Remote Settings button opens", listOf("ember" to "Ember", "tv" to "TV or projector"), read = { look.remoteSettingsKey }, write = look::updateRemoteSettingsKey)
+        choice("look.settingsKey", LOOK, "Remote Settings button opens", listOf("ember" to "Ember", "options" to "Item options", "tv" to "TV or projector"), read = { look.remoteSettingsKey }, write = look::updateRemoteSettingsKey)
         out.config(serializer<app.ember.tv.data.LightHomeOptions>(), "look.light", LOOK, "Light Home: ", { look.lightHome }, look::updateLightHome, mapOf(
             "watchNext" to Field("Watch next"), "recommendations" to Field("Recommendations"), "motion" to Field("Motion"),
             "idleSeconds" to Field("Fade controls after", options = listOf("0" to "Never", "15" to "15 seconds", "30" to "30 seconds", "60" to "1 minute", "120" to "2 minutes"))))

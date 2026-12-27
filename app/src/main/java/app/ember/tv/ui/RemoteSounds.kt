@@ -27,17 +27,31 @@ internal object RemoteSounds {
     /** Loads the sounds ahead of the first press, so it is not silent. */
     fun warm(context: Context) { if (enabled) prepare(context) }
 
-    /** Main thread. Returns nothing and never consumes the key. */
-    fun onKey(context: Context, event: KeyEvent) {
-        if (!enabled || event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return
+    private var lastHeld = 0L
+
+    /**
+     * Main thread, after the key was handled. Returns nothing and never consumes the key.
+     * #931: an arrow clicks only when [moved]; a held arrow clicks softly, at most every [HELD_GAP_MS].
+     */
+    fun onKey(context: Context, event: KeyEvent, moved: Boolean = true) {
+        if (!enabled || event.action != KeyEvent.ACTION_DOWN) return
         val selecting = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> false
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> true
             else -> return
         }
+        val held = event.repeatCount != 0
+        if (selecting && held) return
+        if (!selecting && !moved) return
+        if (held) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastHeld < HELD_GAP_MS) return
+            lastHeld = now
+        }
         val sounds = prepare(context) ?: return
         val sound = if (selecting) select else move
-        if (sound != 0 && synchronized(loaded) { sound in loaded }) sounds.play(sound, VOLUME, VOLUME, 1, 0, 1f)
+        val volume = if (held) HELD_VOLUME else VOLUME
+        if (sound != 0 && synchronized(loaded) { sound in loaded }) sounds.play(sound, volume, volume, 1, 0, 1f)
     }
 
     private fun prepare(context: Context): SoundPool? {
@@ -62,4 +76,6 @@ internal object RemoteSounds {
     }
 
     private const val VOLUME = .35f
+    private const val HELD_VOLUME = .15f
+    private const val HELD_GAP_MS = 60L
 }

@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.background
@@ -66,8 +65,7 @@ internal fun TvDialog(
         if(resizeForKeyboard)KeyboardResizesDialog()
         var panelBounds by remember {mutableStateOf(Rect.Zero)}
         val dismiss by rememberUpdatedState(close)
-        val soundContext=androidx.compose.ui.platform.LocalContext.current
-        BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent {RemoteSounds.onKey(soundContext,it.nativeKeyEvent);false}.pointerInput(Unit) {
+        BoxWithConstraints(Modifier.fillMaxSize().windowRemote().pointerInput(Unit) {
             detectTapGestures {point->if(!panelBounds.contains(point))dismiss()}
         }.then(if(resizeForKeyboard)Modifier.imePadding() else Modifier).padding(24.dp),
             contentAlignment=Alignment.Center) {

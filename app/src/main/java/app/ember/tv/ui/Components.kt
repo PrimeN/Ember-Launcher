@@ -126,6 +126,14 @@ fun Focusable(
         modifier.focusRequester(requester).onFocusChanged { if (it.isFocused) navigation.focused(scene, itemId) }
     } else modifier
     var cardFocused by remember {mutableStateOf(false)}
+    // #931: the remote's Menu button can open the focused item's options (its long press).
+    val optionsOwner = remember { Any() }
+    val latestOptions by androidx.compose.runtime.rememberUpdatedState(onLongClick)
+    androidx.compose.runtime.DisposableEffect(cardFocused, onLongClick != null) {
+        if (cardFocused && onLongClick != null) FocusedOptions.set(optionsOwner) { latestOptions?.invoke() }
+        else FocusedOptions.clear(optionsOwner)
+        onDispose { FocusedOptions.clear(optionsOwner) }
+    }
     val titleColours = LocalTitleFocusColours.current
     val tileGlow = LocalAppFocusGlow.current
     val sampled = if (card && tintArt != null && (titleColours || tileGlow)) {

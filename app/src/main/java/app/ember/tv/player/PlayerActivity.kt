@@ -829,7 +829,7 @@ class PlayerActivity : ComponentActivity() {
             return true
         }
         // Info/Menu retain playback diagnostics; Guide returns live sessions to the timeline.
-        val menuIsOurs = event.keyCode == KeyEvent.KEYCODE_MENU && prefs.remoteSettingsKey == "ember"
+        val menuIsOurs = event.keyCode == KeyEvent.KEYCODE_MENU && prefs.remoteSettingsKey != "tv"
         if (event.keyCode == KeyEvent.KEYCODE_INFO || menuIsOurs || event.keyCode == KeyEvent.KEYCODE_GUIDE) {
             if (event.action == KeyEvent.ACTION_UP && ::panel.isInitialized) {
                 when {

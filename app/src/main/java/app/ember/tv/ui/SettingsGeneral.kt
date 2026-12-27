@@ -254,7 +254,8 @@ internal fun AppearancePart(vm: HomeViewModel, key: String) {
         PictureChoice("textsize", UiSizes.LABELS, vm.look.textSize, vm.look::updateTextSize)
     }
         "remote_s_settings_button" -> Section(stringResource(R.string.ui_remote_s_settings_button), stringResource(R.string.ui_ember_the_remote_s_settings_or)) {
-        Choice(listOf("ember" to "Ember", "tv" to "TV or projector"), vm.look.remoteSettingsKey) { vm.look.updateRemoteSettingsKey(it) }
+        // #931: "options": Menu opens the focused item's options; the Settings button still opens Ember's.
+        Choice(listOf("ember" to "Ember", "options" to "Item options", "tv" to "TV or projector"), vm.look.remoteSettingsKey) { vm.look.updateRemoteSettingsKey(it) }
     }
         "auto-load" -> Section(stringResource(R.string.st_load_more_as_i_scroll), stringResource(R.string.st_discover_collections_media_libraries_and_epis), id = "auto-load") {
             SettingToggle(stringResource(R.string.st_load_more_as_i_scroll), null, vm.collections.autoPage) { vm.collections.updateAutoPage(!vm.collections.autoPage) }

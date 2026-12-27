@@ -210,7 +210,7 @@ class LookState(
         prefs.textSize = v
     }
 
-    /** "ember" or "tv": who gets the remote's Settings and Menu buttons. */
+    /** "ember", "options" (Menu opens the focused item's options) or "tv": who gets the remote's Settings and Menu buttons. */
     var remoteSettingsKey by mutableStateOf(prefs.remoteSettingsKey); private set
 
     fun updateRemoteSettingsKey(v: String) {

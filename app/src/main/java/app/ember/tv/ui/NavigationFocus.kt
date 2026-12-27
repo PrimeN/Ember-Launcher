@@ -52,6 +52,9 @@ class NavigationFocus {
     fun content(scene: String): FocusRequester = preferred(scene) ?: page(scene)
     internal fun requestTarget(scene: String, item: String) = request(targets["$scene/$item"])
     internal fun requestTab(id: String) = request(tab(id))
+    /** The tab of the page on screen; set by the page host. */
+    internal var activeTab: String? = null
+    internal fun requestActiveTab() = activeTab?.let { requestTab(it) } ?: false
     internal fun requestPage(scene: String) = request(page(scene))
     internal fun requestContent(scene: String) = request(preferred(scene)) || requestPage(scene)
 
@@ -96,15 +99,17 @@ fun Modifier.sceneContent(id: String, tab: String, side: Boolean = false, enable
 
 /** One owner for enter/exit callbacks: focusRestorer would overwrite this exit route. */
 internal fun Modifier.sceneFocusGroup(page: FocusRequester, restore: () -> Boolean,
-    leave: (FocusDirection) -> Boolean): Modifier = focusRequester(page).focusProperties {
+    holdEdges: Boolean = true, leave: (FocusDirection) -> Boolean): Modifier = focusRequester(page).focusProperties {
         onEnter = {
             // A direct request (e.g. a Settings search destination) must keep its own target.
             if (requestedFocusDirection != FocusDirection.Enter) restore()
         }
         onExit = {
+            // #931: a held arrow stops at the page's edge; only a new press leaves it.
+            if (holdEdges && HeldArrow.active) cancelFocusChange()
             // Compose detects the new active target and reports Redirected. Canceling here
             // would instead report the original D-pad move as Cancelled after redirecting it.
-            leave(requestedFocusDirection)
+            else leave(requestedFocusDirection)
         }
     }.focusGroup()
 
@@ -114,7 +119,7 @@ internal fun Modifier.detailsFocusGroup(page:FocusRequester,restore:()->Boolean,
 
 /** Guide rows enter the ruler first; its vertical exits own carousel/channel transfers. */
 internal fun Modifier.liveRulerFocusGroup(page:FocusRequester,up:()->Boolean,down:()->Boolean):Modifier =
-    sceneFocusGroup(page,restore={false}) {direction->when(direction) {
+    sceneFocusGroup(page,restore={false},holdEdges=false) {direction->when(direction) {
         FocusDirection.Up->up()
         FocusDirection.Down->down()
         else->false

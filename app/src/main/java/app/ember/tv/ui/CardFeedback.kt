@@ -149,7 +149,8 @@ internal val ROW_BLEED=TvTokens.Space.Page.dp
 ) = androidx.compose.foundation.lazy.LazyRow(
     // #931: coming back up or down into the row returns to the card last focused in it, as in Home's
     // media rows, instead of whichever card happens to be nearest.
-    modifier.screenBleed(state).focusRestorer(),state=state,contentPadding=contentPadding,
+    // #931: its ends hold focus.
+    modifier.rowEnds().screenBleed(state).focusRestorer(),state=state,contentPadding=contentPadding,
     horizontalArrangement=horizontalArrangement,verticalAlignment=verticalAlignment,content=content)
 
 /** A bleeding row's padding: its own, plus the margin it reaches into. */
