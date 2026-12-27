@@ -16,6 +16,13 @@ class RepeatThrottleTest {
 
     @After fun release() { RepeatThrottle.reset(); RepeatThrottle.fastSideways = false }
 
+    /** #931: a repeat queued while Ember was busy doesn't carry focus on after the key is let go. */
+    @Test fun aLateRepeatIsDroppedButALatePressIsNot() {
+        assertFalse(RepeatThrottle.drop(right, down, 1, 5_000, received = 5_100))
+        assertTrue(RepeatThrottle.drop(right, down, 2, 5_200, received = 5_400))
+        assertFalse(RepeatThrottle.drop(right, down, 0, 6_000, received = 6_500))
+    }
+
     @Test fun aSinglePressIsNeverDropped() {
         assertFalse(RepeatThrottle.drop(right, down, 0, 1_000))
         assertFalse(RepeatThrottle.drop(right, down, 0, 1_001))

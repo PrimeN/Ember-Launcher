@@ -15,6 +15,7 @@ import app.ember.tv.ui.guardOpeningPress
 import app.ember.tv.ui.sceneEnter
 import app.ember.tv.ui.pageEnter
 import app.ember.tv.ui.parkedPage
+import app.ember.tv.ui.pageFocusFence
 import app.ember.tv.ui.MediaDialog
 import app.ember.tv.ui.TvTokens
 
@@ -670,7 +671,7 @@ private fun RootContent(
                 val interactiveHere = app.ember.tv.ui.LocalSceneInteractive.current
                 recentPages.toList().forEach { page -> key(page) {
                 val active = page == current
-                Box(if (active) Modifier.fillMaxSize() else Modifier.parkedPage()) {
+                Box((if (active) Modifier.fillMaxSize() else Modifier.parkedPage()).pageFocusFence(active) { navigation.content(current).requestFocus() }) { // #931
                 pageState.SaveableStateProvider("page:$page") {
                 androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides page,
                     app.ember.tv.ui.LocalSceneInteractive provides (interactiveHere && active),

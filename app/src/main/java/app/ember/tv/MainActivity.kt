@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
                     app.ember.tv.ui.ScrollTiming.event("key ${KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")}" +
                         (if (event.repeatCount > 0) " (held)" else ""))
                 // #757: held-arrow repeats the screen can't follow are dropped, so focus doesn't jump.
-                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime)) {
+                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime, android.os.SystemClock.uptimeMillis())) {
                     if (app.ember.tv.ui.ScrollTiming.recording.value) app.ember.tv.ui.ScrollTiming.event("  held key skipped (screen still moving)")
                     return true
                 }

@@ -1,4 +1,6 @@
 package app.ember.tv.ui
+
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.draw.drawWithCache
@@ -144,7 +146,10 @@ internal val ROW_BLEED=TvTokens.Space.Page.dp
     horizontalArrangement:androidx.compose.foundation.layout.Arrangement.Horizontal=androidx.compose.foundation.layout.Arrangement.Start,
     verticalAlignment:androidx.compose.ui.Alignment.Vertical=androidx.compose.ui.Alignment.Top,
     content:androidx.compose.foundation.lazy.LazyListScope.()->Unit,
-) = androidx.compose.foundation.lazy.LazyRow(modifier.screenBleed(state),state=state,contentPadding=contentPadding,
+) = androidx.compose.foundation.lazy.LazyRow(
+    // #931: coming back up or down into the row returns to the card last focused in it, as in Home's
+    // media rows, instead of whichever card happens to be nearest.
+    modifier.screenBleed(state).focusRestorer(),state=state,contentPadding=contentPadding,
     horizontalArrangement=horizontalArrangement,verticalAlignment=verticalAlignment,content=content)
 
 /** A bleeding row's padding: its own, plus the margin it reaches into. */

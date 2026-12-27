@@ -1,5 +1,10 @@
 package app.ember.tv.ui
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.getValue
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.CubicBezierEasing
@@ -105,6 +110,21 @@ internal fun EdgePanelMotion(dim: Float, progress: State<Float>) {
  * #902: it stays measured at full size, so its rows stay laid out with their cards built, and opening
  * it again only has to draw it.
  */
+/**
+ * #931: a page kept ready behind the one showing takes no focus. Anything on it that asks for focus
+ * (restoring a remembered card when its data refreshes, say) is refused, so focus can't move into a
+ * page that isn't on screen. Once the page shows again it takes focus as usual.
+ */
+@androidx.compose.runtime.Composable
+internal fun Modifier.pageFocusFence(active: Boolean, focusShown: () -> Unit): Modifier {
+    val showing by androidx.compose.runtime.rememberUpdatedState(active)
+    var holds by remember { mutableStateOf(false) }
+    // A page hidden while it still held focus (left by the Home button, say) hands it to the page shown.
+    LaunchedEffect(active) { if (!active) { withFrameNanos { }; if (holds) runCatching(focusShown) } }
+    return this.then(Modifier.focusProperties { onEnter = { if (!showing) cancelFocusChange() } }
+        .onFocusChanged { holds = it.hasFocus }.focusGroup())
+}
+
 internal fun Modifier.parkedPage(): Modifier = this.then(Modifier.layout { measurable, constraints ->
     measurable.measure(constraints)
     layout(0, 0) {}
