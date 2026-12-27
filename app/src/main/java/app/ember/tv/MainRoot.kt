@@ -342,6 +342,8 @@ private fun RootContent(
     // On Home itself, Back can start the screensaver or the clock (Settings › Home), unless quick return uses Back.
     val backContext = androidx.compose.ui.platform.LocalContext.current
     BackHandler {
+        // #931: Back works in steps first: the row to its start, the page to its top, focus to the tab.
+        if (app.ember.tv.ui.BackSteps.take()) return@BackHandler
         if (tab != NavTabs.HOME) onTab(NavTabs.HOME)
         else if (!vm.quickPanel && vm.pin.pinPrompt == null && app.ember.tv.player.QuickReturn.key(vm.playerSettings.playbackConfig) != "back")
             when (vm.launcherExtras.options.homeBack) {
@@ -591,6 +593,25 @@ private fun RootContent(
         // spends the first D-pad press giving the view focus, and the next one searches from nowhere
         // and lands on the top-left tab (Search). Put focus on the page's default target instead.
         var contentHasFocus by remember { mutableStateOf(false) }
+        // #931: Back's page steps: Home scrolled down goes back to the top (and the hero); then focus in
+        // a page goes up to its tab. After that, Back does what it always did.
+        val backPage by androidx.compose.runtime.rememberUpdatedState(current)
+        val backTab by androidx.compose.runtime.rememberUpdatedState(app.ember.tv.ui.navigationTabForPage(current, tabs))
+        val backLight by androidx.compose.runtime.rememberUpdatedState(light)
+        val backFocus by androidx.compose.runtime.rememberUpdatedState(contentHasFocus)
+        DisposableEffect(navigation, homeState) {
+            app.ember.tv.ui.BackSteps.page = {
+                when {
+                    backLight || backPage == NavTabs.SETTINGS -> false
+                    backPage == NavTabs.HOME && backFocus && (homeState.firstVisibleItemIndex > 0 || homeState.firstVisibleItemScrollOffset > 0) -> {
+                        vm.homeFocusRequest = Any(); true
+                    }
+                    backFocus -> navigation.requestTab(backTab)
+                    else -> false
+                }
+            }
+            onDispose { app.ember.tv.ui.BackSteps.page = null }
+        }
         val windowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
         val rootView = androidx.compose.ui.platform.LocalView.current
         val focusPage by androidx.compose.runtime.rememberUpdatedState(current)

@@ -2,6 +2,7 @@ package app.ember.tv
 
 import android.view.KeyEvent
 import app.ember.tv.ui.RepeatThrottle
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -65,5 +66,31 @@ class RepeatThrottleTest {
         RepeatThrottle.clearRow(owner)
         assertFalse(RepeatThrottle.drop(left, down, 0, 1_192))
         assertFalse(RepeatThrottle.drop(left, down, 1, 1_280))
+    }
+
+    /** #931: after a second of holding, steps come faster. */
+    @Test fun aLongHoldSpeedsUp() {
+        val downKey = KeyEvent.KEYCODE_DPAD_DOWN
+        assertFalse(RepeatThrottle.drop(downKey, down, 1, 30_000, downTime = 29_950))
+        assertTrue(RepeatThrottle.drop(downKey, down, 2, 30_070, downTime = 29_950))
+        assertFalse(RepeatThrottle.drop(downKey, down, 20, 31_000, downTime = 29_950))
+        assertFalse(RepeatThrottle.drop(downKey, down, 21, 31_070, downTime = 29_950))
+    }
+
+    /** #931: repeats made while the row catches up are kept and played, up to a few. */
+    @Test fun repeatsWhileTheRowCatchesUpAreKept() {
+        var waiting = true
+        val owner = Any()
+        RepeatThrottle.focusedRow(owner) { waiting }
+        assertFalse(RepeatThrottle.drop(right, down, 0, 1_000))
+        repeat(5) { assertTrue(RepeatThrottle.drop(right, down, it + 1, 1_100L + it * 90)) }
+        assertEquals(RepeatThrottle.MAX_PENDING, RepeatThrottle.pending)
+        assertEquals(null, RepeatThrottle.nextPending(1_500))
+        waiting = false
+        assertEquals(right, RepeatThrottle.nextPending(1_520))
+        assertEquals(RepeatThrottle.MAX_PENDING - 1, RepeatThrottle.pending)
+        // Kept presses go stale if the row never catches up in time.
+        assertEquals(null, RepeatThrottle.nextPending(5_000))
+        RepeatThrottle.clearRow(owner)
     }
 }

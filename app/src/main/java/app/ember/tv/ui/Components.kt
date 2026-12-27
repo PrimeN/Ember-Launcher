@@ -159,7 +159,8 @@ fun Focusable(
         onClick = onClick,
         onLongClick = onLongClick,
         // #885: the pulsing ring is drawn outside the card, above its neighbours.
-        modifier = focusModifier.zIndex(if (appTint != null || pulseOutline) 1f else 0f)
+        // #931: an arrow that can't move on nudges the focused item that way.
+        modifier = focusModifier.edgeNudge { cardFocused }.zIndex(if (appTint != null || pulseOutline) 1f else 0f)
             .then(if (pulseOutline) Modifier.pulseRing(ring, with(androidx.compose.ui.platform.LocalDensity.current) { cornerDp.dp.toPx() }, cardScale) else Modifier)
             .onFocusChanged {cardFocused=it.isFocused}
             .onSizeChanged { if (it.width != widthPx) widthPx = it.width }.semantics(mergeDescendants = true) {

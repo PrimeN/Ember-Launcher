@@ -86,6 +86,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -706,6 +707,26 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
             DisposableEffect(repeatOwner, rowState, keeper) {
                 RepeatThrottle.focusedRow(repeatOwner) { rowState.waitingForFocusedCard(keeper.key) }
                 onDispose { RepeatThrottle.clearRow(repeatOwner) }
+            }
+        }
+        // #931: Back's first step returns a row scrolled along to its first card.
+        if (interactive && rowFocused) {
+            val backScope = androidx.compose.runtime.rememberCoroutineScope()
+            val currentKeys by androidx.compose.runtime.rememberUpdatedState(keys)
+            DisposableEffect(repeatOwner, rowState, keeper) {
+                BackSteps.row(repeatOwner) {
+                    val first = currentKeys.firstOrNull()
+                    if (first == null || keeper.key == first) false
+                    else {
+                        backScope.launch {
+                            rowState.animateScrollToItem(0)
+                            androidx.compose.runtime.withFrameNanos { }
+                            runCatching { keeper.requesters[first]?.requestFocus() }
+                        }
+                        true
+                    }
+                }
+                onDispose { BackSteps.clearRow(repeatOwner) }
             }
         }
         if (homeScroll && interactive && returning != null && returnIndex < 0) {

@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
                     app.ember.tv.ui.ScrollTiming.event("key ${KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")}" +
                         (if (event.repeatCount > 0) " (held)" else ""))
                 // #757: held-arrow repeats the screen can't follow are dropped, so focus doesn't jump.
-                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime, android.os.SystemClock.uptimeMillis())) {
+                if (app.ember.tv.ui.RepeatThrottle.drop(event.keyCode, event.action, event.repeatCount, event.eventTime, android.os.SystemClock.uptimeMillis(), event.downTime)) {
                     if (app.ember.tv.ui.ScrollTiming.recording.value) app.ember.tv.ui.ScrollTiming.event("  held key skipped (screen still moving)")
                     return true
                 }
@@ -200,9 +200,17 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (backTwice(event)) return true
-                return keys.dispatchKeyEvent(event)
+                // #931: an OK release whose press happened elsewhere (in a dialog that closed on it, say)
+                // doesn't act here, so one press never opens or chooses twice.
+                if (okReleaseWithoutPress(event)) return true
+                val handled = keys.dispatchKeyEvent(event)
+                // #931: an arrow that couldn't move focus nudges the focused item that way.
+                if (!handled && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) nudgeFor(event.keyCode)
+                return handled
             }
         }
+        // #931: presses kept while a row caught up are played once it has, one per frame.
+        app.ember.tv.ui.RepeatThrottle.onPending = { playPendingSoon() }
         app.ember.tv.ui.RepeatThrottle.fastSideways = vm.prefs.fastSideways // #757
         app.ember.tv.ui.Glint.style = app.ember.tv.ui.Glint.normalize(vm.prefs.glint) // #759
         openVoiceSearch(intent) // #724: a cold start from the mic button
@@ -356,6 +364,53 @@ class MainActivity : ComponentActivity() {
      * "Press Back twice": only on the Home page with nothing open over it, so a double press while
      * leaving a title or a menu never starts a video. The first press still does what Back does.
      */
+    private var okPressed = false
+    private fun okReleaseWithoutPress(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_DPAD_CENTER && event.keyCode != KeyEvent.KEYCODE_ENTER && event.keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER) return false
+        if (event.action == KeyEvent.ACTION_DOWN) { if (event.repeatCount == 0) okPressed = true; return false }
+        if (event.action != KeyEvent.ACTION_UP) return false
+        val orphan = !okPressed
+        okPressed = false
+        return orphan
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // A press that began while another window had focus isn't ours to finish.
+        if (!hasFocus) okPressed = false
+    }
+
+    private fun nudgeFor(keyCode: Int) {
+        val (dx, dy) = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -1 to 0
+            KeyEvent.KEYCODE_DPAD_RIGHT -> 1 to 0
+            KeyEvent.KEYCODE_DPAD_UP -> 0 to -1
+            KeyEvent.KEYCODE_DPAD_DOWN -> 0 to 1
+            else -> return
+        }
+        val rtl = window.decorView.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        nudgeJob?.cancel()
+        nudgeJob = lifecycleScope.launch { app.ember.tv.ui.EdgeNudge.play(if (rtl) -dx else dx, dy) }
+    }
+    private var nudgeJob: kotlinx.coroutines.Job? = null
+
+    private var pendingScheduled = false
+    private fun playPendingSoon() {
+        if (pendingScheduled) return
+        pendingScheduled = true
+        android.view.Choreographer.getInstance().postFrameCallback { playPending() }
+    }
+    private fun playPending() {
+        pendingScheduled = false
+        val now = android.os.SystemClock.uptimeMillis()
+        val key = app.ember.tv.ui.RepeatThrottle.nextPending(now)
+        if (key != null) {
+            app.ember.tv.ui.RepeatThrottle.replaying = true
+            try { window.callback.dispatchKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, key, 1)) }
+            finally { app.ember.tv.ui.RepeatThrottle.replaying = false }
+        }
+        if (app.ember.tv.ui.RepeatThrottle.pending > 0) playPendingSoon()
+    }
+
     private fun backTwice(event: KeyEvent): Boolean {
         if (event.keyCode != KeyEvent.KEYCODE_BACK || event.action != KeyEvent.ACTION_UP || event.isCanceled) return false
         val atRest = tab == NavTabs.HOME && vm.details == null && !vm.quickPanel && vm.pin.pinPrompt == null
