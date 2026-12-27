@@ -123,11 +123,12 @@ internal fun TitleInfoSheet(
                 Row(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                     // #923: the poster, then the facts in cards exactly as wide as it; the poster gives up
                     // height (and so width) until everything fits on the screen.
-                    PosterAndFacts(Modifier.fillMaxHeight()) {
+                    PosterAndFacts(Modifier.fillMaxHeight(), poster = {
                         Box(Modifier.clip(RoundedCornerShape(TvTokens.Shape.Card.dp)).background(PanelHi), contentAlignment = Alignment.Center) {
                             if (meta.poster != null) ArtworkImage(meta.poster, meta.name, Modifier.fillMaxSize())
                             else Text(meta.name, fontSize = 16.sp, color = Mute, textAlign = TextAlign.Center, modifier = Modifier.padding(12.dp))
                         }
+                    }) {
                         rating?.let { AgeRatingBox(it) }
                         if (guide.isNotEmpty()) AdvisoryBox(guide)
                         if (shownRatings.isNotEmpty()) RatingsBox(shownRatings, d.ratings)
@@ -195,25 +196,30 @@ private val SIDE_GAP = 10.dp
  * widest that lets the 2:3 poster and every card fit the height, up to [SIDE_WIDTH].
  */
 @Composable
-private fun PosterAndFacts(modifier: Modifier, content: @Composable () -> Unit) {
-    androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+private fun PosterAndFacts(modifier: Modifier, poster: @Composable () -> Unit, cards: @Composable () -> Unit) {
+    // #930: the cards are laid out at each width tried, so their real heights (titles that wrap,
+    // long guides) decide the width; the column never runs off the screen.
+    androidx.compose.ui.layout.SubcomposeLayout(modifier) { constraints ->
         val gap = SIDE_GAP.roundToPx()
-        val poster = measurables.first()
-        val cards = measurables.drop(1)
         val maxHeight = constraints.maxHeight
-        var width = SIDE_WIDTH.roundToPx()
-        // Narrower cards wrap more, so settle the width in a few steps.
-        repeat(3) {
-            val cardsHeight = cards.sumOf { it.maxIntrinsicHeight(width) } + gap * cards.size
-            val posterHeight = (maxHeight - cardsHeight).coerceAtLeast(0)
-            width = minOf(SIDE_WIDTH.roundToPx(), posterHeight * 2 / 3).coerceAtLeast(MIN_SIDE.roundToPx())
+        val widest = SIDE_WIDTH.roundToPx()
+        val narrowest = MIN_SIDE.roundToPx()
+        val step = 10.dp.roundToPx()
+        var width = widest
+        var placed: List<androidx.compose.ui.layout.Placeable>
+        while (true) {
+            placed = subcompose("cards-$width", cards).map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = width, maxWidth = width)) }
+            val cardsHeight = placed.sumOf { it.height + gap }
+            if (width * 3 / 2 + cardsHeight <= maxHeight || width <= narrowest) break
+            width = maxOf(narrowest, minOf(width - step, (maxHeight - cardsHeight).coerceAtLeast(0) * 2 / 3))
         }
-        val posterPlaceable = poster.measure(androidx.compose.ui.unit.Constraints.fixed(width, width * 3 / 2))
-        val cardPlaceables = cards.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = width, maxWidth = width)) }
+        // At the narrowest the poster gives up height rather than push the cards off the screen.
+        val posterHeight = minOf(width * 3 / 2, (maxHeight - placed.sumOf { it.height + gap }).coerceAtLeast(0))
+        val posterPlaceable = subcompose("poster", poster).first().measure(androidx.compose.ui.unit.Constraints.fixed(width, posterHeight))
         layout(width, maxHeight) {
             var y = 0
             posterPlaceable.place(0, y); y += posterPlaceable.height + gap
-            cardPlaceables.forEach { it.place(0, y); y += it.height + gap }
+            placed.forEach { it.place(0, y); y += it.height + gap }
         }
     }
 }
@@ -332,10 +338,10 @@ private fun SheetButton(label: String, icon: ImageVector?, primary: Boolean = fa
 /** A round photo with the name and character under it. */
 @Composable
 private fun CastFace(p: Person, onClick: () -> Unit) {
-    // #929: compact, so the cast and More like this fit stacked on one screen.
-    Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    // #929/#930: sized so the cast and More like this fit stacked on one screen.
+    Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Focusable(onClick, radius = TvTokens.Shape.Pill, container = PanelHi, focusedScale = TvTokens.Focus.Control) {
-            Box(Modifier.size(50.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(60.dp).clip(CircleShape).background(PanelHi), contentAlignment = Alignment.Center) {
                 if (p.photo != null) ArtworkImage(p.photo, p.name, Modifier.fillMaxSize())
                 else Text(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercaseChar() }.take(2).joinToString(""), fontSize = 22.sp, color = Mute)
             }
@@ -349,8 +355,8 @@ private fun CastFace(p: Person, onClick: () -> Unit) {
 private fun SheetPoster(m: Meta, onClick: () -> Unit) {
     Focusable(onClick, card = true) {
         // #618: a whole poster, 2:3.
-        // #929: a little smaller, so it fits under the cast on one screen.
-        Box(Modifier.width(54.dp).height(81.dp).background(PanelHi), contentAlignment = Alignment.Center) {
+        // #930: as large as fits under the cast; the story above gives up lines when room is short.
+        Box(Modifier.width(72.dp).height(108.dp).background(PanelHi), contentAlignment = Alignment.Center) {
             if (m.poster != null) ArtworkImage(m.poster, m.name, Modifier.fillMaxSize())
             else Text(m.name, fontSize = 12.sp, color = Mute, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(6.dp))
         }
