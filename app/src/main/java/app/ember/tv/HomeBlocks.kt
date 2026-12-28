@@ -178,6 +178,7 @@ internal fun HomeViewModel.buildHomeBlocks(): List<HomeViewModel.HomeBlock> = bu
                     }
                 }
                 HomeViewModel.HOME_UPNEXT -> upNextRow?.let { add(HomeViewModel.HomeBlock.Row("upnext", it)) }
+                HomeViewModel.HOME_GENRES -> genreShelf.takeIf { it.isNotEmpty() }?.let { add(HomeViewModel.HomeBlock.Genres(HomeViewModel.HOME_GENRES, it)) }
                 HomeViewModel.HOME_SERVERS -> if (personalOn) serverRows.filterNot { it.catalogKey?.endsWith(":watchlist") == true }.forEach { r ->
                     val shown = if (r.inProgress) r.copy(items = r.items.filterNot { LocalLibrary.isListHidden("continue", it) }) else r
                     if (shown.items.isNotEmpty()) add(HomeViewModel.HomeBlock.Row(shown.catalogKey ?: "server:${shown.addonName}:${shown.title}", shown))

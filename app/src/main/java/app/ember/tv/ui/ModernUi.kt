@@ -459,6 +459,10 @@ internal fun ModernHome(
                     is HomeViewModel.HomeBlock.Inputs -> ModernSection(b.title) {
                         TvInputsRow(vm, b.inputs) { focusTitle(null) }
                     }
+                    // #933: the Genres widget.
+                    is HomeViewModel.HomeBlock.Genres -> ModernSection("Genres") {
+                        GenreShelfRow(b.tiles, vm.genreTiles, onFocus = { focusTitle(null) }) { vm.genrePage = it.key }
+                    }
                     is HomeViewModel.HomeBlock.Channels -> ModernSection(b.title) {
                         LiveChannelsRow(vm, b.channels) { focusTitle(null) }
                     }

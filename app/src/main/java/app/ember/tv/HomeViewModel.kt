@@ -1057,6 +1057,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         data class AppMediaPermission(override val key: String, val title: String) : HomeBlock
         /** #467: "TV inputs" widget: HDMI, AV and other inputs as tiles. */
         data class Inputs(override val key: String, val title: String, val inputs: List<app.ember.tv.device.DeviceInput>, val widget: HomeWidget) : HomeBlock
+        /** #933: a tile per genre, each opening its top titles. */
+        data class Genres(override val key: String, val tiles: List<app.ember.tv.data.GenreShelf.Tile>) : HomeBlock
         /** #560: live TV channels with what's on now. */
         data class Channels(override val key: String, val title: String, val channels: List<app.ember.tv.iptv.Channel>, val widget: HomeWidget) : HomeBlock
     }
@@ -1075,6 +1077,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- apps on Home and on the Apps page ----
     var homeAppRows by mutableIntStateOf(prefs.homeAppRows); internal set
+
+    // ---- #933: the Genres widget ----
+    var genreTiles by mutableStateOf(prefs.genreTiles); private set
+    fun updateGenreTiles(v: String) { genreTiles = app.ember.tv.data.GenreShelf.look(v); prefs.genreTiles = genreTiles }
+    /** The genre whose top titles are open, by key; it stays open under a title opened from it. */
+    var genrePage by mutableStateOf<String?>(null)
+    /** Each genre's top titles from the catalogs and widgets switched on for Home. */
+    val genreShelf: List<app.ember.tv.data.GenreShelf.Tile> by derivedStateOf {
+        if (!sectionOn(HOME_GENRES) || profile.kids) return@derivedStateOf emptyList()
+        val on = layout.filter { it.second }.map { it.first }.toSet()
+        val catalogRows = rows.filter { r -> r.catalogKey?.let { HomeSectionsState.catalogSection(it) in on } == true }.map { withoutWatched(it).items }
+        val widgetRows = widgets.list.filter { w -> HomeWidgets.section(w.id) in on && w.source.provider != HomeWidgets.DEVICE &&
+            w.source.provider != HomeWidgets.LIVE && w.source.provider != HomeWidgets.LIST }.map { widgetItems(it) }
+        app.ember.tv.data.GenreShelf.build((catalogRows + widgetRows).map { r -> r.filter(::homeTitleVisible) })
+    }
     var appsPageOff by mutableStateOf(prefs.appsPageOff); internal set
 
     /** Apps in the Home section: every app unless removed from Home (or not allowed for the profile). */
@@ -1169,6 +1186,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         const val HOME_WATCH_BUTTON = "watchbutton"
         /** Recently watched: Ember's own plays and your Trakt history. */
         const val HOME_RECENT = "recent"
+        /** #933: the Genres widget. */
+        const val HOME_GENRES = "genres"
     }
 
 }

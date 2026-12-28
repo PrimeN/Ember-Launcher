@@ -16,6 +16,7 @@ import app.ember.tv.HomeViewModel.Companion.HOME_RECENT
 import app.ember.tv.HomeViewModel.Companion.HOME_SERVERS
 import app.ember.tv.HomeViewModel.Companion.HOME_UPNEXT
 import app.ember.tv.HomeViewModel.Companion.HOME_WATCHLIST
+import app.ember.tv.HomeViewModel.Companion.HOME_GENRES
 import app.ember.tv.data.Prefs
 import app.ember.tv.tracker.SmartRows
 
@@ -46,6 +47,8 @@ class HomeSectionsState(
             add(SectionInfo(HOME_SERVERS, "Your media servers", "Continue and recently added on Plex, Jellyfin or Emby."))
             SmartRows.ALL.filter { it.first != SmartRows.UP_NEXT }.forEach { (id, label) -> add(SectionInfo(smartSection(id), label, "Extra row.")) }
             addAll(extraSections().map { it.first })
+            // #933: off until switched on.
+            add(SectionInfo(HOME_GENRES, "Genres", "A tile for each genre, opening its top 100 from your Home catalogs."))
             add(SectionInfo(HOME_CATALOGS, "Addon catalogs", "The catalogs switched on for Home in ${SettingsTab.ADDONS.path}, in that order."))
             addAll(collectionSections().map { it.first })
         }

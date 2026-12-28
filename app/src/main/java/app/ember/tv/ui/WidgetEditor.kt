@@ -249,6 +249,7 @@ internal object WidgetDrafts {
     }
     /** Built-in widgets with something to adjust: the banner, apps, the three lists and every row of titles. */
     fun editable(section: String): Boolean = section == app.ember.tv.HomeViewModel.HOME_HERO || section == app.ember.tv.HomeViewModel.HOME_APPS ||
+        section == app.ember.tv.HomeViewModel.HOME_GENRES ||
         app.ember.tv.state.HomeSectionsState.hasShape(section)
     /** The list a built-in list widget draws on, as list sources name it; null for any other widget. */
     fun personalList(section: String): String? = PersonalListSources.lists.firstOrNull { it.first == section }?.first
@@ -332,6 +333,18 @@ private fun BuiltInWidgetDialog(vm: HomeViewModel, section: String, label: Strin
                 Note(if (vm.look.heroArtworkMode == HeroArtworkMode.FANART) "Prefers Fanart backgrounds and logos; missing images fall back to standard artwork."
                     else "Standard TMDB and catalog backgrounds and logos.")
                 if (vm.look.heroArtworkMode == HeroArtworkMode.FANART) Chip("Fanart API key") { close(); vm.openSettingsPage("KEYS") }
+            }
+            // #933: the tiles' look, each shown as a tile of the first genre.
+            section == HomeViewModel.HOME_GENRES -> {
+                Text("Tiles", color = Mute, fontSize = 13.sp)
+                val sample = vm.genreShelf.firstOrNull() ?: app.ember.tv.data.GenreShelf.Tile("action", "Action & adventure", emptyList())
+                ButtonRow { app.ember.tv.data.GenreShelf.looks.forEach { (value, name) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GenreTile(sample, value, Modifier.testTag("genre_look_$value"), width = 120.dp) { vm.updateGenreTiles(value) }
+                        Text(if (vm.genreTiles == value) "$name  ✓" else name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } }
+                Note("Each genre opens its top ${app.ember.tv.data.GenreShelf.LIMIT} from the catalogs and widgets on Home; titles on more of them come first.")
             }
             section == HomeViewModel.HOME_APPS -> {
                 Text(stringResource(R.string.ui_rows_of_apps), color = Mute, fontSize = 13.sp)

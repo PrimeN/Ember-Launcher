@@ -648,6 +648,11 @@ class Prefs(context: Context) {
         }
         set(v) = sp.edit { putString(PreferenceKeys.HOME_LAYOUT.name, v.joinToString(",") { "${it.first}:${if (it.second) 1 else 0}" }) }
 
+    /** #933: the Genres widget's tile look. */
+    var genreTiles: String
+        get() = GenreShelf.look(sp.read(PreferenceKeys.GENRE_TILES))
+        set(v) = sp.edit { putString(PreferenceKeys.GENRE_TILES.name, GenreShelf.look(v)) }
+
     /** #195: built-in rows with a card shape of their own, by section id. Catalog section ids hold ':' so the shape is the last part. */
     var homeRowShapes: Map<String, String>
         get() = sp.read(PreferenceKeys.HOME_ROW_SHAPES)!!.split('\n').mapNotNull { e ->

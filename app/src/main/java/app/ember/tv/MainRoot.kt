@@ -386,6 +386,12 @@ private fun RootContent(
         )
         if (vm.homeFocusRequest === homeFocusRequest) vm.homeFocusRequest = null
     }
+    // #933: a genre's top titles; hidden under a title opened from it, and back after it.
+    if (d == null) vm.genrePage?.let { key ->
+        val tile = vm.genreShelf.firstOrNull { it.key == key }
+        if (tile == null) LaunchedEffect(key) { vm.genrePage = null }
+        else app.ember.tv.ui.GenrePage(tile, vm::isSaved, close = { vm.genrePage = null }, open = vm::openDetails)
+    }
     if (d != null) {
         BackHandler { vm.backFromDetails() } // #921
         val navigation = app.ember.tv.ui.LocalNavigationFocus.current!!
