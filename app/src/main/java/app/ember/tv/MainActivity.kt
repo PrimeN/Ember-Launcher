@@ -384,7 +384,8 @@ class MainActivity : ComponentActivity() {
     private fun nudgeFor(keyCode: Int) {
         val (dx, dy) = app.ember.tv.ui.EdgeNudge.offset(keyCode) ?: return
         nudgeJob?.cancel()
-        nudgeJob = lifecycleScope.launch { app.ember.tv.ui.EdgeNudge.play(dx, dy) }
+        // #934: the nudge animates by screen frames, so it runs where Compose's frame clock is.
+        nudgeJob = lifecycleScope.launch(androidx.compose.ui.platform.AndroidUiDispatcher.Main) { app.ember.tv.ui.EdgeNudge.play(dx, dy) }
     }
     private var nudgeJob: kotlinx.coroutines.Job? = null
 

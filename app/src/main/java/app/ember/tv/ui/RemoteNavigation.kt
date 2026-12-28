@@ -55,13 +55,19 @@ internal object EdgeNudge {
 
     suspend fun play(dx: Int, dy: Int) {
         val shake = Animatable(0f)
-        shake.animateTo(0f, keyframes {
-            durationMillis = DURATION_MS
-            DISTANCE_DP at DURATION_MS / 4
-            -DISTANCE_DP / 3 at DURATION_MS * 3 / 5
-            0f at DURATION_MS
-        }) { x.floatValue = value * dx; y.floatValue = value * dy }
-        x.floatValue = 0f; y.floatValue = 0f
+        try {
+            shake.animateTo(0f, keyframes {
+                durationMillis = DURATION_MS
+                DISTANCE_DP at DURATION_MS / 4
+                -DISTANCE_DP / 3 at DURATION_MS * 3 / 5
+                0f at DURATION_MS
+            }) { x.floatValue = value * dx; y.floatValue = value * dy }
+        } catch (e: IllegalStateException) {
+            // #934: a nudge is only a hint; without a frame clock it is skipped, never a crash.
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        } finally {
+            x.floatValue = 0f; y.floatValue = 0f
+        }
     }
 }
 
