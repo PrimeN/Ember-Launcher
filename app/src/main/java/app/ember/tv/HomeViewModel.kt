@@ -11,6 +11,7 @@ import app.ember.tv.data.Collections as CollectionStore
 import app.ember.tv.data.CollectionSource
 import app.ember.tv.data.HomeWidget
 import app.ember.tv.data.HomeWidgets
+import app.ember.tv.data.GenreShelf
 import app.ember.tv.state.WidgetsState
 import app.ember.tv.data.HomeTitleVisibility
 import app.ember.tv.data.playbackKey
@@ -1080,17 +1081,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- #933: the Genres widget ----
     var genreTiles by mutableStateOf(prefs.genreTiles); private set
-    fun updateGenreTiles(v: String) { genreTiles = app.ember.tv.data.GenreShelf.look(v); prefs.genreTiles = genreTiles }
+    fun updateGenreTiles(v: String) { genreTiles = GenreShelf.look(v); prefs.genreTiles = genreTiles }
     /** The genre whose top titles are open, by key; it stays open under a title opened from it. */
     var genrePage by mutableStateOf<String?>(null)
     /** Each genre's top titles from the catalogs and widgets switched on for Home. */
-    val genreShelf: List<app.ember.tv.data.GenreShelf.Tile> by derivedStateOf {
+    val genreShelf: List<GenreShelf.Tile> by derivedStateOf {
         if (!sectionOn(HOME_GENRES) || profile.kids) return@derivedStateOf emptyList()
         val on = layout.filter { it.second }.map { it.first }.toSet()
         val catalogRows = rows.filter { r -> r.catalogKey?.let { HomeSectionsState.catalogSection(it) in on } == true }.map { withoutWatched(it).items }
         val widgetRows = widgets.list.filter { w -> HomeWidgets.section(w.id) in on && w.source.provider != HomeWidgets.DEVICE &&
             w.source.provider != HomeWidgets.LIVE && w.source.provider != HomeWidgets.LIST }.map { widgetItems(it) }
-        app.ember.tv.data.GenreShelf.build((catalogRows + widgetRows).map { r -> r.filter(::homeTitleVisible) })
+        GenreShelf.build((catalogRows + widgetRows).map { r -> r.filter(::homeTitleVisible) })
     }
     var appsPageOff by mutableStateOf(prefs.appsPageOff); internal set
 
