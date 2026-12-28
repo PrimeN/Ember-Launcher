@@ -16,13 +16,25 @@ object GenreShelf {
 
     data class Tile(val key: String, val label: String, val items: List<Meta>)
 
+    /** #936: Anime is a genre of its own, right after Animation. */
+    const val ANIME = "anime"
+    private val animeIds = listOf("kitsu:", "mal:", "anilist:", "anidb:")
+
+    /** A title from an anime catalog counts as Anime, also when its genres don't say so. */
+    fun isAnime(meta: Meta) = meta.type.equals("anime", true) || animeIds.any { meta.id.startsWith(it, true) }
+
+    private val order: List<Pair<String, String>> get() = app.ember.tv.discover.ExploreGenres.all.flatMap { g ->
+        if (g.key == "animation") listOf(g.key to g.label, ANIME to "Anime") else listOf(g.key to g.label)
+    }
+
     /** The genre (one of [app.ember.tv.discover.ExploreGenres]) a catalog's genre name belongs to, or null. */
     fun keyFor(name: String): String? {
         val n = name.trim().lowercase().replace('-', ' ').replace(" and ", " & ")
         return when {
             n.isEmpty() -> null
             n == "action" || n == "adventure" || n == "action & adventure" -> "action"
-            n == "animation" || n == "anime" || n == "animated" -> "animation"
+            n == "anime" || n == "japanese animation" -> ANIME
+            n == "animation" || n == "animated" -> "animation"
             n == "comedy" -> "comedy"
             n == "crime" -> "crime"
             n == "documentary" -> "documentary"
@@ -63,11 +75,11 @@ object GenreShelf {
         val ranked = seen.values.sortedWith(compareByDescending<Seen> { it.lists }.thenBy { it.best }.thenBy { it.first })
         val byGenre = LinkedHashMap<String, MutableList<Meta>>()
         for (entry in ranked) {
-            val keys = entry.meta.genres.orEmpty().mapNotNull(::keyFor).toSet()
+            val keys = entry.meta.genres.orEmpty().mapNotNull(::keyFor).toSet() + listOfNotNull(ANIME.takeIf { isAnime(entry.meta) })
             for (k in keys) byGenre.getOrPut(k) { ArrayList() }.let { if (it.size < limit) it += entry.meta }
         }
-        return app.ember.tv.discover.ExploreGenres.all.mapNotNull { g ->
-            byGenre[g.key]?.takeIf { it.size >= min }?.let { Tile(g.key, g.label, it) }
+        return order.mapNotNull { (key, label) ->
+            byGenre[key]?.takeIf { it.size >= min }?.let { Tile(key, label, it) }
         }
     }
 }

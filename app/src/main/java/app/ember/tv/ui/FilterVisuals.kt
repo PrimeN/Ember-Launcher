@@ -42,6 +42,7 @@ internal object FilterLook {
     fun genreIcon(key: String): ImageVector = when (key) {
         "action" -> Icons.Outlined.LocalFireDepartment
         "animation" -> Icons.Outlined.Animation
+        "anime" -> Icons.Outlined.AutoAwesome
         "comedy" -> Icons.Outlined.SentimentVerySatisfied
         "crime" -> Icons.Outlined.Fingerprint
         "documentary" -> Icons.Outlined.Videocam
@@ -65,7 +66,7 @@ internal object FilterLook {
     }
 
     fun genreColor(key: String): Color = Color(when (key) {
-        "action" -> 0xFFF0643C; "animation" -> 0xFF4FC3F7; "comedy" -> 0xFFFFC94A; "crime" -> 0xFF9AA5B8
+        "action" -> 0xFFF0643C; "animation" -> 0xFF4FC3F7; "anime" -> 0xFFFF7AB8; "comedy" -> 0xFFFFC94A; "crime" -> 0xFF9AA5B8
         "documentary" -> 0xFF63C59A; "drama" -> 0xFFD06BD8; "family" -> 0xFF7CCB6B; "fantasy" -> 0xFF8F7CF7
         "history" -> 0xFFC9A66B; "horror" -> 0xFFE2504A; "music" -> 0xFFF77FBE; "mystery" -> 0xFF6C8CF5
         "romance" -> 0xFFFF6F91; "thriller" -> 0xFFE58A3A; "war" -> 0xFF8DA36B; "western" -> 0xFFD9935A
