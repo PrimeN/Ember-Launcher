@@ -23,7 +23,7 @@ object GenreShelf {
     /** A title from an anime catalog counts as Anime, also when its genres don't say so. */
     fun isAnime(meta: Meta) = meta.type.equals("anime", true) || animeIds.any { meta.id.startsWith(it, true) }
 
-    private val order: List<Pair<String, String>> get() = app.ember.tv.discover.ExploreGenres.all.flatMap { g ->
+    private val genreOrder: List<Pair<String, String>> get() = app.ember.tv.discover.ExploreGenres.all.flatMap { g ->
         if (g.key == "animation") listOf(g.key to g.label, ANIME to "Anime") else listOf(g.key to g.label)
     }
 
@@ -78,7 +78,7 @@ object GenreShelf {
             val keys = entry.meta.genres.orEmpty().mapNotNull(::keyFor).toSet() + listOfNotNull(ANIME.takeIf { isAnime(entry.meta) })
             for (k in keys) byGenre.getOrPut(k) { ArrayList() }.let { if (it.size < limit) it += entry.meta }
         }
-        return order.mapNotNull { (key, label) ->
+        return genreOrder.mapNotNull { (key, label) ->
             byGenre[key]?.takeIf { it.size >= min }?.let { Tile(key, label, it) }
         }
     }
