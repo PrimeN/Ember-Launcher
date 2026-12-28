@@ -433,7 +433,7 @@ internal fun ModernHome(
                         MediaRow(
                             b.row.items, look.wide, isSaved = { b.saved || vm.isSaved(it) }, onFocus = focusTitle, onOpen = onOpenTitle,
                             onSeeAll = if (vm.canSeeAll(b.row)) ({ onSeeAll(b.row) }) else null,
-                            numbered = look.numbered, prefetchVisible = rowOnScreen, homeScroll = true,
+                            numbered = look.numbered, rankStyle = look.rank, prefetchVisible = rowOnScreen, homeScroll = true,
                         )
                     } } }
                     is HomeViewModel.HomeBlock.Collection -> CollectionRow(b.collection, animations = vm.collections.heroPreviews && !vm.profiles.profile.kids,
@@ -660,6 +660,8 @@ private fun widgetRotationReady(state: LazyListState, key: String): Boolean {
 fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFocus: (Meta?) -> Unit = {}, onSeeAll: (() -> Unit)? = null,
     /** A Numbered row widget (#161): a rank on each card. */
     numbered: Boolean = false, prefetchVisible: Boolean = true,
+    /** #932: how a Numbered row shows its numbers, one of [app.ember.tv.data.HomeWidgets.ranks]. */
+    rankStyle: String = app.ember.tv.data.HomeWidgets.RANK_CORNER,
     /** A stable id for this row among its page's rows, so its cards keep their own return focus. */
     rowKey: String? = null, homeScroll: Boolean = false, onOpen: (Meta) -> Unit) {
     // Six landscape cards or eight posters across the row (CardSizes), whatever the screen.
@@ -773,16 +775,18 @@ fun MediaRow(items: List<Meta>, wide: Boolean, isSaved: (Meta) -> Boolean, onFoc
             itemsIndexed(uniqueItems, key = { _, m -> m.mediaKey() }) { index, m ->
                 Box(Modifier.focusKeeperItem(keeper, m.mediaKey(), index) { if (homeScroll) selected = m.mediaKey() }
                     .semantics { collectionItemInfo = androidx.compose.ui.semantics.CollectionItemInfo(0, 1, index, 1) }) {
-                    if (wide) {
-                        WideCard(m, isSaved(m), width = w, onFocus = { onFocus(m) }) { onOpen(m) }
-                    } else {
-                        // #919: Home rows may widen a focused poster.
-                        Box(Modifier.onFocusChanged { if (it.hasFocus) onFocus(m) }) {
-                            CompositionLocalProvider(LocalCardExpand provides true) { TitleCard(m, isSaved(m), width = w) { onOpen(m) } }
+                    val card: @Composable () -> Unit = {
+                        if (wide) {
+                            WideCard(m, isSaved(m), width = w, onFocus = { onFocus(m) }) { onOpen(m) }
+                        } else {
+                            // #919: Home rows may widen a focused poster.
+                            Box(Modifier.onFocusChanged { if (it.hasFocus) onFocus(m) }) {
+                                CompositionLocalProvider(LocalCardExpand provides true) { TitleCard(m, isSaved(m), width = w) { onOpen(m) } }
+                            }
                         }
                     }
-                    // #202: the rank is drawn on the picture itself, in its corner.
-                    if (numbered) RankCorner(index + 1, w, if (wide) w * 9f / 16f else w * m.cardRatio)
+                    // #202, #932: the rank in the row's style; on the picture's corner by default.
+                    if (numbered) RankedCard(index + 1, rankStyle, w, if (wide) w * 9f / 16f else w * m.cardRatio, card) else card()
                 }
             }
             if (onSeeAll != null) item(key = seeAllKey) {

@@ -84,6 +84,21 @@ class HomeWidgetsTest {
         assertEquals(4, app.ember.tv.ui.WidgetSteps.all.map { app.ember.tv.ui.WidgetSteps.heading(it.first) }.toSet().size)
     }
 
+    @Test fun aNumberedRowAsksHowItsNumbersLook() {
+        // #932: Numbers comes right after Look, for a Numbered row only.
+        val steps = app.ember.tv.ui.WidgetSteps
+        val numbered = HomeWidget(style = HomeWidgets.NUMBERED)
+        assertEquals(steps.NUMBERS, steps.next(steps.STYLE, numbered))
+        assertEquals(steps.STYLE, steps.previous(steps.NUMBERS, numbered))
+        assertEquals(steps.DETAILS, steps.next(steps.STYLE, HomeWidget(style = HomeWidgets.ROW)))
+        assertEquals(listOf("Content", "Look", "Numbers", "Name & size", "Review"), steps.steps(numbered).map { it.second })
+        // The corner stays the default, and an unknown style falls back to it.
+        assertEquals(HomeWidgets.RANK_CORNER, HomeWidget().rank)
+        assertEquals(HomeWidgets.RANK_CORNER, HomeWidgets.normalize(numbered.copy(rank = "sideways")).rank)
+        assertEquals(HomeWidgets.RANK_BESIDE, HomeWidgets.normalize(numbered.copy(rank = HomeWidgets.RANK_BESIDE)).rank)
+        assertEquals(HomeWidgets.RANK_LABEL, WidgetLook.of(numbered.copy(rank = HomeWidgets.RANK_LABEL), homeWide = false).rank)
+    }
+
     @Test fun theCarouselSlidesTheWayYouGoAndNumberedRowsMakeRoomForTheRank() {
         // #174
         assertTrue(WidgetLook.carouselForward(0, 1, 5)); assertFalse(WidgetLook.carouselForward(3, 2, 5))

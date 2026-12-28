@@ -43,19 +43,27 @@ import app.ember.tv.data.*
  */
 internal object WidgetSteps {
     const val SOURCE = "source"; const val STYLE = "style"; const val DETAILS = "details"; const val REVIEW = "review"
+    /** #932: only a Numbered row has this step, right after Look. */
+    const val NUMBERS = "numbers"
     val all = listOf(SOURCE to "Content", STYLE to "Look", DETAILS to "Name & size", REVIEW to "Review")
-    private val ids = all.map { it.first }
+
+    /** The steps for [draft]: a Numbered row gets Numbers after Look. */
+    fun steps(draft: HomeWidget?): List<Pair<String, String>> =
+        if (draft?.style == HomeWidgets.NUMBERED) all.take(2) + (NUMBERS to "Numbers") + all.drop(2) else all
+    private fun ids(draft: HomeWidget?) = steps(draft).map { it.first }
 
     /** A new widget starts with what it shows; editing opens on the review, with every step one press away. */
     fun first(existing: Boolean) = if (existing) REVIEW else SOURCE
-    fun next(step: String): String? = ids.getOrNull(ids.indexOf(step) + 1)
-    fun previous(step: String): String? = ids.getOrNull(ids.indexOf(step) - 1)
-    fun index(step: String) = ids.indexOf(step)
-    fun name(step: String) = all.first { it.first == step }.second
+    fun next(step: String, draft: HomeWidget? = null): String? = ids(draft).let { it.getOrNull(it.indexOf(step) + 1) }
+    fun previous(step: String, draft: HomeWidget? = null): String? = ids(draft).let { it.getOrNull(it.indexOf(step) - 1) }
+    fun index(step: String, draft: HomeWidget? = null) = ids(draft).indexOf(step)
+    fun name(step: String) = (all + (NUMBERS to "Numbers")).first { it.first == step }.second
     fun heading(step: String) = when (step) {
-        SOURCE -> "What should it show?"; STYLE -> "How should it look?"; DETAILS -> "Name it and choose its size"; else -> "Check it and save"
+        SOURCE -> "What should it show?"; STYLE -> "How should it look?"; NUMBERS -> "How should the numbers look?"
+        DETAILS -> "Name it and choose its size"; else -> "Check it and save"
     }
     fun intro(step: String) = when (step) {
+        NUMBERS -> "Each sample uses the row's first titles. You can change it later."
         SOURCE -> "Pick where the titles come from. Ember loads it to make sure there is something to show."
         STYLE -> "Choose the shape of the widget on Home. You can change it later."
         DETAILS -> "The name is shown above the widget on Home."
@@ -85,11 +93,11 @@ internal object WidgetSteps {
 
     /** A step opens when every step before it is done; an existing widget's steps are always open. */
     fun open(step: String, draft: HomeWidget, check: Check, existing: Boolean) =
-        existing || ids.takeWhile { it != step }.all { problem(it, draft, check) == null }
+        existing || ids(draft).takeWhile { it != step }.all { problem(it, draft, check) == null }
 
     /** The first step with something missing and what it is; null when the widget can be saved. */
     fun blocker(draft: HomeWidget, check: Check): Pair<String, String>? =
-        ids.firstNotNullOfOrNull { id -> problem(id, draft, check)?.let { id to it } }
+        ids(draft).firstNotNullOfOrNull { id -> problem(id, draft, check)?.let { id to it } }
 
     /** Save shows on the review, or on any step while editing. */
     fun showsSave(step: String, existing: Boolean) = existing || step == REVIEW
@@ -221,6 +229,7 @@ internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollec
                     onChoose = ::chosen, onRetry = { retry++ }, onProblem = { message = it },
                     onAddMore = { overlay = WidgetSteps.MORE }, onRemove = { i -> draft = draft.copy(more = draft.more.filterIndexed { j, _ -> j != i }) })
                 WidgetSteps.STYLE -> LookStep(draft, stepFocus) { draft = it }
+                WidgetSteps.NUMBERS -> NumbersStep(draft, titles, stepFocus) { draft = it }
                 WidgetSteps.DETAILS -> {
                     Text(stringResource(R.string.tx_name), color = Mute, fontSize = 13.sp)
                     TvTextField(draft.title, { draft = draft.copy(title = it.take(100)); message = null }, Modifier.width(560.dp).testTag("widget_title"),
@@ -235,20 +244,20 @@ internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollec
         val problem = WidgetSteps.problem(step, draft, check)
         val shown = message ?: problem?.takeIf { step != WidgetSteps.SOURCE || draft.source != CollectionSource() }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip(if (WidgetSteps.previous(step) == null || existing && step == WidgetSteps.REVIEW) "Cancel" else "Back", modifier = Modifier.testTag("widget_back")) {
-                val back = WidgetSteps.previous(step)
+            Chip(if (WidgetSteps.previous(step, draft) == null || existing && step == WidgetSteps.REVIEW) "Cancel" else "Back", modifier = Modifier.testTag("widget_back")) {
+                val back = WidgetSteps.previous(step, draft)
                 if (back == null || existing && step == WidgetSteps.REVIEW) close() else { step = back; message = null }
             }
             Text(shown.orEmpty(), Modifier.weight(1f), color = if (shown != null && shown != "Checking the source…") Color(0xFFFFB86B) else Mute,
                 fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (WidgetSteps.showsSave(step, existing)) {
-                if (existing && step != WidgetSteps.REVIEW) WizardButton("Next: " + WidgetSteps.name(WidgetSteps.next(step)!!), problem == null, Modifier.focusRequester(nextFocus)) {
-                    if (problem == null) go(WidgetSteps.next(step)!!) else message = problem
+                if (existing && step != WidgetSteps.REVIEW) WizardButton("Next: " + WidgetSteps.name(WidgetSteps.next(step, draft)!!), problem == null, Modifier.focusRequester(nextFocus)) {
+                    if (problem == null) go(WidgetSteps.next(step, draft)!!) else message = problem
                 }
                 WizardButton(if (existing) "Save changes" else "Save widget", WidgetSteps.blocker(draft, check) == null,
                     (if (existing && step != WidgetSteps.REVIEW) Modifier else Modifier.focusRequester(nextFocus)).testTag("widget_save")) { save() }
             } else {
-                val next = WidgetSteps.next(step)!!
+                val next = WidgetSteps.next(step, draft)!!
                 WizardButton("Next: " + WidgetSteps.name(next), problem == null, Modifier.focusRequester(nextFocus).testTag("widget_next")) {
                     if (problem == null) go(next) else message = problem
                 }
@@ -265,10 +274,10 @@ internal fun WidgetEditorDialog(vm: HomeViewModel, initial: HomeWidget, onCollec
 private fun StepTracker(step: String, draft: HomeWidget, check: WidgetSteps.Check, existing: Boolean, go: (String) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     Row(verticalAlignment = Alignment.CenterVertically) {
-        WidgetSteps.all.forEachIndexed { i, (id, name) ->
+        WidgetSteps.steps(draft).forEachIndexed { i, (id, name) ->
             val current = id == step
             val open = WidgetSteps.open(id, draft, check, existing)
-            val done = !current && WidgetSteps.problem(id, draft, check) == null && (existing || i < WidgetSteps.index(step))
+            val done = !current && WidgetSteps.problem(id, draft, check) == null && (existing || i < WidgetSteps.index(step, draft))
             if (i > 0) Box(Modifier.width(28.dp).height(2.dp).background(if (open) accent.copy(alpha = .6f) else Mute.copy(alpha = .3f)))
             Focusable(onClick = { go(id) }, modifier = Modifier.semantics { this.selected = current }.testTag("widget_step_$id"), radius = TvTokens.Shape.Pill,
                 container = if (current) WashHi else Color.Transparent, focusedContainer = PillColor, focusedContent = OnPillColor, outline = false,
@@ -455,6 +464,47 @@ private fun LookStep(draft: HomeWidget, first: FocusRequester, change: (HomeWidg
     }
 }
 
+/** #932: a Numbered row's numbers, each style as a sample drawn with the row's own first titles. */
+@Composable
+private fun NumbersStep(draft: HomeWidget, titles: List<Meta>, first: FocusRequester, change: (HomeWidget) -> Unit) {
+    ButtonRow { HomeWidgets.ranks.forEachIndexed { i, (value, name) ->
+        val chosen = draft.rank == value
+        Focusable(onClick = { change(draft.copy(rank = value)) },
+            modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).width(250.dp).testTag("widget_rank_$value")
+                .semantics { this.selected = chosen },
+            radius = TvTokens.Shape.Card, container = if (chosen) WashHi else PanelHi) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(8.dp)).background(Wash).padding(10.dp),
+                    contentAlignment = Alignment.BottomStart) { RankSample(value, titles) }
+                Text(if (chosen) "$name  ✓" else name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+    } }
+}
+
+/** #932: three small posters numbered in [rank]'s style; plain shapes until the source's titles load. */
+@Composable
+private fun RankSample(rank: String, titles: List<Meta>) {
+    val w = 56.dp; val h = 84.dp
+    Row(horizontalArrangement = Arrangement.spacedBy(if (rank == HomeWidgets.RANK_BESIDE) 4.dp else 8.dp), verticalAlignment = Alignment.Bottom) {
+        (0 until 3).forEach { i ->
+            val meta = titles.getOrNull(i)
+            val poster: @Composable () -> Unit = {
+                Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val shape = Modifier.width(w).height(h).clip(RoundedCornerShape(6.dp)).background(PanelHi)
+                    if (meta != null) PosterImage(meta, shape) else Box(shape)
+                    if (rank == HomeWidgets.RANK_LABEL) RankName(i + 1, meta?.name ?: "Title", 12.sp)
+                }
+            }
+            when (rank) {
+                HomeWidgets.RANK_BESIDE -> Row(verticalAlignment = Alignment.Top) { RankBeside(i + 1, h); poster() }
+                HomeWidgets.RANK_LABEL -> poster()
+                else -> Box { poster(); RankCorner(i + 1, w, h) }
+            }
+        }
+    }
+}
+
 /** The last step: every choice with a way back to it, and the widget drawn with its real titles. */
 @Composable
 private fun ReviewStep(vm: HomeViewModel, draft: HomeWidget, check: WidgetSteps.Check, titles: List<Meta>, first: FocusRequester, go: (String) -> Unit) {
@@ -462,8 +512,9 @@ private fun ReviewStep(vm: HomeViewModel, draft: HomeWidget, check: WidgetSteps.
     listOf(
         Triple(WidgetSteps.SOURCE, "Content", HomeWidgets.sourcesLabel(draft, vm.allCatalogs) + " · " + WidgetSteps.status(draft, check)),
         Triple(WidgetSteps.STYLE, "Look", look),
+        Triple(WidgetSteps.NUMBERS, "Numbers", HomeWidgets.rankName(draft.rank)).takeIf { draft.style == HomeWidgets.NUMBERED },
         Triple(WidgetSteps.DETAILS, "Name & size", draft.title.ifBlank { "No name yet" } + " · up to ${draft.limit.counted("title")}"),
-    ).forEachIndexed { i, (id, label, value) ->
+    ).filterNotNull().forEachIndexed { i, (id, label, value) ->
         Focusable(onClick = { go(id) }, modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(first) else Modifier).testTag("widget_change_$id"),
             radius = TvTokens.Shape.Card, container = Wash, focusedContainer = PillColor, focusedContent = OnPillColor, outline = false, focusedScale = TvTokens.Focus.Inline) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -503,10 +554,22 @@ private fun WidgetPreview(draft: HomeWidget, check: WidgetSteps.Check, titles: L
                     }
                     else -> Row(Modifier.testTag("widget_preview"), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                         few.forEachIndexed { i, meta ->
-                            if (draft.style == HomeWidgets.NUMBERED) Text("${i + 1}", fontSize = 30.sp, lineHeight = 30.sp, fontWeight = FontWeight.Black, color = Mute)
                             val shape = Modifier.clip(RoundedCornerShape(8.dp)).background(PanelHi)
-                            if (wide) LandscapeImage(meta, Modifier.width(150.dp).height(84.dp).then(shape))
-                            else PosterImage(meta, Modifier.width(80.dp).height(120.dp).then(shape))
+                            val cardW = if (wide) 150.dp else 80.dp; val cardH = if (wide) 84.dp else 120.dp
+                            val card: @Composable () -> Unit = {
+                                Column(Modifier.width(cardW), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (wide) LandscapeImage(meta, Modifier.width(cardW).height(cardH).then(shape))
+                                    else PosterImage(meta, Modifier.width(cardW).height(cardH).then(shape))
+                                    if (draft.style == HomeWidgets.NUMBERED && draft.rank == HomeWidgets.RANK_LABEL) RankName(i + 1, meta.name, 12.sp)
+                                }
+                            }
+                            // #932: the numbers as the row will draw them.
+                            if (draft.style != HomeWidgets.NUMBERED) card()
+                            else when (draft.rank) {
+                                HomeWidgets.RANK_BESIDE -> Row(verticalAlignment = Alignment.Top) { RankBeside(i + 1, cardH); card() }
+                                HomeWidgets.RANK_LABEL -> card()
+                                else -> Box { card(); RankCorner(i + 1, cardW, cardH) }
+                            }
                         }
                     }
                 }

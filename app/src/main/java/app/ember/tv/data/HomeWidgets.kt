@@ -23,6 +23,8 @@ data class HomeWidget(
     val art: String = HeroArtworkMode.STANDARD,
     /** #264: more catalogs whose titles show with [source]'s, taken in turn. Never your own lists. */
     val more: List<CollectionSource> = emptyList(),
+    /** #932: a Numbered row's numbers: [HomeWidgets.RANK_CORNER], [HomeWidgets.RANK_BESIDE] or [HomeWidgets.RANK_LABEL]. */
+    val rank: String = HomeWidgets.RANK_CORNER,
 ) {
     /** Every source, [source] first. */
     val sources: List<CollectionSource> get() = listOf(source) + more
@@ -36,6 +38,12 @@ object HomeWidgets {
     const val HERO = "hero"
     val styles = listOf(ROW to "Row", NUMBERED to "Numbered row", CAROUSEL to "Cinematic carousel", HERO to "Hero banner")
     val shapes = listOf("default" to "Follow Home", "poster" to "Poster", "wide" to "Wide")
+    /** #932: how a Numbered row shows its numbers. */
+    const val RANK_CORNER = "corner"
+    const val RANK_BESIDE = "beside"
+    const val RANK_LABEL = "label"
+    val ranks = listOf(RANK_CORNER to "On the corner", RANK_BESIDE to "Beside the card", RANK_LABEL to "With the name")
+    fun rankName(rank: String) = ranks.firstOrNull { it.first == rank }?.second ?: ranks.first().second
 
     /** A source that is one of your own lists; [CollectionSource.catalogId] says which. Needs no request. */
     const val LIST = "home-list"
@@ -113,6 +121,7 @@ object HomeWidgets {
         shape = w.shape.takeIf { s -> shapes.any { it.first == s } } ?: "default",
         limit = w.limit.coerceIn(LIMITS.first, LIMITS.last),
         art = HeroArtworkMode.normalize(w.art),
+        rank = w.rank.takeIf { r -> ranks.any { it.first == r } } ?: RANK_CORNER,
         more = if (isLocal(w.source)) emptyList() else w.more.filter { !isLocal(it) && it != w.source }.distinct().take(MAX_SOURCES - 1),
     )
     /** #264: how many sources one widget may combine. */

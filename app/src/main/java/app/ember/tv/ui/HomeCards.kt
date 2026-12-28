@@ -230,6 +230,9 @@ fun WideCard(meta: Meta, saved: Boolean, width: androidx.compose.ui.unit.Dp = Ca
         }
         // Details under the focused card only; the space is kept so rows do not jump, unless
         // Labels under tiles > Titles is off (#43).
+        // #932: a Numbered row drawn With the name: the number and the name under the card.
+        val rank = LocalCardRank.current
+        if (rank != null) RankName(rank, meta.name, 13.sp, Modifier.padding(start = 4.dp))
         if (tileLabelShown(TileLabels.MEDIA)) Text(
             if (focused) meta.resumeLabel() ?: TitleInfoLine.text(meta.type, meta.releaseInfo, null, null) else "",
             fontSize = 12.sp, lineHeight = 15.sp,

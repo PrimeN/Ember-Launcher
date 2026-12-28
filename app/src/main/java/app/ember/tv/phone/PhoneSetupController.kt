@@ -405,6 +405,8 @@ internal class PhoneSetupController(private val vm: HomeViewModel) {
                             style = fields["style"] ?: old?.style ?: app.ember.tv.data.HomeWidgets.ROW, shape = fields["shape"] ?: old?.shape ?: "default",
                             source = source, limit = fields["limit"]?.trim()?.toIntOrNull() ?: old?.limit ?: app.ember.tv.data.HomeWidgets.DEFAULT_LIMIT,
                             art = fields["art"] ?: old?.art ?: app.ember.tv.data.HeroArtworkMode.STANDARD,
+                            // #932: the number style is chosen on the TV and kept here.
+                            rank = old?.rank ?: app.ember.tv.data.HomeWidgets.RANK_CORNER,
                             // #264: catalogs added on the TV stay when the phone edits the widget; #275: unless removed here.
                             more = old?.more.orEmpty().filterIndexed { i, _ -> fields["dropMore:$i"] != "on" } + listOfNotNull(added)))
                         app.ember.tv.data.HomeWidgets.error(widget)?.let { return@onPhoneMain it }

@@ -220,14 +220,14 @@ internal fun WidgetHero(id: String, items: List<Meta>, height: Dp, isSaved: (Met
     } }
 }
 /** How one of your Home widgets draws (#161); a built-in row follows Home's card setting. */
-internal data class WidgetLook(val wide: Boolean, val numbered: Boolean) {
+internal data class WidgetLook(val wide: Boolean, val numbered: Boolean, val rank: String = app.ember.tv.data.HomeWidgets.RANK_CORNER) {
     companion object {
         /** For Row and Numbered row widgets; the carousel and hero banner draw their own panels. */
         fun of(widget: app.ember.tv.data.HomeWidget?, homeWide: Boolean, shape: String? = null): WidgetLook = when {
             // #195: a built-in row may have a shape of its own.
             widget == null -> WidgetLook(when (shape) { "poster" -> false; "wide" -> true; else -> homeWide }, numbered = false)
             else -> WidgetLook(when (widget.shape) { "poster" -> false; "wide" -> true; else -> homeWide },
-                numbered = widget.style == app.ember.tv.data.HomeWidgets.NUMBERED)
+                numbered = widget.style == app.ember.tv.data.HomeWidgets.NUMBERED, rank = widget.rank)
         }
         /** The cinematic carousel's share of Home's height (#167, #201): all of it. */
         const val CAROUSEL_HEIGHT = 1f
