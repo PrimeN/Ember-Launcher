@@ -191,6 +191,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** #431: a new install is tuned for this TV once; what was set shows in a dialog. */
     private val freshInstall = !prefs.hasSavedNav
     var tuning by mutableStateOf<app.ember.tv.player.DeviceTuning.Plan?>(null)
+    /** #941: a TV check is running. */
+    var tuningBusy by mutableStateOf(false)
 
     internal var allApps: List<AppEntry> = emptyList()
 

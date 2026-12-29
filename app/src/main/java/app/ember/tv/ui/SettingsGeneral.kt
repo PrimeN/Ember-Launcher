@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import app.ember.tv.tuneForThisTv
+
 import kotlinx.coroutines.launch
 
 import app.ember.tv.toggleBackgroundRefresh
@@ -709,6 +711,18 @@ internal fun FeaturesPage(vm: HomeViewModel) {
             Note(
                 stringResource(R.string.ui_where_to_watch_metadata_anilist_tvdb),
             )
+        }
+    }
+}
+
+/** #941: the first-start TV setup, run again by hand: memory, screen, sound, box speed and connection speed. */
+@Composable
+internal fun OptimizeForThisTvSection(vm: app.ember.tv.HomeViewModel) {
+    Section("Optimize for this TV", "Checks this box and TV again, as on first start, and sets Ember up for them. Use it after moving Ember to another TV.", id = "optimize") {
+        SettingActionRow(if (vm.tuningBusy) "Checking this TV…" else "Optimize for this TV",
+            if (vm.tuningBusy) "Testing the box and the connection. This takes about ten seconds."
+            else "Memory, screen, sound, box speed and connection speed. Sets the performance profile, buffer and frame-rate matching.") {
+            if (!vm.tuningBusy) with(vm) { tuneForThisTv(full = true) }
         }
     }
 }

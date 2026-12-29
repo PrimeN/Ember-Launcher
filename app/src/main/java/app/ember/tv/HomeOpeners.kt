@@ -279,12 +279,37 @@ internal fun HomeViewModel.warmSources(meta: Meta) {
     }
 }
 
-/** #431: sets the buffer and frame-rate matching for this box and TV, and shows what it set. */
-internal fun HomeViewModel.tuneForThisTv() {
+/**
+ * #431: sets the buffer and frame-rate matching for this box and TV, and shows what it set.
+ * #941: [full] also times this box and its connection, and sets the performance profile and the
+ * buffer from them, for running it again after moving Ember to another TV.
+ */
+internal fun HomeViewModel.tuneForThisTv(full: Boolean = false) {
+    if (tuningBusy) return
+    tuningBusy = true
     viewModelScope.launch {
-        val facts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.ember.tv.player.DeviceTuning.facts(getApplication<android.app.Application>()) }.getOrNull() } ?: return@launch
-        val plan = app.ember.tv.player.DeviceTuning.plan(facts, playerSettings.playbackConfig)
-        playerSettings.updatePlaybackConfig { it.copy(buffer = plan.config.buffer, frameRate = plan.config.frameRate) }
-        tuning = plan
+        try {
+            val context = getApplication<android.app.Application>()
+            val facts = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.ember.tv.player.DeviceTuning.facts(context) }.getOrNull() } ?: return@launch
+            var plan = app.ember.tv.player.DeviceTuning.plan(facts, playerSettings.playbackConfig)
+            if (full) {
+                val boxMs = app.ember.tv.data.TvCheck.boxMs()
+                val mbps = app.ember.tv.data.TvCheck.downloadMbps()
+                val caps = app.ember.tv.data.DevicePerformance.capabilities(context)
+                val profile = app.ember.tv.data.TvCheck.performance(boxMs, caps)
+                look.updateDevicePerformance(profile)
+                val buffer = app.ember.tv.data.TvCheck.buffer(plan.config.buffer, mbps, facts.ramMb)
+                val bufferName = mapOf("normal" to "Normal", "large" to "Large", "huge" to "Huge")[buffer]
+                val rows = plan.rows.map { r -> if (r.name == "Buffer" && buffer != plan.config.buffer) r.copy(value = "$bufferName · set for this connection") else r }
+                plan = plan.copy(config = plan.config.copy(buffer = buffer), rows = listOf(
+                    app.ember.tv.player.DeviceTuning.Row("Box speed", app.ember.tv.data.TvCheck.boxSpeed(boxMs) + " · test took $boxMs ms", set = false),
+                    app.ember.tv.player.DeviceTuning.Row("Connection", app.ember.tv.data.TvCheck.mbpsText(mbps) + if (facts.wired) " · wired" else " · Wi-Fi", set = false),
+                    app.ember.tv.player.DeviceTuning.Row("Performance", if (profile == "low") "Low · lighter artwork and effects for this box"
+                        else "Auto · " + app.ember.tv.data.DevicePerformance.label(app.ember.tv.data.DevicePerformance.profile("auto", caps.lowRam, caps.heapMb, caps.totalBytes, facts.uhd)) + " for this box"),
+                ) + rows)
+            }
+            playerSettings.updatePlaybackConfig { it.copy(buffer = plan.config.buffer, frameRate = plan.config.frameRate) }
+            tuning = plan
+        } finally { tuningBusy = false }
     }
 }

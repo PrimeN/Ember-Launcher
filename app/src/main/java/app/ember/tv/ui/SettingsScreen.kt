@@ -341,6 +341,7 @@ fun SettingsScreen(vm: HomeViewModel) {
             SettingsTab.CACHE -> CACHE_KEYS.forEach { part -> item(key=part) { CacheManagementSettings(part) } }
             SettingsTab.UPDATES -> item(key="updates") {UpdatesSection(vm)}
             SettingsTab.DEBUG -> {
+                item(key = "optimize") { OptimizeForThisTvSection(vm) } // #941
                 CACHE_KEYS.forEach { part -> item(key=part) { CacheManagementSettings(part) } }
                 item(key="debug-build") {Section(stringResource(R.string.st_build_information),id="debug-build") {
                     Text("${app.ember.tv.BuildConfig.VERSION_NAME} · ${app.ember.tv.BuildConfig.BUILD_TYPE}",color=Fg)
