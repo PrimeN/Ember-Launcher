@@ -234,6 +234,7 @@ internal fun Root(
         app.ember.tv.ui.LocalBackdropArtwork provides backdropArt,
         app.ember.tv.ui.LocalArtworkPresented provides { presentedArt = currentTab to it },
         app.ember.tv.ui.LocalSceneInteractive provides interactive,
+        app.ember.tv.ui.LocalSceneInteractiveState provides androidx.compose.runtime.rememberUpdatedState(interactive),
         app.ember.tv.ui.LocalWatchedUi provides app.ember.tv.ui.WatchedUi(vm.look.showWatchedBadges,vm.look.blurUnwatchedEpisodes,vm::isWatched,vm::isEpisodeWatched,ready=vm.watchedReady),
         app.ember.tv.ui.LocalCardFocusStyle provides vm.look.cardFocusStyle,
         app.ember.tv.ui.LocalRibbonKinds provides (if (vm.look.posterRibbons) vm.look.ribbonKinds else emptySet()),
@@ -706,6 +707,7 @@ private fun RootContent(
                 pageState.SaveableStateProvider("page:$page") {
                 androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides page,
                     app.ember.tv.ui.LocalSceneInteractive provides (interactiveHere && active),
+                    app.ember.tv.ui.LocalSceneInteractiveState provides androidx.compose.runtime.rememberUpdatedState(interactiveHere && active),
                     app.ember.tv.ui.LocalPageBackdrop provides pageBackdrop.takeIf { active }) {
                 when (page) {
                     NavTabs.HOME -> {

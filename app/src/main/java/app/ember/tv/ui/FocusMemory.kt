@@ -77,10 +77,15 @@ fun Modifier.restoreFocus(id: String, row: String? = LocalCardRow.current): Modi
     val origin = CardOrigin(LocalFocusProfile.current, LocalFocusScene.current, currentCompositeKeyHash, id, row)
     var placed by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
-    val interactive = LocalSceneInteractive.current
-    SideEffect { if (focused && interactive) FocusMemory.state.focused = origin }
+    // #947: read where it's used, so a page opening doesn't rebuild every card on it.
+    val interactive = LocalSceneInteractiveState.current
+    SideEffect { if (focused && interactive.value) FocusMemory.state.focused = origin }
+    // The page this card is on opening while it holds focus.
+    if (focused) LaunchedEffect(origin, interactive) {
+        androidx.compose.runtime.snapshotFlow { interactive.value }.collect { if (it && focused) FocusMemory.state.focused = origin }
+    }
     val canReturn by remember(origin, interactive) {
-        derivedStateOf { interactive && FocusMemory.state.returning && FocusMemory.state.matches(origin) }
+        derivedStateOf { interactive.value && FocusMemory.state.returning && FocusMemory.state.matches(origin) }
     }
     LaunchedEffect(origin, placed, canReturn) {
         if (!placed || !canReturn) return@LaunchedEffect
@@ -96,6 +101,6 @@ fun Modifier.restoreFocus(id: String, row: String? = LocalCardRow.current): Modi
     return focusRequester(requester).onPlaced { placed = true }
         .onFocusChanged {
             focused = it.isFocused
-            if (focused && interactive) FocusMemory.state.focused = origin
+            if (focused && interactive.value) FocusMemory.state.focused = origin
         }
 }

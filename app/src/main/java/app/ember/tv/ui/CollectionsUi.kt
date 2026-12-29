@@ -138,7 +138,8 @@ private fun FolderTile(f: CollectionFolder, size: Pair<Dp, Dp>, glow: Boolean, a
     // #902: a cover starts moving once focus has rested on its tile, not on every tile passed along the way.
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(focused) { settled = false; if (focused) { kotlinx.coroutines.delay(MOTION_SETTLE_MS); settled = true } }
-    val motion = CollectionMotion.allowed(animations, focused && settled, collectionMotionActive(), LocalReduceMotion.current)
+    // #947: only the tile focus rests on checks whether moving covers can play.
+    val motion = CollectionMotion.allowed(animations, focused && settled, focused && settled && collectionMotionActive(), LocalReduceMotion.current)
     Column(Modifier.width(w), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Focusable(
             onClick = onClick,

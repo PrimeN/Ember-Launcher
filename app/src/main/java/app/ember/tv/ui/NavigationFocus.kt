@@ -65,6 +65,12 @@ class NavigationFocus {
 val LocalNavigationFocus = staticCompositionLocalOf<NavigationFocus?> { null }
 val LocalFocusScene = staticCompositionLocalOf<String?> { null }
 val LocalSceneInteractive = compositionLocalOf { true }
+/**
+ * #947: the same, as a state read where it is used (in an effect, a derived value or a focus callback),
+ * so the many cards on a page don't all rebuild when the page opens or is hidden.
+ */
+internal val LocalSceneInteractiveState = compositionLocalOf<androidx.compose.runtime.State<Boolean>> { SceneAlwaysInteractive }
+private object SceneAlwaysInteractive : androidx.compose.runtime.State<Boolean> { override val value = true }
 
 /** Home shortcuts can open personal pages without requiring a permanent navigation tab. */
 internal fun resolveNavigationPage(page:String,visible:List<String>,personal:Boolean):String {

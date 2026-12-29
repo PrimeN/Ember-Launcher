@@ -151,7 +151,8 @@ fun Focusable(
     val style=LocalCardFocusStyle.current
     val motion=card && app.ember.tv.data.CardFocusStyle.animated(style,render.lowPower,reduced)
     val pulseOutline = enabled && card && outline &&
-        app.ember.tv.data.CardFocusStyle.pulse(style, render.lowPower, reduced, cardFocused, LocalSceneInteractive.current)
+        // #947: only the focused card asks whether its page is open, so opening a page doesn't rebuild every card.
+        app.ember.tv.data.CardFocusStyle.pulse(style, render.lowPower, reduced, cardFocused, cardFocused && LocalSceneInteractive.current)
     // #466: a wide row or button grows only a few dp past its edges, so lists and panels that clip
     // never cut it off; small controls and cards keep their full zoom.
     var widthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
