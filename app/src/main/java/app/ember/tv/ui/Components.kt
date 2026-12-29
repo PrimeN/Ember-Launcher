@@ -70,6 +70,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.ember.tv.data.AppEntry
