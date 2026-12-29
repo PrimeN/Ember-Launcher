@@ -61,6 +61,13 @@ internal fun GuideGrid(
     nowRequest:String?=null,onNowHandled:()->Unit={},
     jumpTime:Long?=null,onJumpHandled:()->Unit={},
 ) {
+    // #948: the guide's colours, looked up once for the whole grid instead of in every programme cell.
+    val liveColorCell = LiveColors.Cell
+    val liveColorCurrent = LiveColors.Current
+    val liveColorFocus = LiveColors.Focus
+    val liveColorOnFocus = LiveColors.OnFocus
+    val liveColorMuted = LiveColors.Muted
+    val liveColorText = LiveColors.Text
     // #697: the accent marks what's on now: its cells, the time line and the progress bars.
     val nowInk = AccentInk
     var start by rememberSaveable { mutableLongStateOf(GuideWindow.start(clock)) }
@@ -167,7 +174,7 @@ internal fun GuideGrid(
                         if(channels.isEmpty())false else {moveChannel(channelIndex[selectedKey] ?: 0);true}
                     }),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                         Text(dateLabel,
-                            color=LiveColors.Muted,fontSize=TvTokens.Type.Caption.sp,maxLines=1)
+                            color=liveColorMuted,fontSize=TvTokens.Type.Caption.sp,maxLines=1)
                         Row(Modifier.fillMaxWidth()) {
                             GuideTimeAction("Earlier programmes",Icons.AutoMirrored.Outlined.ArrowBack,Modifier.weight(1f)) {followLive=false;time=(time-2*3_600_000L).coerceAtLeast(start);reveal(time)}
                             GuideTimeAction("Jump to now",Icons.Outlined.Schedule,Modifier.weight(1f)) {followLive=true;time=clock;start=GuideWindow.start(clock);scope.launch {scroll.scrollTo(0)}}
@@ -177,7 +184,7 @@ internal fun GuideGrid(
                     Row(Modifier.weight(1f).horizontalScroll(scroll)) {
                         repeat(24) {halfHour ->Box(Modifier.width(150.dp).height(22.dp)) {
                             Text(if(halfHour==0 && start==GuideWindow.start(clock))"ON NOW" else timeOf(start+halfHour*GuideWindow.HALF_HOUR),
-                                color=LiveColors.Muted,fontSize=TvTokens.Type.Caption.sp,modifier=Modifier.align(Alignment.CenterStart))
+                                color=liveColorMuted,fontSize=TvTokens.Type.Caption.sp,modifier=Modifier.align(Alignment.CenterStart))
                         }}
                     }
                 }
@@ -216,11 +223,11 @@ internal fun GuideGrid(
                                             event.key==Key.DirectionUp && index==0 -> if(event.type==KeyEventType.KeyDown)runCatching {rulerFocus.requestFocus()}.getOrDefault(false) else true
                                             else ->false
                                         }
-                                    },container=LiveColors.Cell,focusedContainer=LiveColors.Current,radius=TvTokens.Shape.Card) {
+                                    },container=liveColorCell,focusedContainer=liveColorCurrent,radius=TvTokens.Shape.Card) {
                                 // The channel name sits in the middle of its row, like the programme beside it.
                                 Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (showLogos && channel.logo != null && rail>=110.dp) AsyncImage(channel.logo, null, modifier = Modifier.size(32.dp))
-                                    Text((channel.number?.let { "$it · " } ?: "") + (if (channel.key in favourites) "★ " else "") + channel.name, fontSize = TvTokens.Type.Caption.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,color=LiveColors.Text)
+                                    Text((channel.number?.let { "$it · " } ?: "") + (if (channel.key in favourites) "★ " else "") + channel.name, fontSize = TvTokens.Type.Caption.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,color=liveColorText)
                                 }
                             }
                             Focusable(onClick = {
@@ -261,7 +268,7 @@ internal fun GuideGrid(
                                             // #697: what's on now is filled and outlined in the accent; programmes sit further apart.
                                             val onNow = clock in slot.from until slot.to
                                             Box(Modifier.width(5.dp * ((slot.to - slot.from) / 60_000f)).fillMaxHeight().padding(end = 6.dp)
-                                                .background(if (active) LiveColors.Focus else if (onNow) nowInk.copy(alpha = .24f) else LiveColors.Cell, RoundedCornerShape(12.dp))
+                                                .background(if (active) liveColorFocus else if (onNow) nowInk.copy(alpha = .24f) else liveColorCell, RoundedCornerShape(12.dp))
                                                 .then(if (onNow && !active) Modifier.border(1.dp, nowInk.copy(alpha = .75f), RoundedCornerShape(12.dp)) else Modifier)
                                                 .pointerInput(channel.key, slot.from) { detectTapGestures(
                                                     onLongPress = { onFavourite(channel) }, onTap = {followLive=false; time = slot.from; selectedKey = channel.key; requester.requestFocus();
@@ -271,11 +278,11 @@ internal fun GuideGrid(
                                                     val done = ((clock - slot.from).toFloat() / (slot.to - slot.from).coerceAtLeast(1)).coerceIn(0f, 1f)
                                                     Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth().height(3.dp)
                                                         .background(Color.White.copy(alpha = .14f), RoundedCornerShape(2.dp))) {
-                                                        Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(if (active) LiveColors.OnFocus else nowInk, RoundedCornerShape(2.dp)))
+                                                        Box(Modifier.fillMaxWidth(done).fillMaxHeight().background(if (active) liveColorOnFocus else nowInk, RoundedCornerShape(2.dp)))
                                                     }
                                                 }
                                                 Text(slot.programme?.title ?: "No programme information", fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                                    color = if (active) LiveColors.OnFocus else if (slot.programme == null) LiveColors.Text.copy(alpha = .5f) else LiveColors.Text,
+                                                    color = if (active) liveColorOnFocus else if (slot.programme == null) liveColorText.copy(alpha = .5f) else liveColorText,
                                                     modifier = Modifier.align(Alignment.CenterStart).padding(horizontal = 8.dp))
                                             }
                                             cursor = slot.to
