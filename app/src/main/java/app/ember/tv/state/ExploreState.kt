@@ -59,6 +59,8 @@ class ExploreState(
     fun open() {
         if (!ensureOwner()) return
         if (session == null || sessionRegion != region()) apply(query)
+        // A search paused part-way (Discover left, or kept ready out of sight) carries on where it stopped.
+        else if (!complete && !loading && error == null) more()
     }
     fun apply(value: ExploreQuery) {
         if (!ensureOwner()) return

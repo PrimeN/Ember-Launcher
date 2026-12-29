@@ -30,6 +30,24 @@ class ExploreTest {
         } finally { scope.cancel() }
     }
 
+    /** #942: Explore paused part-way (Discover left) carries on when it opens again, without Refresh. */
+    @Test fun aPausedSearchCarriesOnWhenExploreOpensAgain() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val source = Source().apply { generated = true }
+        val hold = CompletableDeferred<Unit>()
+        source.gate = { hold.await() }
+        val state = ExploreState(scope, source, memoryPrefs(), { "one" }, { true }, { "CA" })
+        try {
+            state.open()
+            assertTrue(state.loading)
+            state.pause()
+            assertFalse(state.loading)
+            source.gate = null
+            state.open()
+            assertTrue(state.results.isNotEmpty())
+        } finally { scope.cancel() }
+    }
+
     private val today = LocalDate.of(2026, 10, 25)
     private fun title(id: Long, kind: ExploreKind = ExploreKind.MOVIE, rating: Double = 8.0,
         genres: Set<Int> = setOf(35), date: String? = "2020-01-01", votes: Int = 1000, adult: Boolean = false) =
