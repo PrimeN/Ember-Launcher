@@ -491,14 +491,6 @@ internal fun ModernHome(
             }
             // Catalog rows come through homeBlocks (Settings > Home layout > Your catalogs), so they are not listed again here.
             item(key = "status") { HomeRecovery(vm) }
-            item(key = "end") {
-                Text(
-                    stringResource(R.string.ui_no_sponsored_rows_everything_here_comes),
-                    color = Mute,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
         }
         panelTransition.AnimatedVisibility(visible = { it },
             enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(panelDuration)),
