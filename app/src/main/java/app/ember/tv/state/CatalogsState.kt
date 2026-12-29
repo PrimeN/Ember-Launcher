@@ -140,6 +140,8 @@ class CatalogsState(
     var allCatalogs by mutableStateOf<List<CatalogDef>>(emptyList())
     var catalogHome by mutableStateOf(prefs.catalogHome)
     var catalogDiscoverOff by mutableStateOf(prefs.catalogDiscoverOff)
+    /** #940: catalogs switched off for Search. */
+    var catalogSearchOff by mutableStateOf(prefs.catalogSearchOff)
     /** Catalogs on Home unless switched off: the first six usable ones of each addon, as before. */
     private var defaultHomeKeys: Set<String> = emptySet()
     /** First page of each Home catalog, so reordering or switching rows needs no new requests. */
@@ -177,6 +179,13 @@ class CatalogsState(
         return profileAllows(c) && (catalogHome[c.key] ?: (c.key in defaultHomeKeys && !prefs.catalogHomeDefaultsOff))
     }
     fun isInDiscover(c: CatalogDef): Boolean = c.browsable && profileAllows(c) && c.key !in catalogDiscoverOff
+    /** #940: whether Search asks this catalog; only catalogs that answer searches can be. */
+    fun isInSearch(c: CatalogDef): Boolean = c.searchable && profileAllows(c) && c.key !in catalogSearchOff
+    fun toggleCatalogSearch(c: CatalogDef) {
+        if (!c.searchable) return
+        catalogSearchOff = if (c.key in catalogSearchOff) catalogSearchOff - c.key else catalogSearchOff + c.key
+        prefs.catalogSearchOff = catalogSearchOff
+    }
 
     /** Saved order first; catalogs never moved keep their addon order after them. */
     fun ordered(defs: List<CatalogDef>): List<CatalogDef> {
@@ -334,6 +343,8 @@ class CatalogsState(
         prefs.catalogLive = catalogLive
         catalogDiscoverOff = emptySet()
         prefs.catalogDiscoverOff = catalogDiscoverOff
+        catalogSearchOff = emptySet()
+        prefs.catalogSearchOff = catalogSearchOff
         discover().reset()
         refreshRows(refetch = false)
     }

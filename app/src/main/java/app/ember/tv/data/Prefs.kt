@@ -252,6 +252,11 @@ class Prefs(context: Context) {
         get() = sp.read(PreferenceKeys.CATALOG_DISCOVER_OFF)
         set(v) = sp.edit { putStringSet(PreferenceKeys.CATALOG_DISCOVER_OFF.name, v) }
 
+    /** #940: catalogs Search leaves out. */
+    var catalogSearchOff: Set<String>
+        get() = sp.read(PreferenceKeys.CATALOG_SEARCH_OFF)
+        set(v) = sp.edit { putStringSet(PreferenceKeys.CATALOG_SEARCH_OFF.name, v) }
+
     // ---- ratings on title screens (Settings > Ratings) ----
     var ratingsOn: Boolean
         get() = sp.read(PreferenceKeys.RATINGS_ON)

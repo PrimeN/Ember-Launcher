@@ -376,7 +376,7 @@ private fun CatalogGroupHeader(vm: HomeViewModel, g: CatalogBrowse.Group, open: 
 private fun CatalogCard(vm: HomeViewModel, i: Int, c: CatalogDef, lastIndex: Int) {
     var menu by remember(c.key) { mutableStateOf(false) }
     var renaming by remember(c.key) { mutableStateOf(false) }
-    val home = vm.catalogOnHome(c); val live = vm.isOnLive(c); val discover = vm.catalogInDiscover(c)
+    val home = vm.catalogOnHome(c); val live = vm.isOnLive(c); val discover = vm.catalogInDiscover(c); val search = vm.isInSearch(c)
     val homeName = stringResource(R.string.ui_home_b9499); val liveName = stringResource(R.string.ui_live_tv_2386e)
     val discoverName = stringResource(R.string.ui_discover); val renameName = stringResource(R.string.ui_rename)
     Focusable(onClick = { menu = true }, modifier = Modifier.fillMaxWidth().padding(start = 16.dp).testTag("catalog_card"),
@@ -395,6 +395,7 @@ private fun CatalogCard(vm: HomeViewModel, i: Int, c: CatalogDef, lastIndex: Int
                 CatalogPlace(homeName, home, !vm.catalogCanHome(c), ink)
                 CatalogPlace(liveName, live, !c.homeable, ink)
                 CatalogPlace(discoverName, discover, !vm.catalogCanDiscover(c), ink)
+                CatalogPlace("Search", search, !c.searchable, ink)
             }
             androidx.tv.material3.Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = ink.copy(alpha = .7f), modifier = Modifier.size(20.dp))
         }
@@ -406,6 +407,7 @@ private fun CatalogCard(vm: HomeViewModel, i: Int, c: CatalogDef, lastIndex: Int
         place(homeName, home, vm.catalogCanHome(c), "Home") { vm.toggleCatalogHomePlace(c) }
         place(liveName, live, c.homeable, "Live TV") { vm.toggleCatalogLive(c) }
         place(discoverName, discover, vm.catalogCanDiscover(c), "Discover") { vm.toggleCatalogDiscoverPlace(c) }
+        place("Search", search, c.searchable, "Search") { vm.toggleCatalogSearch(c) }
         add(MenuOption(renameName, icon = Icons.Outlined.Edit) { renaming = true })
         moveOptions(i, lastIndex).forEach { (label, step) -> add(MenuOption(label, icon = Icons.Outlined.OpenWith) { vm.moveCatalog(c, step) }) }
     }) { menu = false }
@@ -610,6 +612,7 @@ internal fun TemplateSection(
 // ---------------------------------------------------------------- Where to watch
 /** Why a catalog can't be switched on for [place] (#102). */
 internal fun catalogLockReason(c: app.ember.tv.data.CatalogDef, place: String): String = when {
+    place == "Search" -> "${c.label} doesn't answer searches, so Search can't use it."
     c.isCollection -> "${c.label} is a collection of folders, so it shows on Home and in Discover as a collection, not as a $place row."
     c.searchOnly -> "${c.label} only answers searches, so it can't be on $place. Search uses it."
     place == "Discover" -> "${c.label} needs a choice Ember can't make for it, so it can't be in Discover."

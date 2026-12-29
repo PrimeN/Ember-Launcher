@@ -220,6 +220,7 @@ internal fun ContentOrganizer(vm: HomeViewModel, close: () -> Unit) {
                             SwitchChip("Home", vm.catalogOnHome(c), locked = !vm.catalogCanHome(c)) { if (vm.catalogCanHome(c)) vm.toggleCatalogHomePlace(c) else vm.showNotice(catalogLockReason(c, "Home")) }
                             SwitchChip("Discover", vm.catalogInDiscover(c), locked = !vm.catalogCanDiscover(c)) { if (vm.catalogCanDiscover(c)) vm.toggleCatalogDiscoverPlace(c) else vm.showNotice(catalogLockReason(c, "Discover")) }
                             SwitchChip("Live", vm.isOnLive(c), locked = !c.homeable) { if (c.homeable) vm.toggleCatalogLive(c) else vm.showNotice(catalogLockReason(c, "Live TV")) }
+                            SwitchChip("Search", vm.isInSearch(c), locked = !c.searchable) { if (c.searchable) vm.toggleCatalogSearch(c) else vm.showNotice(catalogLockReason(c, "Search")) }
                             MoveButton(c.label, vm.allCatalogs.indexOfFirst { it.key == c.key }, vm.allCatalogs.lastIndex) { step -> vm.moveCatalog(c, step) }
                             Chip("Add to collection") { if (c.extras.isEmpty()) collect = CollectionDrafts.catalog(c) else filters = c }
                         }

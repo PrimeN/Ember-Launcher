@@ -601,6 +601,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleCatalogHomePlace(c: CatalogDef) = if (c.isCollection) toggleCollectionCatalogHome(c) else toggleCatalogHome(c)
     fun toggleCatalogDiscoverPlace(c: CatalogDef) = if (c.isCollection) toggleCollectionCatalogDiscover(c) else toggleCatalogDiscover(c)
     fun toggleCatalogLive(c: CatalogDef) = catalogs.toggleCatalogLive(c)
+    /** #940 */
+    fun isInSearch(c: CatalogDef) = catalogs.isInSearch(c)
+    fun toggleCatalogSearch(c: CatalogDef) = catalogs.toggleCatalogSearch(c)
     fun toggleCatalogHome(c: CatalogDef) = catalogs.toggleCatalogHome(c)
     fun toggleCatalogDiscover(c: CatalogDef) = catalogs.toggleCatalogDiscover(c)
     fun moveCatalog(c: CatalogDef, delta: Int, toTop: Boolean = false) = catalogs.moveCatalog(c, delta, toTop)
@@ -721,21 +724,21 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, client,
         apps = { if (look.uiStyle == "light") appAccess.page(false) else visibleApps },
         saved = { if (personalOn) combinedWatchlist else emptyList() },
-        searchable = { loadAddonInfos().flatMap { client.catalogsOf(it) }.filter { it.searchable && profileAllows(it) } },
+        searchable = { loadAddonInfos().flatMap { client.catalogsOf(it) }.filter { catalogs.isInSearch(it) } },
     ).apply {
         filterItems=::filterKidsItems
         providers = { activeAddons.mapIndexedNotNull { index, url ->
             val cached = client.cachedManifest(url)
-            if (cached != null && client.catalogsOf(cached).none { it.searchable && profileAllows(it) }) return@mapIndexedNotNull null
+            if (cached != null && client.catalogsOf(cached).none { catalogs.isInSearch(it) }) return@mapIndexedNotNull null
             SearchProvider("manifest:$url", cached?.name ?: "Addon ${index + 1}") {
                 val info = kotlinx.coroutines.withTimeout(addonTimeout * 1000L) { client.manifest(url) }
-                client.catalogsOf(info).filter { it.searchable && profileAllows(it) }
+                client.catalogsOf(info).filter { catalogs.isInSearch(it) }
             }
         } + if (look.uiStyle == "light" && !profiles.profile.kids &&
                 activeAddons.none { it.trimEnd('/').removeSuffix("/manifest.json") == "https://v3-cinemeta.strem.io" }) {
             listOf(SearchProvider("light:titles", "Movies and shows") {
                 val info = kotlinx.coroutines.withTimeout(10_000) { client.manifest("https://v3-cinemeta.strem.io/manifest.json") }
-                client.catalogsOf(info).filter { it.searchable && profileAllows(it) }
+                client.catalogsOf(info).filter { catalogs.isInSearch(it) }
             })
         } else emptyList() }
     }
