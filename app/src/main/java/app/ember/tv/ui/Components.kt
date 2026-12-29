@@ -490,9 +490,18 @@ fun TitleRow(items: List<Meta>, isSaved: (Meta) -> Boolean, onSeeAll: (() -> Uni
 /** The last card of a row: opens the whole catalog in Discover. */
 @Composable
 fun SeeAllCard(width: androidx.compose.ui.unit.Dp, height: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    Focusable(onClick = onClick, modifier = Modifier.width(width).height(height), container = PanelHi) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.tx_see_all), fontSize = if (width < 120.dp) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = Fg)
+    // #950: a tile in the theme's colour with a round arrow, so it reads as part of the row.
+    val accent = MaterialTheme.colorScheme.primary
+    val tile = androidx.compose.ui.graphics.lerp(PanelHi, accent, .38f)
+    val small = width < 120.dp
+    Focusable(onClick = onClick, modifier = Modifier.width(width).height(height), container = tile) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp, Alignment.CenterVertically)) {
+            Box(Modifier.size(if (small) 36.dp else 46.dp).background(accent, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                androidx.tv.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowForward, null,
+                    Modifier.size(if (small) 20.dp else 24.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            }
+            Text(stringResource(R.string.tx_see_all).trimEnd('›', ' '), fontSize = if (small) 13.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = Fg)
         }
     }
 }
