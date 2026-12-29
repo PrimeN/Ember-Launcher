@@ -268,8 +268,9 @@ internal fun CollectionFolderEditor(vm: HomeViewModel, initial: CollectionFolder
                 else -> {
                     EditorHeading("Artwork", "Optional pictures and video links for the tile and the open folder.")
                     // #949: the folder's tile made from its top titles, instead of a cover picture.
-                    EditorSwitch("Artwork from top titles", "The tile shows this folder's top three posters instead of the cover picture.", draft.titleArt == true, Modifier.focusRequester(stepFocus)) { draft = draft.copy(titleArt = if (draft.titleArt == true) null else true) }
-                    TvTextField(draft.coverImageUrl.orEmpty(), { draft = draft.copy(coverImageUrl = it.ifBlank { null }) }, Modifier.fillMaxWidth(), placeholder = "Cover picture link")
+                    EditorSwitch("Artwork from top titles", "The tile shows this folder's top three posters in place of a cover picture.", draft.titleArt == true, Modifier.focusRequester(stepFocus)) { draft = draft.copy(titleArt = if (draft.titleArt == true) null else true) }
+                    // It replaces the cover picture, so the link is put away while it's on (and kept for when it's off).
+                    if (draft.titleArt != true) TvTextField(draft.coverImageUrl.orEmpty(), { draft = draft.copy(coverImageUrl = it.ifBlank { null }) }, Modifier.fillMaxWidth(), placeholder = "Cover picture link")
                     TvTextField(draft.focusGifUrl.orEmpty(), { draft = draft.copy(focusGifUrl = it.ifBlank { null }) }, Modifier.fillMaxWidth(), placeholder = "Video or GIF while focused")
                     EditorSwitch("Animate cover when focused", null, draft.focusGifEnabled != false) { draft = draft.copy(focusGifEnabled = draft.focusGifEnabled == false) }
                     TvTextField(draft.heroBackdropUrl.orEmpty(), { draft = draft.copy(heroBackdropUrl = it.ifBlank { null }) }, Modifier.fillMaxWidth(), placeholder = "Backdrop of the open folder")
