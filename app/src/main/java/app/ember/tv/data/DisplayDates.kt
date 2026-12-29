@@ -40,9 +40,13 @@ object DisplayDates {
     fun time(ms: Long): String = synchronized(lock) {
         val now = android.os.SystemClock.elapsedRealtime()
         val format = cachedTime?.takeIf { now - cachedAt < 60_000L && cachedLocale == locale }
-            ?: timeFormat().also { cachedTime = it; cachedAt = now; cachedLocale = locale }
-        format.format(Date(ms))
+            ?: timeFormat().also { cachedTime = it; cachedAt = now; cachedLocale = locale; times.clear() }
+        // #943: a guide asks for the same few times for every channel; each minute is written once.
+        val minute = Math.floorDiv(ms, 60_000L)
+        if (ms % 60_000L == 0L) times[minute]?.let { return@synchronized it }
+        format.format(Date(ms)).also { if (ms % 60_000L == 0L) { if (times.size > 512) times.clear(); times[minute] = it } }
     }
+    private val times = HashMap<Long, String>()
 
     /** "Mon 16 Nov" (or the language's order). */
     fun dayMonth(ms: Long): String = pattern("EEEdMMM").format(Date(ms))

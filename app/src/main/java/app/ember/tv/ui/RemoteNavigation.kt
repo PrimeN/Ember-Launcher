@@ -10,7 +10,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
 
 /**
  * #931: Back works in steps. The focused row first returns to its start, then the page to its top,
@@ -72,12 +72,12 @@ internal object EdgeNudge {
 }
 
 /** #931: moves the focused item by the current edge nudge; unfocused items don't follow it. */
-internal fun Modifier.edgeNudge(focused: () -> Boolean): Modifier = graphicsLayer {
-    if (focused()) {
-        translationX = EdgeNudge.x.floatValue * density
-        translationY = EdgeNudge.y.floatValue * density
-    }
-}
+internal fun Modifier.edgeNudge(focused: () -> Boolean): Modifier = this.then(Modifier.offset {
+    // #943: moved where it is placed, with no drawing layer of its own; only the focused item reads the
+    // nudge, so it doesn't touch the others while it plays.
+    if (!focused()) androidx.compose.ui.unit.IntOffset.Zero
+    else androidx.compose.ui.unit.IntOffset((EdgeNudge.x.floatValue * density).toInt(), (EdgeNudge.y.floatValue * density).toInt())
+})
 
 /** #931: whether the arrow being handled now is a held repeat; set for every arrow press. */
 internal object HeldArrow {
