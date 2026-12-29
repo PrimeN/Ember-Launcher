@@ -14,7 +14,7 @@ import app.ember.tv.data.launchInstalledApp
 import app.ember.tv.ui.guardOpeningPress
 import app.ember.tv.ui.sceneEnter
 import app.ember.tv.ui.pageEnter
-import app.ember.tv.ui.parkedPage
+import app.ember.tv.ui.keptPage
 import app.ember.tv.ui.pageFocusFence
 import app.ember.tv.ui.MediaDialog
 import app.ember.tv.ui.TvTokens
@@ -698,9 +698,11 @@ private fun RootContent(
                     app.ember.tv.ui.LocalRenderOptions.current.keptPages
                 while (recentPages.size > keptPages) recentPages.removeLast()
                 val interactiveHere = app.ember.tv.ui.LocalSceneInteractive.current
+                // #945: a kept page whose tab focus rests on is drawn, unseen, before it opens.
+                val warm = navigation.focusedTab?.takeIf { it != current && it in recentPages && !light }
                 recentPages.toList().forEach { page -> key(page) {
                 val active = page == current
-                Box((if (active) Modifier.fillMaxSize() else Modifier.parkedPage()).pageFocusFence(active) { navigation.content(current).requestFocus() }) { // #931
+                Box(Modifier.keptPage(active, warm = page == warm).pageFocusFence(active) { navigation.content(current).requestFocus() }) { // #931
                 pageState.SaveableStateProvider("page:$page") {
                 androidx.compose.runtime.CompositionLocalProvider(app.ember.tv.ui.LocalFocusScene provides page,
                     app.ember.tv.ui.LocalSceneInteractive provides (interactiveHere && active),

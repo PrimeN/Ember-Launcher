@@ -125,6 +125,26 @@ internal fun Modifier.pageFocusFence(active: Boolean, focusShown: () -> Unit): M
         .onFocusChanged { holds = it.hasFocus }.focusGroup())
 }
 
+/**
+ * #945: one of the pages kept ready (#891), in its own drawing layer whether it shows or not, so the
+ * layer and what it has drawn are kept from one visit to the next. Hidden pages are not placed, so
+ * nothing on them can be focused or drawn. While focus rests on a hidden page's tab ([warm]), the page
+ * is placed and drawn fully transparent, so its drawing is ready by the time it opens and opening it
+ * only makes it opaque, as the system launcher's pager makes the next page visible before it slides in.
+ */
+@Composable
+internal fun Modifier.keptPage(active: Boolean, warm: Boolean): Modifier {
+    val shown by rememberUpdatedState(active)
+    val placed by rememberUpdatedState(active || warm)
+    return this.then(Modifier.layout { measurable, constraints ->
+        val full = if (constraints.hasBoundedWidth && constraints.hasBoundedHeight)
+            constraints.copy(minWidth = constraints.maxWidth, minHeight = constraints.maxHeight) else constraints
+        val p = measurable.measure(full)
+        if (!placed) layout(0, 0) {}
+        else layout(p.width, p.height) { p.placeWithLayer(0, 0) { alpha = if (shown) 1f else 0f } }
+    })
+}
+
 internal fun Modifier.parkedPage(): Modifier = this.then(Modifier.layout { measurable, constraints ->
     measurable.measure(constraints)
     layout(0, 0) {}
