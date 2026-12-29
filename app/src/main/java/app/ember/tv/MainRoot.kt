@@ -223,6 +223,7 @@ internal fun Root(
         app.ember.tv.ui.LocalTitleActions provides { titleActions = it },
         app.ember.tv.ui.LocalReduceMotion provides reduced,
         app.ember.tv.ui.LocalRenderOptions provides renderOptions,
+        app.ember.tv.ui.LocalFolderArt provides vm.collections,
         // #919: Widen on focus and trailers in cards.
         app.ember.tv.ui.LocalCardTrailerSettings provides app.ember.tv.ui.CardExpandSettings(vm.look.posterExpand, vm.look.posterExpandSeconds, vm.look.cardTrailers, vm.look.cardTrailerSound),
         app.ember.tv.ui.LocalTileLabelsOff provides vm.look.tileLabelsOff,

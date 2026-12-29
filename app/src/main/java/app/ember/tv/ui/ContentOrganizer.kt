@@ -60,6 +60,8 @@ internal fun CollectionManager(vm: HomeViewModel) {
     // #239: like Home widgets: a toolbar, a count, then one card per collection in the page itself (no inner scroll).
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingToggle("Animated collections", "Muted video and GIF previews when focused. Off keeps static covers.", cs.heroPreviews) { cs.enableHeroPreviews(!cs.heroPreviews) }
+        // #938
+        SettingToggle("Artwork from top titles", "Folder tiles show their top three posters instead of their own pictures. Off, folders without a picture still get them.", cs.titleArt) { cs.enableTitleArt(!cs.titleArt) }
         ButtonRow {
             Chip("Create collection", modifier = Modifier.focusRequester(createFocus)) { original = null; editing = true }
             Chip("Import") { importing = true }

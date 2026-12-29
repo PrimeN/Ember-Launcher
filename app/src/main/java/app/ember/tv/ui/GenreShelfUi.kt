@@ -77,6 +77,20 @@ private fun GenreFanArt(items: List<Meta>, width: Dp, height: Dp) {
     }
 }
 
+/** #938: up to three posters fanned out, the first in front; collection folders made from their titles use it too. */
+@Composable
+internal fun PosterFan(posters: List<String>, width: Dp, height: Dp, description: String? = null) {
+    val ph = minOf(height * .82f, width * .48f * 1.5f); val pw = ph / 1.5f
+    Box(Modifier.fillMaxSize().background(PanelHi)) {
+        listOf(Triple(1, -9f, -pw * .42f), Triple(2, 9f, pw * .42f), Triple(0, 0f, 0.dp)).forEach { (i, angle, dx) ->
+            posters.getOrNull(i)?.let { url ->
+                ArtworkImage(url, if (i == 0) description else null, Modifier.align(Alignment.Center).offset(x = dx, y = if (i == 0) 0.dp else 6.dp)
+                    .rotate(angle).width(pw).height(ph).clip(RoundedCornerShape(6.dp)).background(Panel))
+            }
+        }
+    }
+}
+
 /** C: the genre's icon over a blurred backdrop from its top title; its colour alone when there is none. */
 @Composable
 private fun GenreIconArt(tile: GenreShelf.Tile, width: Dp) {

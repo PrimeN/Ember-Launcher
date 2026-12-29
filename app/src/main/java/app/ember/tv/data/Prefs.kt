@@ -215,6 +215,15 @@ class Prefs(context: Context) {
         get() = sp.read(PreferenceKeys.COLLECTION_HERO_PREVIEWS)
         set(value) = sp.edit { putBoolean(PreferenceKeys.COLLECTION_HERO_PREVIEWS.name, value) }
 
+    /** #938 */
+    var collectionTitleArt: Boolean
+        get() = sp.read(PreferenceKeys.COLLECTION_TITLE_ART)
+        set(value) = sp.edit { putBoolean(PreferenceKeys.COLLECTION_TITLE_ART.name, value) }
+    /** #938: "collection/folder" to up to three poster addresses. */
+    var collectionFolderPosters: Map<String, List<String>>
+        get() = runCatching { json.decodeFromString<Map<String, List<String>>>(sp.read(PreferenceKeys.COLLECTION_FOLDER_POSTERS)!!) }.getOrDefault(emptyMap())
+        set(value) = sp.edit { putString(PreferenceKeys.COLLECTION_FOLDER_POSTERS.name, json.encodeToString(value)) }
+
     var collectionAutoPage: Boolean
         get() = sp.read(PreferenceKeys.COLLECTION_AUTO_PAGE)
         set(value) = sp.edit { putBoolean(PreferenceKeys.COLLECTION_AUTO_PAGE.name, value) }

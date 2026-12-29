@@ -73,6 +73,30 @@ class CollectionsState(
     var revision by androidx.compose.runtime.mutableLongStateOf(0L); private set
     var heroPreviews by mutableStateOf(prefs.collectionHeroPreviews); private set
     fun enableHeroPreviews(value: Boolean) { heroPreviews = value; prefs.collectionHeroPreviews = value }
+
+    // ---- #938: folder artwork made from the folder's top titles ----
+    /** Made artwork on every folder; off, it is only used where a folder has no picture of its own. */
+    var titleArt by mutableStateOf(prefs.collectionTitleArt); private set
+    fun enableTitleArt(value: Boolean) { titleArt = value; prefs.collectionTitleArt = value }
+    private val folderPosters = androidx.compose.runtime.mutableStateMapOf<String, List<String>>().apply { putAll(prefs.collectionFolderPosters) }
+    private val postersAsked = mutableSetOf<String>()
+    /** A folder's top three posters, once known (kept between runs, so they show offline). */
+    fun posters(collectionId: String, f: CollectionFolder): List<String>? = folderPosters["$collectionId/${f.id}"]
+    /** Loads a folder's top posters from its first source, once per run; kept ones show meanwhile. */
+    fun askPosters(collectionId: String, f: CollectionFolder) {
+        val key = "$collectionId/${f.id}"
+        if (!postersAsked.add(key)) return
+        val source = f.allSources.firstOrNull(sourceAllowed) ?: return
+        scope.launch {
+            val urls = runCatching { firstPage(source).getOrNull()?.items.orEmpty().mapNotNull { it.poster?.takeIf(String::isNotBlank) }.distinct().take(3) }
+                .getOrDefault(emptyList())
+            if (urls.isEmpty()) { if (key !in folderPosters) postersAsked.remove(key); return@launch }
+            if (folderPosters[key] != urls) {
+                folderPosters[key] = urls
+                prefs.collectionFolderPosters = folderPosters.toMap().entries.toList().takeLast(400).associate { it.key to it.value }
+            }
+        }
+    }
     var autoPage by mutableStateOf(prefs.collectionAutoPage); private set
     fun updateAutoPage(value: Boolean) { autoPage = value; prefs.collectionAutoPage = value }
     private data class Cached(val page: CollectionPage, val at: Long)

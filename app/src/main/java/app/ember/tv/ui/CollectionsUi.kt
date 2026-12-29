@@ -68,6 +68,9 @@ import androidx.compose.material.icons.outlined.BookmarkBorder as BookmarkBorder
 import androidx.compose.material.icons.outlined.History as HistoryIconImport
 import androidx.compose.material.icons.outlined.PlayCircleOutline as PlayCircleIconImport
 
+/** #938: where folder tiles get artwork made from their top titles; null draws folders' own artwork only. */
+internal val LocalFolderArt = androidx.compose.runtime.staticCompositionLocalOf<app.ember.tv.state.CollectionsState?> { null }
+
 /** A Collection on Home: its title, then a row of folder tiles. */
 @Composable
 fun CollectionRow(c: MediaCollection, animations: Boolean = false, onMove: ((CollectionFolder, Int) -> Unit)? = null,
@@ -150,7 +153,13 @@ private fun FolderTile(f: CollectionFolder, size: Pair<Dp, Dp>, glow: Boolean, a
                 val animated = f.focusGifUrl?.takeIf { motion && f.focusGifEnabled != false && it.isNotBlank() }
                 val cover = f.coverImageUrl?.takeIf { it.isNotBlank() }
                 var coverFailed by remember(cover, animations) { mutableStateOf(false) }
+                // #938: made from the folder's top titles when chosen, or when it has no picture that shows.
+                val art = LocalFolderArt.current
+                val wantMade = art != null && (art.titleArt || coverFailed || cover == null && f.coverEmoji.isNullOrBlank())
+                if (wantMade) LaunchedEffect(owner, f.id) { art?.askPosters(owner, f) }
+                val made = if (wantMade) art?.posters(owner, f) else null
                 when {
+                    made != null -> PosterFan(made, w, h, f.title)
                     cover != null && !coverFailed && CollectionMotion.knownKind(cover) != CollectionMediaKind.VIDEO ->
                         CollectionImage(cover, f.title, Modifier.fillMaxSize(), animate = motion && f.focusGifEnabled != false && animated == null, onError = { coverFailed = true }, onDrawable = { focusBackground.loaded(it, cover) }, tile = true)
                     !f.coverEmoji.isNullOrBlank() -> Text(f.coverEmoji, fontSize = 48.sp)
