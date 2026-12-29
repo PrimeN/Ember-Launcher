@@ -156,7 +156,7 @@ private fun FolderTile(f: CollectionFolder, size: Pair<Dp, Dp>, glow: Boolean, a
                 var coverFailed by remember(cover, animations) { mutableStateOf(false) }
                 // #938: made from the folder's top titles when chosen, or when it has no picture that shows.
                 val art = LocalFolderArt.current
-                val wantMade = art != null && (art.titleArt || coverFailed || cover == null && f.coverEmoji.isNullOrBlank())
+                val wantMade = art != null && (art.titleArt || f.titleArt == true || coverFailed || cover == null && f.coverEmoji.isNullOrBlank())
                 if (wantMade) LaunchedEffect(owner, f.id) { art?.askPosters(owner, f) }
                 val made = if (wantMade) art?.posters(owner, f) else null
                 when {

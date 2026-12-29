@@ -47,6 +47,8 @@ data class CollectionFolder(
     /** Focused video/GIF cover; respects [focusGifEnabled] and the global Animated collections choice. */
     val focusGifUrl: String? = null,
     val focusGifEnabled: Boolean? = null,
+    /** #949: the tile shows the folder's top three posters instead of its cover; null or false keeps the cover. */
+    val titleArt: Boolean? = null,
     val coverEmoji: String? = null,
     /** "POSTER", "LANDSCAPE" or "SQUARE" (also "poster", "wide", "square"). */
     val tileShape: String = "SQUARE",
