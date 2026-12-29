@@ -276,7 +276,7 @@ class FocusArtworkUiTest {
             }
         }
 
-        val seeAll = compose.onNodeWithText(context.getString(R.string.tx_see_all))
+        val seeAll = compose.onNodeWithText(context.getString(R.string.tx_see_all).trimEnd('›', ' '))
         val landscape = compose.onNodeWithContentDescription("Landscape card 1", substring = true)
         seeAll.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
         seeAll.performKeyInput { pressKey(Key.DirectionDown) }
