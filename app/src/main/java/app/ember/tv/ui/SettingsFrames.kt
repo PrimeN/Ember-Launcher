@@ -1,4 +1,6 @@
 package app.ember.tv.ui
+
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.outlined.FilterAlt
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.outlined.Settings as IcSettings
@@ -242,7 +244,7 @@ private fun SettingsCategoryButton(category:SettingsCategory,selected:Boolean,re
     content:androidx.compose.ui.focus.FocusRequester,onFocus:()->Unit,onClick:()->Unit) {
     var focused by remember {mutableStateOf(false)}
     val rtl=androidx.compose.ui.platform.LocalLayoutDirection.current==androidx.compose.ui.unit.LayoutDirection.Rtl
-    Focusable(onClick=onClick,modifier=Modifier.fillMaxWidth()
+    Focusable(onClick=onClick,modifier=Modifier.fillMaxWidth().graphicsLayer() // #946
         .let {m->requester?.let {m.focusRequester(it)} ?: m}
         .then(Modifier.focusProperties {if(rtl)left=content else right=content})
         .semantics {this.selected=selected}
@@ -268,7 +270,8 @@ private fun SettingsTopicRow(topic:SettingsTab,modifier:Modifier=Modifier,onClic
     val title=topic.title(); val summary=topic.summary()
     val mute=Mute; val onPill=OnPillColor.copy(alpha=.75f)
     val summaryStyle=remember {androidx.compose.ui.text.TextStyle(fontFamily = EmberFont, fontSize=TvTokens.Type.Caption.sp)}
-    Focusable(onClick=onClick,modifier=modifier.fillMaxWidth().onFocusChanged {focused.value=it.isFocused},radius=TvTokens.Shape.Large,
+    // #946: each row keeps its own drawing, so moving focus redraws only the two rows that change.
+    Focusable(onClick=onClick,modifier=modifier.fillMaxWidth().graphicsLayer().onFocusChanged {focused.value=it.isFocused},radius=TvTokens.Shape.Large,
         container=Wash,focusedContainer=PillColor,focusedContent=OnPillColor,outline=false,focusedScale=TvTokens.Focus.None) {
         Row(Modifier.fillMaxWidth().heightIn(min=66.dp).padding(horizontal=16.dp,vertical=12.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
