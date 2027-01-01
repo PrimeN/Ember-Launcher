@@ -38,6 +38,7 @@ import app.ember.tv.home.HomeButtonService
 import app.ember.tv.system.AdBlockDns
 import app.ember.tv.system.Lighter
 import app.ember.tv.toggleFeature
+import app.ember.tv.data.Features
 import app.ember.tv.system.AdbPairPage
 import app.ember.tv.system.SystemAccess
 import kotlinx.coroutines.Dispatchers
@@ -186,7 +187,7 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
     ) {
         act {
             val done = Lighter.undoAll(app)
-            if (vm != null && vm.featureOn(app.ember.tv.data.Features.AD_BLOCK) && AdBlockDns.current(app) == AdBlockDns.State.ON) vm.toggleFeature(app.ember.tv.data.Features.AD_BLOCK)
+            if (vm != null && vm.featureOn(Features.AD_BLOCK) && AdBlockDns.current(app) == AdBlockDns.State.ON) vm.toggleFeature(Features.AD_BLOCK)
             done
         }
     }

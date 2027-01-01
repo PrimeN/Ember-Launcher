@@ -45,7 +45,7 @@ object TvHealth {
         val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
             ?: return "Unknown"
         val mode = display.mode
-        val hdr = display.hdrCapabilities?.supportedHdrTypes.orEmpty().mapNotNull {
+        val hdr = (display.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)).toList().mapNotNull {
             when (it) {
                 android.view.Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION -> "Dolby Vision"
                 android.view.Display.HdrCapabilities.HDR_TYPE_HDR10 -> "HDR10"

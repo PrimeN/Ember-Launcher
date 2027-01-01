@@ -1,5 +1,7 @@
 package app.ember.tv.ui
 
+import app.ember.tv.system.TvHealth
+
 import app.ember.tv.tuneForThisTv
 
 import kotlinx.coroutines.launch
@@ -718,16 +720,16 @@ internal fun FeaturesPage(vm: HomeViewModel) {
 /** #955: how warm the TV is, what the picture is sent as, and which apps use the most memory. */
 @Composable
 internal fun TvHealthSection() {
-    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    var report by remember { mutableStateOf<app.ember.tv.system.TvHealth.Report?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var report by remember { mutableStateOf<TvHealth.Report?>(null) }
     var checking by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    fun check() { if (!checking) { checking = true; scope.launch { report = runCatching { app.ember.tv.system.TvHealth.read(app) }.getOrNull(); checking = false } } }
+    fun check() { if (!checking) { checking = true; scope.launch { report = runCatching { TvHealth.read(ctx) }.getOrNull(); checking = false } } }
     LaunchedEffect(Unit) { check() }
     Section("TV health", "How warm the TV is, the picture it's sent and the apps using the most memory.", id = "tv-health") {
         val r = report
         Text("Temperature: " + (r?.temperature ?: if (checking) "checking…" else "not reported by this TV"), color = Fg, fontSize = 15.sp)
-        Text("Picture: " + (r?.picture ?: app.ember.tv.system.TvHealth.picture(app)), color = Fg, fontSize = 15.sp)
+        Text("Picture: " + (r?.picture ?: TvHealth.picture(ctx)), color = Fg, fontSize = 15.sp)
         Text("Using the most memory", color = Mute, fontSize = 13.sp)
         when {
             r == null && checking -> Text("Checking…", color = Mute, fontSize = 14.sp)
