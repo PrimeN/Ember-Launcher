@@ -5,7 +5,7 @@ import android.content.Intent
 import app.ember.tv.home.DefaultHome
 import kotlinx.coroutines.delay
 
-/** What the tune-up keeps for itself: the remote's YouTube button, the screensaver it replaced, the first-start offer. */
+/** What the tune-up keeps for itself: the remote's app button, the screensaver it replaced, the first-start offer. */
 object TuneUpStore {
     private fun sp(context: Context) = context.applicationContext.getSharedPreferences("tune-up", Context.MODE_PRIVATE)
 
@@ -100,7 +100,7 @@ object TuneUp {
 
     private fun plural(n: Int) = if (n == 1) "" else "s"
 
-    /** Opens YouTube, for the remote's YouTube button once the TV's own home is off. */
+    /** Opens the app of the remote's app button, once the TV's own home is off. */
     fun openYoutube(context: Context): Boolean {
         val pm = context.packageManager
         val intent = pm.getLeanbackLaunchIntentForPackage(YOUTUBE) ?: pm.getLaunchIntentForPackage(YOUTUBE) ?: return false
