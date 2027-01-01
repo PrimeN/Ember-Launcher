@@ -45,10 +45,56 @@ object Lighter {
     /** Closes apps waiting in the background; returns a line saying how much it freed. */
     suspend fun freeMemory(context: Context): String? {
         val before = memory(context).freeMb
-        SystemAccess.run(context, "am kill-all") ?: return "Connect first."
+        // #954: first asks the apps you installed that are running in the background to let go of what
+        // they can (as Android does when memory runs low), then closes the ones waiting idle.
+        val trim = "for p in \$(pm list packages -3 | cut -d: -f2); do [ \"\$p\" = \"${context.packageName}\" ] && continue; " +
+            "pidof \"\$p\" >/dev/null 2>&1 && am send-trim-memory \"\$p\" COMPLETE >/dev/null 2>&1; done; am kill-all"
+        SystemAccess.run(context, trim, timeoutMs = 20_000) ?: return "Connect first."
         delay(1_200)
         val gained = (memory(context).freeMb - before).coerceAtLeast(0)
         return if (gained >= 20) "Freed ${gb(gained)}. ${memoryLine(memory(context))}." else "Nothing much was waiting in the background."
+    }
+
+    // ---- #951: storage kept by updates of apps that are turned off ----
+    /** The apps Ember can turn off (the extras and the TV's own homes) that are off but keep a Play Store update. */
+    fun reclaimable(context: Context): List<Pair<String, Long>> {
+        val pm = context.packageManager
+        return (EXTRAS.map { it.pkg } + app.ember.tv.home.DefaultHome.STOCK_HOMES).distinct().mapNotNull { pkg ->
+            val info = runCatching { pm.getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS) }.getOrNull() ?: return@mapNotNull null
+            if (app.ember.tv.home.DefaultHome.isEnabled(context, pkg)) return@mapNotNull null
+            if (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0) return@mapNotNull null
+            pkg to runCatching { java.io.File(info.sourceDir).length() }.getOrDefault(0L)
+        }
+    }
+
+    /** Only Android 10 and later remove one app's update; Android 9 removes every system app's. */
+    val canReclaim: Boolean get() = android.os.Build.VERSION.SDK_INT >= 29
+
+    fun sizeLine(bytes: Long) = gb(bytes / (1024 * 1024))
+
+    suspend fun reclaim(context: Context): String? = withContext(Dispatchers.IO) {
+        if (!canReclaim) return@withContext "This TV's Android is too old to do this safely."
+        val targets = reclaimable(context).map { it.first }.filter { Regex("[A-Za-z0-9_.]+").matches(it) }
+        if (targets.isEmpty()) return@withContext "Nothing to reclaim."
+        val before = freeStorage()
+        SystemAccess.run(context, targets.joinToString("; ") { "pm uninstall-system-updates $it" }, timeoutMs = 60_000) ?: return@withContext "Connect first."
+        val gained = ((freeStorage() - before) / (1024 * 1024)).coerceAtLeast(0)
+        if (gained >= 5) "Reclaimed ${gb(gained)}." else "Done. The TV may take a moment to show the space."
+    }
+
+    private fun freeStorage(): Long = runCatching { android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes }.getOrDefault(0L)
+
+    // ---- #953: everything Ember changed, put back ----
+    suspend fun undoAll(context: Context): String? = withContext(Dispatchers.IO) {
+        if (!SystemAccess.canWriteSettings(context)) SystemAccess.connect(context)
+        val off = EXTRAS.map { it.pkg }.filter { app.ember.tv.home.DefaultHome.isInstalled(context, it) && !app.ember.tv.home.DefaultHome.isEnabled(context, it) }
+        if (off.isNotEmpty()) SystemAccess.run(context, off.joinToString("; ") { "pm enable $it" }) ?: return@withContext "Connect first."
+        val stock = app.ember.tv.home.DefaultHome.stockPackages(context)
+        if (stock.any { !app.ember.tv.home.DefaultHome.isEnabled(context, it) }) app.ember.tv.ui.SystemTweaks.giveHomeBack(context, stock)
+        setAnimations(context, 1f)
+        setScanning(context, true)
+        backgroundApps(context)?.filter { !it.allowed }?.forEach { setBackground(context, it.pkg, true) }
+        "Everything Ember changed on the TV is back as it was."
     }
 
     // Animations: 1 normal, 0.5 fast, 0 off.

@@ -37,6 +37,7 @@ import app.ember.tv.home.DefaultHome
 import app.ember.tv.home.HomeButtonService
 import app.ember.tv.system.AdBlockDns
 import app.ember.tv.system.Lighter
+import app.ember.tv.toggleFeature
 import app.ember.tv.system.AdbPairPage
 import app.ember.tv.system.SystemAccess
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,7 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
     var pairing by remember { mutableStateOf(false) }
     var confirmHome by remember { mutableStateOf(false) }
     var confirmGiveBack by remember { mutableStateOf(false) }
+    var confirmUndo by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { releaseScope.launch { SystemAccess.release() } } }
 
     fun act(block: suspend () -> String?) {
@@ -152,6 +154,11 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
         if (!homeOnly) {
             LighterSection(app, rev, ready = devOn || granted || state == SystemAccess.State.CONNECTED, busy = busy) { block -> act(block) }
 
+            // #953
+            Section("Undo everything", "Puts back what Ember changed on the TV.", id = "system-undo") {
+                SettingActionRow(if (busy) "Working…" else "Undo everything Ember changed",
+                    "Google apps back on, the TV's own home back, animations, scanning and background apps as they were, and ad blocking off.") { confirmUndo = true }
+            }
             Section("Ad blocking", "Blocks ads in every app through Private DNS.", id = "system-tweaks") {
                 SettingActionRow("Ad blocking", adBlockLine(adBlock)) { vm?.openSettingsPage(SettingsTab.KEYS.name) }
             }
@@ -172,6 +179,17 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
         "The TV's own home screen is switched on again and made Home. Ember stays installed.",
         { confirmGiveBack = false }, "Give back",
     ) { act { SystemTweaks.giveHomeBack(app, stock) } }
+    if (confirmUndo) ConfirmDestructive(
+        "Undo everything Ember changed?",
+        "The Google apps Ember turned off come back, the TV's own home is switched on and made Home, animations, scanning and background apps go back to normal, and ad blocking is turned off. Ember stays installed.",
+        { confirmUndo = false }, "Undo",
+    ) {
+        act {
+            val done = Lighter.undoAll(app)
+            if (vm != null && vm.featureOn(app.ember.tv.data.Features.AD_BLOCK) && AdBlockDns.current(app) == AdBlockDns.State.ON) vm.toggleFeature(app.ember.tv.data.Features.AD_BLOCK)
+            done
+        }
+    }
 }
 
 private fun statusLine(state: SystemAccess.State, granted: Boolean, devOn: Boolean): String = when (state) {
@@ -263,9 +281,14 @@ internal object SystemTweaks {
 
     suspend fun makeEmberHome(context: Context, stock: List<String>): String? {
         val home = ComponentName(context.packageName, "${context.packageName}.MainActivity").flattenToShortString()
-        val off = stock.joinToString("") { "; pm disable-user --user 0 $it" }
-        SystemAccess.run(context, "cmd package set-home-activity $home$off") ?: return "Connect first."
-        return if (DefaultHome.emberIsDefault(context)) "Ember is now Home." else "Done. If Home still opens the TV's home, restart the TV."
+        SystemAccess.run(context, "cmd package set-home-activity $home") ?: return "Connect first."
+        // #952: the TV's own home is turned off only once Ember is confirmed as Home, so a TV that didn't
+        // take the change is never left with no home screen.
+        var confirmed = DefaultHome.emberIsDefault(context)
+        repeat(3) { if (!confirmed) { kotlinx.coroutines.delay(400); confirmed = DefaultHome.emberIsDefault(context) } }
+        if (!confirmed) return "The TV didn't make Ember Home, so its own home was left on."
+        if (stock.isNotEmpty()) SystemAccess.run(context, stock.joinToString("; ") { "pm disable-user --user 0 $it" }) ?: return "Connect first."
+        return "Ember is now Home."
     }
 
     suspend fun giveHomeBack(context: Context, stock: List<String>): String? {

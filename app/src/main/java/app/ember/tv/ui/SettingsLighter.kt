@@ -41,7 +41,13 @@ internal fun LighterSection(app: Context, rev: Int, ready: Boolean, busy: Boolea
             "An app kept from running in the background still works when you open it, but can't download, refresh or play once you leave it.",
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingActionRow(if (busy) "Working…" else "Free memory now", "Closes apps waiting in the background.") { act { Lighter.freeMemory(app) } }
+            SettingActionRow(if (busy) "Working…" else "Free memory now", "Asks background apps to let go of memory, then closes the ones waiting idle.") { act { Lighter.freeMemory(app) } }
+            // #951
+            val reclaim = remember(rev, busy) { Lighter.reclaimable(app) }
+            if (reclaim.isNotEmpty() && Lighter.canReclaim) SettingActionRow(if (busy) "Working…" else "Reclaim storage",
+                "Removes the Play Store updates of ${reclaim.size} app${if (reclaim.size == 1) "" else "s"} you turned off, about ${Lighter.sizeLine(reclaim.sumOf { it.second })}. Turning one back on brings its update back.") {
+                if (ready) act { Lighter.reclaim(app) } else act { "Connect first." }
+            }
             ToggleRow("Free memory when a video starts", "Does the same each time Ember's player opens.", onPlay, unavailable = needs) {
                 onPlay = !onPlay; prefs.freeMemoryOnPlay = onPlay
             }
