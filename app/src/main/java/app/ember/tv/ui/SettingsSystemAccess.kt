@@ -92,7 +92,13 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
         }
     }
 
+    var guide by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        // #956: the guide first; the separate tools are under Advanced options.
+        if (!homeOnly) Section("Tune up this TV", "One guided pass: memory, extras you don't use, Home and storage. You choose each change.", id = "system-tune-up") {
+            SettingActionRow("Tune up this TV", "Check, Memory, Extras, Home, Storage, then Apply. Nothing changes until the last step.", chevron = true) { guide = true }
+        }
         // #705: Startup & Home button shows only the Home part; System access shows the rest.
         if (!homeOnly) Section(
             "Connection", "Lets Ember change TV settings itself, with no computer.", id = "system-connection",
@@ -153,13 +159,15 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
         }
 
         if (!homeOnly) {
-            LighterSection(app, rev, ready = devOn || granted || state == SystemAccess.State.CONNECTED, busy = busy) { block -> act(block) }
-
             // #953
             Section("Undo everything", "Puts back what Ember changed on the TV.", id = "system-undo") {
                 SettingActionRow(if (busy) "Working…" else "Undo everything Ember changed",
                     "Google apps back on, the TV's own home back, animations, scanning and background apps as they were, and ad blocking off.") { confirmUndo = true }
             }
+            AdvancedOptionsDivider(3, advanced) { advanced = !advanced }
+        }
+        if (!homeOnly && advanced) {
+            LighterSection(app, rev, ready = devOn || granted || state == SystemAccess.State.CONNECTED, busy = busy) { block -> act(block) }
             Section("Ad blocking", "Blocks ads in every app through Private DNS.", id = "system-tweaks") {
                 SettingActionRow("Ad blocking", adBlockLine(adBlock)) { vm?.openSettingsPage(SettingsTab.KEYS.name) }
             }
@@ -170,6 +178,7 @@ internal fun SystemAccessPage(vm: HomeViewModel?, homeOnly: Boolean = false) {
     }
 
     if (pairing) PairDialog { pairing = false; rev++ }
+    if (guide) TuneUpGuide { guide = false; rev++ }
     if (confirmHome) ConfirmDestructive(
         "Make Ember the TV's Home?",
         "The TV's own home screen is switched off; it stays installed. Give Home back here before you uninstall Ember.",
@@ -214,7 +223,7 @@ private fun adBlockLine(state: AdBlockDns.State): String = when (state) {
 
 /** Pairing with Wireless debugging: the code is typed on the phone, since the TV's code screen closes when Ember opens. */
 @Composable
-private fun PairDialog(close: () -> Unit) {
+internal fun PairDialog(close: () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext
     val scope = rememberCoroutineScope()

@@ -1,5 +1,6 @@
 package app.ember.tv
 
+import app.ember.tv.system.TuneUpStore
 import app.ember.tv.data.ServerPresentation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import app.ember.tv.data.LibraryLists
@@ -515,6 +516,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (!prefs.deviceTuned) viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
             prefs.deviceTuned = true
             if (freshInstall) tuneForThisTv()
+        }
+        // #959: offered once, on first start, once Home has settled.
+        if (freshInstall && !TuneUpStore.offered(getApplication())) viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            delay(8_000)
+            TuneUpStore.offered(getApplication(), true)
+            tuneUpOffer = true
         }
         // #437: Spark rows used as Home widgets load (and refresh) without opening Discover.
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
@@ -1089,6 +1096,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun updateGenreTiles(v: String) { genreTiles = GenreShelf.look(v); prefs.genreTiles = genreTiles }
     /** The genre whose top titles are open, by key; it stays open under a title opened from it. */
     var genrePage by mutableStateOf<String?>(null)
+    /** #959: the first-start offer of Tune up this TV, then the guide itself. */
+    var tuneUpOffer by mutableStateOf(false)
+    var tuneUpOpen by mutableStateOf(false)
     /** Each genre's top titles from the catalogs and widgets switched on for Home. */
     val genreShelf: List<GenreShelf.Tile> by derivedStateOf {
         if (!sectionOn(HOME_GENRES) || profile.kids) return@derivedStateOf emptyList()

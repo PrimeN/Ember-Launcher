@@ -16,6 +16,9 @@ import androidx.tv.material3.Text
 import app.ember.tv.data.Prefs
 import app.ember.tv.home.DefaultHome
 import app.ember.tv.system.Lighter
+import app.ember.tv.system.TuneUp
+import app.ember.tv.system.TuneUpStore
+import app.ember.tv.home.HomeButtonService
 import kotlinx.coroutines.launch
 
 /**
@@ -57,11 +60,19 @@ internal fun LighterSection(app: Context, rev: Int, ready: Boolean, busy: Boolea
             ToggleRow("Scanning while Wi-Fi and Bluetooth are off", "The TV keeps looking for networks and devices. Off saves a little.", scanning, unavailable = needs) {
                 act { Lighter.setScanning(app, !scanning) }
             }
+            // #960
+            if (DefaultHome.isInstalled(app, TuneUp.YOUTUBE)) {
+                var yt by remember { mutableStateOf(TuneUpStore.youtubeButton(app)) }
+                ToggleRow("The remote's YouTube button opens YouTube", "For when the TV's own home is off and the button does nothing. Uses the Home button service.", yt) {
+                    yt = !yt; TuneUpStore.youtubeButton(app, yt)
+                    act { (if (yt) SystemTweaks.homeButtonService(app) else null).also { HomeButtonService.instance?.applyConfig() } }
+                }
+            }
             if (extras.isNotEmpty()) {
                 Text(if (fire) "Extras" else "Google TV extras · on means it's running", color = Mute, fontSize = 13.sp)
                 extras.forEach { (e, on) ->
                     ToggleRow(e.name, (if (e.warn) "⚠ " else "") + "Off: " + e.loses.replaceFirstChar { it.lowercase() }, on, unavailable = needs) {
-                        act { SystemTweaks.setPackage(app, e.pkg, !on) }
+                        act { Lighter.setExtra(app, e, !on) }
                     }
                 }
             }

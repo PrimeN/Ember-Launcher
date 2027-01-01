@@ -74,7 +74,8 @@ class HomeButtonService : AccessibilityService() {
             // #749: catching keys sends every remote press through this service first, which makes moving around
             // lag and jump; only remotes that have sent the mic button as a key (or the mic test) need it.
             val micKeys=probing || prefs.micButton!="off" && prefs.micKeySeen
-            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || micKeys
+            // #960: the remote's YouTube button does nothing once the TV's own home is off; it's caught to open YouTube.
+            val catchKey=prefs.homeOverride && prefs.homeOverrideMode=="key" || micKeys || app.ember.tv.system.TuneUpStore.youtubeButton(this)
             // #752: with the log route, Google's screen isn't read, so its every content change needn't come here.
             val readScreen=mic && (probing || !voiceLog.possible())
             info.flags=if(catchKey)info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
@@ -131,6 +132,10 @@ class HomeButtonService : AccessibilityService() {
             // #749: from now on this TV's mic button is caught as a key.
             if(!prefs.micKeySeen){prefs.micKeySeen=true}
             return micKey(event)
+        }
+        if(event!=null && event.keyCode==KeyEvent.KEYCODE_BUTTON_3 && app.ember.tv.system.TuneUpStore.youtubeButton(this)) {
+            if(event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0)app.ember.tv.system.TuneUp.openYoutube(this)
+            return true
         }
         if(event?.keyCode!=KeyEvent.KEYCODE_HOME)return false
         if(event.action==KeyEvent.ACTION_UP)return keys.up()

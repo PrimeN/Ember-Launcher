@@ -14,17 +14,73 @@ import kotlinx.coroutines.withContext
  * extras, animations and background scanning. Every change has its way back.
  */
 object Lighter {
-    /** A Google TV or Android TV extra Ember can switch off, with what you'd lose. */
-    data class Extra(val pkg: String, val name: String, val loses: String, val warn: Boolean = false)
+    /**
+     * An app of the TV's own that Ember can switch off, with what you'd lose. [also] are its companions, turned off
+     * and on with it. [recommended] ones are ticked in the guide.
+     */
+    data class Extra(val pkg: String, val name: String, val loses: String, val group: String = APPS,
+        val recommended: Boolean = true, val warn: Boolean = false, val also: List<String> = emptyList()) {
+        val all: List<String> get() = listOf(pkg) + also
+    }
 
+    const val TRACKING = "Tracking and ads"
+    const val APPS = "Apps and services you may not use"
+    const val SCREENSAVER = "Screensaver"
+
+    // #958: what each one does is from public research on these TVs.
     val EXTRAS = listOf(
-        Extra("com.google.android.tvrecommendations", "Google TV recommendations", "Only Google's home uses it."),
-        Extra("com.google.android.apps.tv.dreamx", "Ambient mode", "Google's photo screensaver; the plain Android one takes over."),
-        Extra("com.google.android.katniss", "Google Assistant", "The remote's mic button and voice search stop working.", warn = true),
-        Extra("com.google.android.videos", "Google TV app", "Google's film and show store."),
-        Extra("com.google.android.play.games", "Play Games", "Google's games hub."),
-        Extra("com.google.android.feedback", "Google feedback", "Sends crash reports to Google."),
+        Extra("com.google.android.feedback", "Feedback and crash reports", "Nothing you use.", TRACKING, also = listOf("com.android.tv.feedbackconsent")),
+        Extra("com.google.android.tv.remotecontrol.logging", "Remote usage logging", "Nothing you use.", TRACKING),
+        Extra("com.google.android.apps.tv.netoscope", "Network reporting", "Nothing you use.", TRACKING),
+        Extra("com.google.android.adservices.api", "Ad services", "Nothing you use.", TRACKING, also = listOf("com.google.android.ext.adservices.api")),
+        Extra("com.google.android.ondevicepersonalization.services", "Ad personalisation", "Nothing you use.", TRACKING,
+            also = listOf("com.android.ondevicepersonalization.services", "com.google.android.federatedcompute", "com.android.federatedcompute.services")),
+        Extra("com.google.android.tv.bugreportsender", "Bug report uploader", "Nothing you use.", TRACKING),
+        Extra("com.google.android.partnersetup", "Partner app tracking", "Nothing you use.", TRACKING),
+        Extra("com.google.android.tvrecommendations", "Home recommendations", "Only the TV's own home uses it."),
+        Extra("com.google.android.videos", "Google TV app", "The film and show store. Turn it back on to watch what you bought there."),
+        Extra("com.google.android.play.games", "Play Games", "The games hub."),
+        Extra("com.google.android.youtube.tvmusic", "YouTube Music", "That app."),
+        Extra("com.google.android.syncadapters.calendar", "Calendar sync", "Nothing: the TV has no calendar."),
+        Extra("com.google.android.onetimeinitializer", "First-setup helper", "Nothing: it only runs at first setup."),
+        Extra("com.google.android.tvtutorials", "Tutorials", "The first-start tips."),
+        Extra("com.android.printspooler", "Printing", "Nothing: TVs don't print."),
+        Extra("com.google.android.marvin.talkback", "Screen reader", "The spoken screen reader. Leave it on if you use it.", recommended = false),
+        Extra("com.google.android.katniss", "Google Assistant", "The remote's mic button and voice search stop working.", recommended = false, warn = true),
+        Extra("com.google.android.apps.tv.dreamx", "Ambient mode", "The photo screensaver. Ember's screensaver takes over.", SCREENSAVER,
+            also = listOf("com.google.android.backdrop")),
     )
+
+    /** The extras on this TV that are still on. */
+    fun extrasOn(context: Context): List<Extra> =
+        EXTRAS.filter { app.ember.tv.home.DefaultHome.isInstalled(context, it.pkg) && app.ember.tv.home.DefaultHome.isEnabled(context, it.pkg) }
+
+    /** Turns an extra and its companions off or on; the screensaver one hands the screensaver to Ember first. */
+    suspend fun setExtra(context: Context, extra: Extra, on: Boolean): String? {
+        val pkgs = extra.all.filter { app.ember.tv.home.DefaultHome.isInstalled(context, it) }
+        if (!on && extra.group == SCREENSAVER) useEmberScreensaver(context)
+        val cmd = pkgs.joinToString("; ") { if (on) "pm enable $it" else "pm disable-user --user 0 $it" }
+        SystemAccess.run(context, cmd) ?: return "Connect first."
+        if (on && extra.group == SCREENSAVER) restoreScreensaver(context)
+        return if (app.ember.tv.home.DefaultHome.isEnabled(context, extra.pkg) == on) null else "The TV didn't accept the change."
+    }
+
+    private const val SCREENSAVER_SETTING = "screensaver_components"
+
+    /** The TV's screensaver becomes Ember's, so turning the ambient one off doesn't leave it pointing at nothing. */
+    suspend fun useEmberScreensaver(context: Context) {
+        val mine = android.content.ComponentName(context, app.ember.tv.screensaver.EmberDream::class.java).flattenToString()
+        val now = runCatching { Settings.Secure.getString(context.contentResolver, SCREENSAVER_SETTING) }.getOrNull().orEmpty()
+        if (now == mine) return
+        TuneUpStore.screensaverBefore(context, now)
+        SystemAccess.run(context, "settings put secure $SCREENSAVER_SETTING $mine")
+    }
+
+    private suspend fun restoreScreensaver(context: Context) {
+        val before = TuneUpStore.screensaverBefore(context) ?: return
+        if (before.isNotBlank() && Regex("[A-Za-z0-9_.$/,]+").matches(before)) SystemAccess.run(context, "settings put secure $SCREENSAVER_SETTING $before")
+        TuneUpStore.screensaverBefore(context, null)
+    }
 
     /** Fire TV: Amazon's own build of Android. */
     fun isFireTv(context: Context): Boolean =
@@ -59,7 +115,7 @@ object Lighter {
     /** The apps Ember can turn off (the extras and the TV's own homes) that are off but keep a Play Store update. */
     fun reclaimable(context: Context): List<Pair<String, Long>> {
         val pm = context.packageManager
-        return (EXTRAS.map { it.pkg } + app.ember.tv.home.DefaultHome.STOCK_HOMES).distinct().mapNotNull { pkg ->
+        return (EXTRAS.flatMap { it.all } + app.ember.tv.home.DefaultHome.STOCK_HOMES).distinct().mapNotNull { pkg ->
             val info = runCatching { pm.getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS) }.getOrNull() ?: return@mapNotNull null
             if (app.ember.tv.home.DefaultHome.isEnabled(context, pkg)) return@mapNotNull null
             if (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0) return@mapNotNull null
@@ -87,8 +143,9 @@ object Lighter {
     // ---- #953: everything Ember changed, put back ----
     suspend fun undoAll(context: Context): String? = withContext(Dispatchers.IO) {
         if (!SystemAccess.canWriteSettings(context)) SystemAccess.connect(context)
-        val off = EXTRAS.map { it.pkg }.filter { app.ember.tv.home.DefaultHome.isInstalled(context, it) && !app.ember.tv.home.DefaultHome.isEnabled(context, it) }
+        val off = EXTRAS.flatMap { it.all }.filter { app.ember.tv.home.DefaultHome.isInstalled(context, it) && !app.ember.tv.home.DefaultHome.isEnabled(context, it) }
         if (off.isNotEmpty()) SystemAccess.run(context, off.joinToString("; ") { "pm enable $it" }) ?: return@withContext "Connect first."
+        restoreScreensaver(context)
         val stock = app.ember.tv.home.DefaultHome.stockPackages(context)
         if (stock.any { !app.ember.tv.home.DefaultHome.isEnabled(context, it) }) app.ember.tv.ui.SystemTweaks.giveHomeBack(context, stock)
         setAnimations(context, 1f)

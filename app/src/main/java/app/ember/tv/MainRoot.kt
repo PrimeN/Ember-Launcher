@@ -388,6 +388,9 @@ private fun RootContent(
         )
         if (vm.homeFocusRequest === homeFocusRequest) vm.homeFocusRequest = null
     }
+    // #959
+    if (vm.tuneUpOffer) app.ember.tv.ui.TuneUpOffer(start = { vm.tuneUpOffer = false; vm.tuneUpOpen = true }, later = { vm.tuneUpOffer = false })
+    if (vm.tuneUpOpen) app.ember.tv.ui.TuneUpGuide { vm.tuneUpOpen = false }
     // #933: a genre's top titles; hidden under a title opened from it, and back after it.
     if (d == null) vm.genrePage?.let { key ->
         val tile = vm.genreShelf.firstOrNull { it.key == key }
